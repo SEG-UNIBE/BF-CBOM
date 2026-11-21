@@ -10,7 +10,10 @@ about our own setup. The paper reports three experiments, each run once, on the 
 | `corpus-main`, the corpus run | 2026-11-19, on the corpus of 2026-11-18 | [Corpus run](#corpus-run-corpus-main-2026-11-19) |
 | `mutation-main`, the mutation run | 2026-11-19, on the 30 smallest clean repositories per language of `corpus-main` | [Mutation run](#mutation-run-mutation-main-2026-11-19) |
 
-All three ran on the same build of BF-CBOM, `0aff29b64be4`.
+All three ran on the same build of BF-CBOM, `0aff29b64be4`, and their reports were written by the analysis code of
+commit `7cd98215cb91` (2026-11-21). A fourth experiment, `stability-pilot`, scans a small set three times: it is
+no result of the paper and backs its statement that repeated scans give the same output
+([Repeated scans](#repeated-scans-stability-pilot-2026-11-21)).
 
 Pilot runs on separate sets of repositories served to build the instrument. None of their results is a finding, and
 this file does not report them. Those repositories are excluded from the corpus
@@ -167,6 +170,18 @@ this file does not report them. Those repositories are excluded from the corpus
   a `src/` directory ([How the runs are made](#how-the-runs-are-made)).
 - **cdxgen in Go.** 35 of the 450 injected Go calls sit in modules it does not read
   ([below](#cdxgen-reads-one-go-module)).
+
+## Repeated scans (stability-pilot, 2026-11-21)
+- **Run.** The 10 tools, three times each, on 13 repositories: the three micro projects and ten small pilot
+  repositories (4 Go, 3 Python, 2 Java, 2 C, one TypeScript and one JavaScript). 234 scans, every one with a CBOM,
+  in 39 min on build `7cd98215cb91`, without replicas.
+- **Result.** 78 pairs of a tool and a repository have three scans each. In every pair the three scans report the
+  same findings: their records agree in asset type, algorithm, parameters, file and line, record for record. The
+  CBOM files themselves are never identical byte for byte. They differ in what a run generates: the order of the
+  components, identifiers such as CBOMkit's `salt@<uuid>`, and the temporary path of the clone in a tool's raw
+  location strings.
+- **Scope.** The check covers small repositories and three repetitions, and four of its repositories are outside
+  the paper's languages. The paper's three experiments each ran once.
 
 ## cdxgen reads one Go module
 A Go repository can hold several modules, each a folder with its own `go.mod`. cdxgen's dependency inventory covers
