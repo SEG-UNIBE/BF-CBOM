@@ -1,4 +1,5 @@
-# Snippet catalog for Python insertion mutants (loader mutation/catalog.py, format in java.yaml's header).
+# Snippet catalog for Python mutants with an injected call (loader mutation/catalog.py, format in java.yaml's
+# header).
 #
 # The standard-library snippets (hashlib, hmac, ssl) fit every project; the pyca ones (`requires: cryptography`) only
 # projects that already declare `cryptography` (decided 2026-10-20: dependency files are never edited, so every mutant

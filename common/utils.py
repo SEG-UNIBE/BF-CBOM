@@ -132,23 +132,26 @@ def _run_git(args: list[str], *, timeout: float | None = None) -> tuple[int, str
 def resolve_remote_commit(git_url: str, ref: str, timeout: float = 60.0) -> str | None:
     """Resolve a branch or tag to its commit SHA with `git ls-remote` (any host, no token needed).
 
-    A full SHA passed as `ref` is returned unchanged. Returns None when the ref is unknown or
-    the remote is unreachable.
+    A full SHA passed as `ref` is returned unchanged. A branch wins over a tag of the same name; an annotated tag
+    resolves to the commit it points to (its peeled `^{}` line), not to the tag object. Returns None when the ref is
+    unknown or the remote is unreachable.
     """
     ref = (ref or "").strip()
     if not ref:
         return None
     if len(ref) == 40 and _SHA_RE.match(ref):
         return ref
-    rc, out = _run_git(["ls-remote", git_url, f"refs/heads/{ref}", f"refs/tags/{ref}"], timeout=timeout)
+    head, tag, peeled = f"refs/heads/{ref}", f"refs/tags/{ref}", f"refs/tags/{ref}^{{}}"
+    rc, out = _run_git(["ls-remote", "--", git_url, head, tag, peeled], timeout=timeout)
     if rc != 0:
         logger.warning("ls-remote failed for %s %s: %s", _redact_url(git_url), ref, out)
         return None
+    shas: dict[str, str] = {}
     for line in out.splitlines():
         parts = line.split()
         if len(parts) == 2 and _SHA_RE.match(parts[0]):
-            return parts[0]
-    return None
+            shas.setdefault(parts[1], parts[0])
+    return next((shas[name] for name in (head, peeled, tag) if name in shas), None)
 
 
 def commit_as_of(git_url: str, branch: str, when: str, timeout: float = 600.0) -> str | None:
@@ -156,7 +159,7 @@ def commit_as_of(git_url: str, branch: str, when: str, timeout: float = 600.0) -
     branch as the remote showed it at that moment, for pinning a repository after the fact (the corpus builder's
     frozen redraw, common/corpus.py). Only the branch's commits are fetched, no trees and no files."""
     with tempfile.TemporaryDirectory(prefix="asof-") as tmp:
-        clone = ["clone", "-q", "--bare", "--filter=tree:0", "--single-branch", "-b", branch, git_url, tmp]
+        clone = ["clone", "-q", "--bare", "--filter=tree:0", "--single-branch", "-b", branch, "--", git_url, tmp]
         rc, out = _run_git(clone, timeout=timeout)
         if rc != 0:
             logger.warning("commits of %s %s not fetched: %s", _redact_url(git_url), branch, out)
@@ -189,7 +192,7 @@ def _checkout_commit(git_url: str, branch: str, commit: str, target_dir: str) ->
     Fast path: fetch that single commit (GitHub and the local git server allow fetching
     reachable SHAs). Fallback: fetch the branch history and check the commit out from it.
     """
-    for args in (["init", "-q", target_dir], ["-C", target_dir, "remote", "add", "origin", git_url]):
+    for args in (["init", "-q", "--", target_dir], ["-C", target_dir, "remote", "add", "--", "origin", git_url]):
         rc, tail = _run_git(args)
         if rc != 0:
             return rc, tail
@@ -215,9 +218,14 @@ def clone_repo(github_url, branch="main", target_dir="repo", commit: str | None 
     branch, because a scan attributed to the wrong branch is worse than a failed job.
     With `commit`: the working tree is that exact SHA (see `_checkout_commit`), so repeated
     runs and mutant variants scan identical bytes. Any existing `target_dir` is replaced.
+    The URL and the directory are passed after `--`, and `commit` must be a hexadecimal SHA, so neither can be read
+    as a git option.
     """
     if not check_git_installed():
         logger.error("Git is required to clone repositories but was not found")
+        return None
+    if commit and not _SHA_RE.match(commit):
+        logger.error("Not a commit SHA: %r", commit)
         return None
 
     shown = _redact_url(github_url)
@@ -228,7 +236,7 @@ def clone_repo(github_url, branch="main", target_dir="repo", commit: str | None 
         if commit:
             rc, tail = _checkout_commit(github_url, branch, commit, target_dir)
         else:
-            rc, tail = _run_git(["clone", "-q", "--depth", "1", "-b", branch, github_url, target_dir])
+            rc, tail = _run_git(["clone", "-q", "--depth", "1", "-b", branch, "--", github_url, target_dir])
         if rc != 0:
             logger.error("Git clone failed (rc=%s): %s", rc, _clone_failure_reason(tail, branch))
             if tail:
@@ -327,7 +335,9 @@ def normalize_json(payload: str) -> tuple[str, str | None]:
 
     - Empty/whitespace -> returns "{}" and error "empty_json"
     - Invalid JSON -> returns "{}" and error "invalid_json"
-    - Valid JSON -> returns compact string with UTF-8 preserved
+    - Valid JSON that is not an object (a list, a string, null) -> returns "{}" and error "not_a_json_object": a
+      CBOM is a JSON object, so such output is a failed run, never an ok run with zero findings
+    - Valid JSON object -> returns compact string with UTF-8 preserved
 
     Returns: (normalized_json, error_or_none)
     """
@@ -335,6 +345,8 @@ def normalize_json(payload: str) -> tuple[str, str | None]:
         if payload is None or not str(payload).strip():
             return "{}", "empty_json"
         parsed = json.loads(payload)
+        if not isinstance(parsed, dict):
+            return "{}", "not_a_json_object"
         return json.dumps(parsed, separators=(",", ":"), ensure_ascii=False), None
     except json.JSONDecodeError:
         return "{}", "invalid_json"

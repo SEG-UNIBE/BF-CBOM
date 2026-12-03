@@ -22,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -99,6 +100,8 @@ def run_scanoss(repo_path: Path, out_file: Path, trace: Trace, *, timeout: float
 
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
+    deadline = Deadline(TIMEOUT_SEC, reserve_sec=30.0, start=start)
+    remove_stale_workdirs("scanoss-")
     with tempfile.TemporaryDirectory(prefix="scanoss-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
         repo_dir = work / "repo"
@@ -112,7 +115,7 @@ def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
         if not cloned:
             trace.add("git clone failed")
             raise RuntimeError("git_clone_failed")
-        run_scanoss(Path(cloned), out_file, trace, timeout=max(60.0, TIMEOUT_SEC - 30.0))
+        run_scanoss(Path(cloned), out_file, trace, timeout=deadline.remaining("scanoss"))
         raw = out_file.read_text(encoding="utf-8")
     cbom = json.loads(raw)  # fail early on malformed output
     logger.info("%s: %d components", instr.repo_info.full_name, len(cbom.get("components") or []))

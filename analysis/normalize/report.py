@@ -201,8 +201,8 @@ class Report:
                         "dimension": d,
                         "reported": reported,
                         "derived": derived,
-                        "reported_share": round(reported / assets, 3) if assets else 0.0,
-                        "derived_share": round(derived / assets, 3) if assets else 0.0,
+                        "reported_share": reported / assets if assets else 0.0,
+                        "derived_share": derived / assets if assets else 0.0,
                     }
                 )
         return rows
@@ -228,7 +228,7 @@ class Report:
                             "dimension": d,
                             "kind": kind,
                             "count": kinds[kind],
-                            "share": round(kinds[kind] / assets, 3) if assets else 0.0,
+                            "share": kinds[kind] / assets if assets else 0.0,
                         }
                     )
         return rows

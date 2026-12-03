@@ -1,11 +1,11 @@
 import logging
 import os
 import re
-import shutil
 import subprocess
-import time
+import tempfile
 from pathlib import Path
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo, delete_directory
 from common.worker import build_handle_instruction, run_worker
@@ -28,6 +28,9 @@ TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "120"))  # default 120s for re
 # writable), so `go list` failed and every Go module with a dependency yielded no asset until 2026-10-22: each job
 # gets its own GOPATH in its work dir (`go_env`), writable (-modcacherw) so the cleanup can delete it.
 _PROJECT_TYPE = {"java": "java", "go": "go"}
+# Each job's work dir (checkout, output, Go module cache) in the temporary directory; a killed job's is removed by the
+# next job (common/deadline.py).
+WORKDIR_PREFIX = "cdxgen-"
 
 # cdxgen's own words when its code analysis was skipped or failed (13.5.0): the evidence step without a language
 # ("Skipping the evidence analysis since the BOM lists no package in a language it supports. Pass -t to choose the
@@ -85,18 +88,17 @@ def build_command(
     return cmd
 
 
-class CdxgenClient:
-    def __init__(self, *, binary: str = "cdxgen", timeout_sec: int = TIMEOUT_SEC):
-        self.binary = binary
-        self.timeout_sec = timeout_sec
+def output_tail(proc: subprocess.CompletedProcess, *, lines: int = 10, chars: int = 800) -> str:
+    """The last lines of cdxgen's stderr (else stdout), joined with ` | ` and capped: what an error message carries."""
+    text = (proc.stderr or "").strip() or (proc.stdout or "").strip()
+    return " | ".join(_ANSI.sub("", text).splitlines()[-lines:])[-chars:]
 
-    def _ensure_clean_dir(self, path: Path):
-        try:
-            if path.exists():
-                shutil.rmtree(path)
-            path.mkdir(parents=True, exist_ok=True)
-        except Exception as e:
-            raise RuntimeError(f"failed_prepare_workdir: {e}") from e
+
+class CdxgenClient:
+    def __init__(self, *, binary: str = "cdxgen", timeout_sec: int = TIMEOUT_SEC, deadline: Deadline | None = None):
+        self.binary = binary
+        # every cdxgen call (the --evidence fallback too) gets what is left of the job's time
+        self.deadline = deadline or Deadline(timeout_sec)
 
     def _run_cdxgen(
         self,
@@ -120,7 +122,7 @@ class CdxgenClient:
                 cwd=str(repo_dir),
                 capture_output=True,
                 text=True,
-                timeout=(self.timeout_sec - 5 if self.timeout_sec > 10 else self.timeout_sec),
+                timeout=self.deadline.remaining("cdxgen"),
                 check=False,
                 env=env,
             )
@@ -132,20 +134,12 @@ class CdxgenClient:
             raise RuntimeError("cdxgen_not_found") from exc
 
         if proc.returncode != 0:
-            stderr = (proc.stderr or "").strip()
-            stdout = (proc.stdout or "").strip()
-            trace.add(f"cdxgen_failed rc={proc.returncode}: {stderr or stdout}")
-            raise RuntimeError(f"cdxgen_failed rc={proc.returncode}: {stderr or stdout}")
+            tail = output_tail(proc)
+            trace.add(f"cdxgen_failed rc={proc.returncode}: {tail}")
+            raise RuntimeError(f"cdxgen_failed rc={proc.returncode}: {tail}")
 
-        if not out_file.exists() or out_file.stat().st_size == 0:
-            # Try common alternate output locations
-            for alt in (repo_dir / "bom.json", repo_dir / "bom.cdx.json"):
-                try:
-                    if alt.exists() and alt.stat().st_size > 0:
-                        alt.replace(out_file)
-                        break
-                except Exception:
-                    pass
+        # Only the file cdxgen was told to write (-o) is its output: a bom.json committed in the scanned repository
+        # is never taken for it.
         if not out_file.exists() or out_file.stat().st_size == 0:
             # Assemble richer diagnostics to bubble up into JobResult.error
             rc = proc.returncode
@@ -177,10 +171,10 @@ class CdxgenClient:
     ) -> str:
         trace = trace or Trace()
         project_type = project_type_for(main_language)
-        work_root = Path("/tmp") / f"cdxgen-{int(time.time() * 1000)}"
+        remove_stale_workdirs(WORKDIR_PREFIX)
+        work_root = Path(tempfile.mkdtemp(prefix=WORKDIR_PREFIX))
         repo_dir = work_root / "repo"
         out_file = work_root / "bom.json"
-        self._ensure_clean_dir(work_root)
         env = go_env(work_root)
         try:
             cloned_path = clone_repo(git_url, branch=branch, target_dir=str(repo_dir), commit=commit)
@@ -193,8 +187,8 @@ class CdxgenClient:
                 if not str(exc).startswith("cdxgen_no_output rc=0"):
                     raise
                 # cdxgen 11.x exits 0 without writing a BOM in --evidence mode on some Maven
-                # projects. Rerun without evidence so the job still yields a CBOM; the fallback is
-                # recorded in the result notes (no occurrences in this output).
+                # projects. Rerun without evidence, on what is left of the job's time, so the job still yields a
+                # CBOM; the fallback is recorded in the result notes (no occurrences in this output).
                 logger.warning("cdxgen wrote no output with --evidence; retrying without it")
                 trace.add("fallback: --evidence produced no output, reran without --evidence")
                 self._run_cdxgen(
@@ -210,7 +204,7 @@ class CdxgenClient:
 
 
 def _produce(instr: JobInstruction, trace: Trace) -> str:
-    return CdxgenClient(timeout_sec=TIMEOUT_SEC).generate_cbom(
+    return CdxgenClient(deadline=Deadline(TIMEOUT_SEC)).generate_cbom(
         git_url=instr.repo_info.git_url,
         branch=instr.repo_info.branch,
         trace=trace,

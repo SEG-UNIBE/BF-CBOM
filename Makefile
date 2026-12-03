@@ -2,8 +2,15 @@
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
 BASE_IMAGE := bf-cbom/base
 # Git commit of this checkout, stamped into every image (ENV BF_CBOM_COMMIT, last layer) and every JobResult;
-# `-dirty` means the images were built from uncommitted changes
-BF_CBOM_COMMIT := $(shell git describe --always --dirty --abbrev=12 2>/dev/null || echo unknown)
+# `-dirty` means the images were built from uncommitted changes. Always the 12-character commit, never a tag name
+# (`--exclude='*'`): .github/workflows/images.yml stamps the release images with the same command.
+BF_CBOM_COMMIT := $(shell git describe --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo unknown)
+# The registry the release images are published to (docker-bake.hcl REGISTRY): `make up-prod-pull` pulls
+# $(IMAGE_REGISTRY)-<service>:$(VERSION) and tags it as the local bf-cbom/<service>:$(VERSION) of docker-compose.yml
+IMAGE_REGISTRY ?= ghcr.io/seg-unibe/bf-cbom
+# Git Bash on Windows rewrites arguments that start with `/` (/app/..., /export, /data/...) into Windows paths before
+# docker sees them; this turns that off (no effect elsewhere)
+MSYS_NO_PATHCONV := 1
 # Comma-separated list of all workers available in the repo
 AVAILABLE_WORKERS := skeleton,testing,cbomkit,cdxgen,cryptobomforge,deepseek,cryptoscan,chatgpt,claude,pqcheck,qdarpan,securin-xbom,cipherradar,xgrep,cbomkit-jar,ciphersift,scanoss,qelens,cryptarium,qscan
 # Comma-separated list of dev-only workers
@@ -110,11 +117,17 @@ up-prod: build-all
 	$(call up_detached,$(SCALE))
 	@$(if $(NO_BOARD),,$(MAKE) --no-print-directory board)
 
-# Prod from prebuilt GHCR images (no local build; see .github/workflows/images.yml)
+# Prod from prebuilt GHCR images (no local build; see .github/workflows/images.yml): every BF-CBOM image of the active
+# profiles plus the runner's (tools) is pulled as $(IMAGE_REGISTRY)-<service>:$(VERSION) and tagged with the local name
+# docker-compose.yml uses, so `make board`, `make experiment` and the rest find it; a missing image stops here
 up-prod-pull: export COMPOSE_PROFILES := prod$(if $(EXTRA_PROFILES),$(comma)$(EXTRA_PROFILES),)
 up-prod-pull: export AVAILABLE_WORKERS := $(PROD_WORKERS)
 up-prod-pull: ensure-env
-	docker compose pull
+	@for img in $$(COMPOSE_PROFILES=$(COMPOSE_PROFILES)$(comma)tools docker compose config --images | grep '^bf-cbom/' | sort -u); do \
+		remote="$(IMAGE_REGISTRY)-$${img#bf-cbom/}"; \
+		echo ">>> $$remote -> $$img"; \
+		docker pull "$$remote" && docker tag "$$remote" "$$img" || exit 1; \
+	done
 	$(call up_detached,--no-build $(SCALE))
 	@$(if $(NO_BOARD),,$(MAKE) --no-print-directory board)
 
@@ -123,11 +136,10 @@ up-all: export COMPOSE_PROFILES := all
 up-all: build-all
 	docker compose up
 
-# every profile, so no container of another profile stays behind on the old network (it could not reach the
-# recreated redis and would show as `down` on the board)
-down: export COMPOSE_PROFILES := all
+# every profile (`*`: dev and tools too, not only `all`), so no container of another profile stays behind on the old
+# network (it could not reach the recreated redis and would show as `down` on the board)
 down:
-	docker compose down --remove-orphans
+	docker compose --profile '*' down --remove-orphans
 
 # `service=commit,...` for every running container of the stack, read from the container's own BF_CBOM_COMMIT (the
 # commit its image was built from), so it says what really runs: the board shows it, `make experiment` refuses to
@@ -169,6 +181,11 @@ experiment-status:
 
 experiment-list:
 	docker compose run --rm runner experiment list
+
+# make experiment-verify-mutants NAME=mutation-main  -> regenerate the experiment's mutants from its mirrors with this
+# checkout's code and compare them with the stored mutants.json (ids, commits, patches); reports every difference
+experiment-verify-mutants:
+	docker compose run --rm runner experiment verify-mutants $(NAME)
 
 # make experiment-collect NAME=mutation-smoke  -> collect results of jobs already queued (after `ARGS=--no-wait`)
 experiment-collect:
@@ -240,8 +257,9 @@ $(ENV_DIR)/%.env: $(ENV_DIR)/%.env.template
 	@$(ENSURE_ENV_SCRIPT) $< $@
 
 .PHONY: clean-docker build-base build-all release up-dev up-prod up-prod-pull up-all down board logs ps show-workers \
-	experiment experiment-attach experiment-status experiment-list experiment-collect experiment-cancel \
-	experiment-delete experiment-export experiment-export-all corpus corpus-prune corpus-export analysis clean-cache
+	experiment experiment-attach experiment-status experiment-list experiment-verify-mutants experiment-collect \
+	experiment-cancel experiment-delete experiment-export experiment-export-all corpus corpus-prune corpus-smallest \
+	corpus-export analysis clean-cache ensure-env
 
 # Frees Docker's build cache and dangling images (safe: volumes and tagged images are kept).
 # Repeated rebuilds of the large worker images fill the Docker VM disk ("No space left on device").

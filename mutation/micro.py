@@ -43,8 +43,8 @@ TRUTH_HEADER = """\
 # whose records on a line are neither a hit nor a false site: a sub-use of the item (the snippet's `also` identities
 # and its digest) on its lines, and the items' groups on the import lines of their APIs. `related`: the line that holds
 # the algorithm in a variable (the indirect style). `decoys`: the catalog's decoys, code that names or resembles
-# cryptography without using it; any crypto record there is a false positive. The inclusion
-# bar: half of the items, lenient. Written with AI assistance, like the catalogs.
+# cryptography without using it; any crypto record there is a false positive. Bar exam: a tool passes the bar with
+# half of the items, lenient. Written with AI assistance, like the catalogs.
 """
 
 

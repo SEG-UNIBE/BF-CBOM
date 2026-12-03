@@ -1,5 +1,5 @@
 # Mutation smoke: the mutation harness end to end. One small pilot repository per
-# paper language (the development set, not held out) gets three insertion mutants of the RSA-2048 key generation, one
+# paper language (the development set, not held out) gets three mutants with the RSA-2048 key generation injected, one
 # per style (direct, wrapper, indirect); the 10 eligible tools (cdxgen in Go only) scan the originals and the mutants
 # once. Expected: at least
 # CBOMkit and CryptoScan report the direct insertion at the recorded file and line in all three repositories
@@ -14,7 +14,7 @@ tool_languages:  # cdxgen is eligible in Go only (9 of 14); in Java it is below 
 repetitions: 1
 mutation:
   per_repo: 3
-  decoys: equal   # as many injected decoys as calls (comment, log message, CRC32, Base64)
+  decoys: equal   # as many injected decoys as calls, three of the catalog's decoy kinds drawn by the seed
   styles: [direct, wrapper, indirect]
   snippets: [rsa-2048-keygen]
   seed: 1

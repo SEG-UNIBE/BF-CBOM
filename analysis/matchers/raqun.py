@@ -171,7 +171,7 @@ class RaqunMatcher:
                 "level": self.level,
                 "n_records": len(members),
                 "n_elements": len(elements),
-                "similarity": round(similarity, 3),
+                "similarity": similarity,
                 "units": units,
                 "n_units": len(units),
             }

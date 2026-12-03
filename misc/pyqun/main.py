@@ -84,11 +84,11 @@ class LetterHistogramVectorizer(Vectorizer):
         return self.vec_dim
 
 
-NEIGHBOURHOOD_SIZE = 3
+NEIGHBORHOOD_SIZE = 3  # PyQuN's keyword keeps its own spelling (`neighbourhood_size`)
 
 PyQuN_algo = VanillaRaQuN(
     "high_dim_raqun",
-    candidate_search=NNCandidateSearch(vectorizer=BERTEmbedding(), neighbourhood_size=NEIGHBOURHOOD_SIZE),
+    candidate_search=NNCandidateSearch(vectorizer=BERTEmbedding(), neighbourhood_size=NEIGHBORHOOD_SIZE),
 )
 
 

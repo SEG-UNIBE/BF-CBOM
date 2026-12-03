@@ -1,7 +1,7 @@
 # All tools on the pilot's 12 real projects in the paper languages (Java, Python, Go), at the pinned commits
 # (experiments/corpus/pilot-2026-10-08.yaml).
-# Several repos are large (Kafka, Keycloak, Vault): expect CBOMkit runs of 5-30 min each and
-# raise WORKER_TIMEOUT_SEC / memory for worker-cbomkit before running (pilot: 45 min, 16 GB heap).
+# Several repos are large (Kafka, Keycloak, Vault): expect CBOMkit runs of 5-30 min each (within the one-hour limit
+# and the 16 GB heap docker-compose.yml gives every run).
 #   make experiment EXP=experiments/corpus-pilot-small.yaml ARGS="--overwrite-old" EXPERIMENT_MEMORY_BUDGET_GB=0
 #   make analysis ARGS="report corpus-pilot-small"
 name: corpus-pilot-small

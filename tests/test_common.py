@@ -28,7 +28,16 @@ def _fixture(name: str) -> str:
 
 @pytest.mark.parametrize(
     ("payload", "expected_err"),
-    [("", "empty_json"), ("   ", "empty_json"), (None, "empty_json"), ("{not json", "invalid_json")],
+    [
+        ("", "empty_json"),
+        ("   ", "empty_json"),
+        (None, "empty_json"),
+        ("{not json", "invalid_json"),
+        # valid JSON but no CBOM object: a failed run, never an ok run with zero findings
+        ("[]", "not_a_json_object"),
+        ("null", "not_a_json_object"),
+        ('"x"', "not_a_json_object"),
+    ],
 )
 def test_normalize_json_rejects_bad_input(payload, expected_err):
     text, err = normalize_json(payload)

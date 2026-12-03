@@ -37,6 +37,7 @@ from common.tools_registry import voter_groups
 from .levels import identity
 from .normalize.vocab import Vocabulary, load_vocabulary
 from .score import MIN_ITEMS, MIN_REPOS, supported
+from .tables import LIST_SEP
 
 DETECTIONS = ("found_repo", "found_file", "found_lines", "found_site", "found_group")
 PARAMETERS = ("key_size", "mode", "padding", "curve", "digest", "iterations", "protocol_version")
@@ -206,7 +207,7 @@ def evaluate(
         off_edit_unit_sets.append({k for r in recs if (k := _key(r, vocab)) and not on(r, edit)})
         mutant_site_sets.append(_sites(recs, vocab))
     masked = bool(want and want in original_units)
-    out = {"unit": want, "masked": masked, "new_records": round(new_total / max(len(per_run), 1), 1)}
+    out = {"unit": want, "masked": masked, "new_records": new_total / max(len(per_run), 1)}
     out["found_repo"] = None if masked or not want else _vote([bool(r["units"]) for r in per_run])
     for dim in (*DETECTIONS[1:], "false_positive", *PARAMETERS):
         out[dim] = _vote([r[dim] for r in per_run])
@@ -298,8 +299,8 @@ def detection_rows(
                 original_runs = records.get((snapshot, ORIGINAL_VARIANT, tool), {})
                 base["runs_mutant"], base["runs_original"] = len(mutant_runs), len(original_runs)
                 if not mutant_runs or not original_runs:
-                    mutant_status = _status(statuses.get((snapshot, m["id"], tool)))
-                    original_status = _status(statuses.get((snapshot, ORIGINAL_VARIANT, tool)))
+                    mutant_status = _unread(_status(statuses.get((snapshot, m["id"], tool))))
+                    original_status = _unread(_status(statuses.get((snapshot, ORIGINAL_VARIANT, tool))))
                     base["status"] = mutant_status if not mutant_runs else f"original {original_status}"
                     base["unit"] = expected_key(m)
                     rows.append(base)
@@ -308,6 +309,12 @@ def detection_rows(
                 base.update(evaluate(m, mutant_runs, original_runs, window=window, vocab=vocab))
                 rows.append(base)
     return rows
+
+
+def _unread(status: str) -> str:
+    """A variant without a normalized run whose stored status is `ok`: its CBOM is missing or unreadable, so it is
+    not judged (never a clean mutant)."""
+    return "unreadable" if status == "ok" else status
 
 
 def _status(by_run: dict[int, str] | None) -> str:
@@ -350,7 +357,7 @@ def rate_rows(rows: list[dict], *, samples: int = 200, seed: int = BOOTSTRAP_SEE
         n = sum(len(v) for v in per_repo.values())
         detected = sum(sum(v) for v in per_repo.values())
         ok = supported(len(per_repo), n, min_repos=MIN_REPOS, min_items=MIN_ITEMS)
-        ci = _bootstrap(per_repo, samples, seed) if ok else None
+        ci = _bootstrap(per_repo, samples, seed) if ok and samples else None  # --samples 0: no interval
         out.append(
             {
                 "tool": tool,
@@ -361,10 +368,10 @@ def rate_rows(rows: list[dict], *, samples: int = 200, seed: int = BOOTSTRAP_SEE
                 "repos": len(per_repo),
                 "mutants": n,
                 "detected": detected,
-                "rate": round(mean(sum(v) / len(v) for v in per_repo.values()), 4),
-                "pooled": round(detected / n, 4),
-                "ci_low": round(ci[0], 4) if ci else None,
-                "ci_high": round(ci[1], 4) if ci else None,
+                "rate": mean(sum(v) / len(v) for v in per_repo.values()),
+                "pooled": detected / n,
+                "ci_low": ci[0] if ci else None,
+                "ci_high": ci[1] if ci else None,
                 "supported": ok,
             }
         )
@@ -377,7 +384,7 @@ def _f1(tp: int, fp: int, fn: int) -> float | None:
         return None
     recall = tp / (tp + fn)
     precision = tp / (tp + fp) if tp + fp else None
-    return 0.0 if not recall or not precision else round(2 * precision * recall / (precision + recall), 4)
+    return 0.0 if not recall or not precision else 2 * precision * recall / (precision + recall)
 
 
 def _bootstrap_scores(
@@ -405,11 +412,12 @@ def _bootstrap_scores(
         values = sorted(values)
         return values[int(0.025 * (len(values) - 1))], values[int(0.975 * (len(values) - 1))]
 
-    return ci(recalls) or (0.0, 0.0), ci(f1s)
+    return ci(recalls) or (None, None), ci(f1s)
 
 
 def _count(v) -> int:
-    """`extra_units` (a list, or its CSV text) or `extra_sites` (an int) as a count."""
+    """`extra_units` (a list, or its CSV cell, `;`-joined by analysis/tables.py `_cell`) or `extra_sites` (an int)
+    as a count."""
     if isinstance(v, int | float):
         return int(v)
     if isinstance(v, list | tuple | set):
@@ -417,7 +425,7 @@ def _count(v) -> int:
     text = str(v or "").strip()
     if text.isdigit():
         return int(text)
-    return len([x for x in text.strip("[]").split(",") if x.strip()])
+    return len([x for x in text.split(LIST_SEP) if x.strip()])
 
 
 def score_rows(
@@ -468,8 +476,10 @@ def score_rows(
         m = sum(len(v) for v in negatives.values())
         fp = sum(sum(v) for v in negatives.values())
         ok = supported(len(per_repo), n, min_repos=MIN_REPOS, min_items=MIN_ITEMS)
-        recall_ci, f1_ci = _bootstrap_scores(per_repo, negatives, samples, seed) if ok else ((None, None), None)
-        precision = round(tp / (tp + fp), 4) if m and tp + fp else None
+        recall_ci, f1_ci = (
+            _bootstrap_scores(per_repo, negatives, samples, seed) if ok and samples else ((None, None), None)
+        )
+        precision = tp / (tp + fp) if m and tp + fp else None
         judged = offedit.get((tool, language), [])
         changed = [u + s for u, s in judged if u or s]
         floor = (baseline or {}).get(tool) or {}
@@ -486,18 +496,18 @@ def score_rows(
                 "found_group": by_group,
                 "decoys": m,
                 "decoys_hit": fp,
-                "recall": round(tp / n, 4),
-                "recall_low": None if recall_ci[0] is None else round(recall_ci[0], 4),
-                "recall_high": None if recall_ci[1] is None else round(recall_ci[1], 4),
-                "recall_site": round(strict / n, 4),
-                "recall_group": round(by_group / n, 4),
+                "recall": tp / n,
+                "recall_low": recall_ci[0],
+                "recall_high": recall_ci[1],
+                "recall_site": strict / n,
+                "recall_group": by_group / n,
                 "precision": precision,
                 "f1": _f1(tp, fp, n - tp) if m else None,
-                "f1_low": None if not f1_ci else round(f1_ci[0], 4),
-                "f1_high": None if not f1_ci else round(f1_ci[1], 4),
+                "f1_low": None if not f1_ci else f1_ci[0],
+                "f1_high": None if not f1_ci else f1_ci[1],
                 "supported": ok,
                 "offedit_mutants": len(changed),
-                "offedit_share": round(len(changed) / len(judged), 4) if judged else None,
+                "offedit_share": len(changed) / len(judged) if judged else None,
                 "extra_units_median": median(u for u, s in judged if u or s) if changed else None,
                 "extra_sites_median": median(s for u, s in judged if u or s) if changed else None,
                 "baseline_flux": floor.get("flux"),
@@ -521,7 +531,7 @@ def bridge_rows(confirmation: dict[tuple[str, str], float], scores: list[dict]) 
         conf = confirmation.get((s["tool"], s["language"]))
         if conf is None:
             continue
-        cells.append({"language": s["language"], "tool": s["tool"], "confirmation": round(conf, 4), "f1": s["f1"]})
+        cells.append({"language": s["language"], "tool": s["tool"], "confirmation": conf, "f1": s["f1"]})
     out: list[dict] = []
     by_lang: dict[str, list[dict]] = defaultdict(list)
     for c in cells:

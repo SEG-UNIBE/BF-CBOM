@@ -1,26 +1,26 @@
-import io
 import json
 import os
 import sys
 import time
-import zipfile
 from pathlib import Path
 
-import click
 import redis
 import typer
 
 from common.models import InspectionConfig, RepoRef
 from coordinator.redis_io import (
+    TERMINAL_JOB_STATUSES,
+    build_cboms_zip,
     cancel_inspection,
     collect_results_once,
     create_inspection,
     get_insp_meta,
     get_insp_repos,
     get_insp_workers,
+    job_status_counts,
     list_inspections,
-    now_iso,
-    pair_key,
+    mark_completed,
+    repo_ref,
     start_inspection,
 )
 from misc.cli.analysis_cmd import analysis_app
@@ -37,6 +37,7 @@ app = typer.Typer(
 export_app = typer.Typer(
     help="Export inspection artifacts",
     add_completion=False,
+    no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 app.add_typer(export_app, name="export")
@@ -86,24 +87,19 @@ def _read_config_text(path: str) -> str:
 
 
 def _summarize_inspection(r: redis.Redis, insp_id: str) -> dict:
+    """The inspection's status and its jobs per state; `done` counts the terminal states as the UI does
+    (`TERMINAL_JOB_STATUSES`: completed, failed, cancelled, unsupported), `pending` the rest (held, queued, running)."""
     meta = get_insp_meta(r, insp_id)
-    jobs = r.lrange(f"insp:{insp_id}:jobs", 0, -1) or []
-    total = len(jobs)
-    counts = {"completed": 0, "failed": 0, "cancelled": 0, "pending": 0}
-    for j in jobs:
-        st = r.hget(f"insp:{insp_id}:job:{j}", "status") or ""
-        if st in counts:
-            counts[st] += 1
-        else:
-            counts["pending"] += 1
-    done = counts["completed"] + counts["failed"] + counts["cancelled"]
+    by_status = job_status_counts(r, insp_id)
+    counts = {status: by_status.get(status, 0) for status in TERMINAL_JOB_STATUSES}
+    counts["pending"] = sum(n for status, n in by_status.items() if status not in TERMINAL_JOB_STATUSES)
     return {
         "insp_id": insp_id,
         "name": meta.get("name", insp_id),
         "status": meta.get("status", ""),
         "counts": counts,
-        "done": done,
-        "total": total,
+        "done": sum(counts[status] for status in TERMINAL_JOB_STATUSES),
+        "total": sum(by_status.values()),
     }
 
 
@@ -153,48 +149,6 @@ def _render_lines(lines: list[str]) -> None:
     sys.stdout.write(output)
     sys.stdout.write("\n")
     sys.stdout.flush()
-
-
-def _build_cboms_zip_bytes(r: redis.Redis, insp_id: str) -> tuple[bytes, int]:
-    """Collect successful CBOM payloads for an inspection and package them into a ZIP."""
-
-    repos = get_insp_repos(r, insp_id) or []
-    workers = get_insp_workers(r, insp_id) or []
-
-    mem = io.BytesIO()
-    written = 0
-    with zipfile.ZipFile(mem, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for repo in repos:
-            full = repo.get("full_name")
-            safe_repo = (full or "").replace("/", "_")
-            for worker in workers:
-                job_key = pair_key(full or "", worker)
-                job_id = r.hget(f"insp:{insp_id}:job_index", job_key)
-                if not job_id:
-                    continue
-                raw = r.hget(f"insp:{insp_id}:job:{job_id}", "result_json")
-                if not raw:
-                    continue
-                try:
-                    payload = json.loads(raw)
-                except Exception:
-                    continue
-                if payload.get("status") != "ok":
-                    continue
-                content = payload.get("json") or "{}"
-                try:
-                    parsed = json.loads(content)
-                    if isinstance(parsed, dict) and isinstance(parsed.get("bom"), dict):
-                        parsed = parsed["bom"]
-                    content = json.dumps(parsed, indent=2, ensure_ascii=False, sort_keys=True)
-                except Exception:
-                    # Keep original content if it is not valid JSON
-                    pass
-                archive_path = f"{insp_id}/{worker}/{safe_repo}_{worker}.json"
-                zf.writestr(archive_path, content)
-                written += 1
-    mem.seek(0)
-    return mem.read(), written
 
 
 @app.command()
@@ -314,7 +268,11 @@ def run(
         }
         for rr in repos_refs
     ]
-    insp_id = create_inspection(r, name=insp_name, params=params, repos=repos_payload, workers=workers)
+    try:
+        insp_id = create_inspection(r, name=insp_name, params=params, repos=repos_payload, workers=workers)
+    except ValueError as e:
+        typer.echo(f"Error: invalid CLI config: {e}", err=True)
+        raise typer.Exit(2) from e
     typer.echo(insp_id)
     issued = start_inspection(r, insp_id)
     typer.secho(f"Issued jobs: {issued}", fg=typer.colors.BLUE, err=True)
@@ -332,12 +290,10 @@ def run(
             fg=typer.colors.BLUE,
             err=True,
         )
+        if summary["status"] == "cancelled":
+            break
         if total and done >= total:
-            # Mark completed for consistency with GUI page behavior
-            r.hset(
-                f"insp:{insp_id}",
-                mapping={"status": "completed", "finished_at": now_iso()},
-            )
+            mark_completed(r, insp_id)  # as the UI does; a cancel that came first keeps its status
             break
         if timeout is not None and (time.time() - start_ts) > timeout:
             typer.secho("Timeout waiting for completion", fg=typer.colors.RED, err=True)
@@ -345,9 +301,10 @@ def run(
         time.sleep(max(0.1, poll_interval))
 
     final = _summarize_inspection(r, insp_id)
-    failed = final["counts"]["failed"]
     typer.echo(json.dumps(final, ensure_ascii=False))
-    raise typer.Exit(1 if failed else 0)
+    # 0 only when every job completed or was unsupported: a failed or cancelled job, or a cancelled inspection, is 1
+    unfinished = final["counts"]["failed"] or final["counts"]["cancelled"] or final["status"] != "completed"
+    raise typer.Exit(1 if unfinished else 0)
 
 
 @app.command()
@@ -399,71 +356,17 @@ def cancel(
     if resolved_id != insp_id:
         typer.echo(f"Resolved inspection ID '{insp_id}' -> '{resolved_id}'", err=True)
 
-    if not get_insp_meta(r, resolved_id):
+    meta = get_insp_meta(r, resolved_id)
+    if not meta:
         typer.echo(f"No such inspection: {insp_id}", err=True)
+        raise typer.Exit(1)
+    if meta.get("status") != "running":
+        typer.echo(f"Inspection {resolved_id[:8]} is {meta.get('status') or 'not started'}, not running: nothing to "
+                   "cancel", err=True)  # fmt: skip
         raise typer.Exit(1)
 
     cancelled = cancel_inspection(r, resolved_id)
     typer.echo(f"Cancelled {cancelled} pending job(s) for {resolved_id[:8]}")
-
-
-@export_app.callback(invoke_without_command=True)
-def export_default(
-    ctx: typer.Context,
-    out: str | None = typer.Option(
-        None,
-        "--out",
-        "-o",
-        help="Output file when exporting configs; defaults to stdout",
-    ),
-    redis_host: str = typer.Option("localhost", envvar="REDIS_HOST", help="Redis host"),
-    redis_port: int = typer.Option(6379, envvar="REDIS_PORT", help="Redis port"),
-) -> None:
-    """Backward-compatible entry point: `cli export` defaults to config export."""
-
-    if ctx.invoked_subcommand is not None:
-        return
-
-    remaining = list(ctx.args)
-    subcommands = set(ctx.command.commands.keys())
-
-    if not remaining:
-        typer.echo(ctx.get_help())
-        raise typer.Exit(1)
-
-    candidate = remaining.pop(0)
-
-    if candidate in subcommands:
-        if remaining and remaining[0] in ("-h", "--help"):
-            remaining.pop(0)
-            cmd = ctx.command.commands[candidate]
-            with click.Context(cmd, info_name=candidate, parent=ctx) as sub_ctx:
-                typer.echo(cmd.get_help(sub_ctx))
-            raise typer.Exit()
-
-        typer.echo(
-            f"Missing INSP_ID argument for `cli export {candidate}`.\n"
-            f"Usage: uv run misc/cli/cli.py export {candidate} <INSP_ID> [options]",
-            err=True,
-        )
-        raise typer.Exit(1)
-
-    insp_id = candidate
-
-    if remaining:
-        typer.echo(
-            "Unexpected extra arguments: " + " ".join(remaining),
-            err=True,
-        )
-        raise typer.Exit(1)
-
-    ctx.invoke(
-        export_config,
-        insp_id=insp_id,
-        out=out,
-        redis_host=redis_host,
-        redis_port=redis_port,
-    )
 
 
 @export_app.command("config")
@@ -478,7 +381,7 @@ def export_config(
     redis_host: str = typer.Option("localhost", envvar="REDIS_HOST", help="Redis host"),
     redis_port: int = typer.Option(6379, envvar="REDIS_PORT", help="Redis port"),
 ) -> None:
-    """Export a minimal config snapshot for an inspection."""
+    """Export an inspection as a config for `run -c`: its name, workers and repositories at their pinned commits."""
 
     r = _connect_redis(redis_host, redis_port)
     try:
@@ -496,14 +399,7 @@ def export_config(
         raise typer.Exit(1)
 
     workers = get_insp_workers(r, resolved_id)
-    repos = get_insp_repos(r, resolved_id)
-
-    repo_refs: list[RepoRef] = []
-    for data in repos:
-        full = data.get("full_name")
-        git_url = data.get("clone_url") or data.get("git_url") or (f"https://github.com/{full}.git" if full else "")
-        branch = data.get("default_branch") or data.get("branch")
-        repo_refs.append(RepoRef(full_name=full or "", git_url=git_url or "", branch=branch))
+    repo_refs = [RepoRef.from_dict(repo_ref(data)) for data in get_insp_repos(r, resolved_id)]
 
     cfg_obj = InspectionConfig(
         schema_version="1",
@@ -557,7 +453,7 @@ def export_cboms(
     zip_name = filename or f"cboms_{resolved_id[:8]}.zip"
     out_path = dest / zip_name
 
-    data, count = _build_cboms_zip_bytes(r, resolved_id)
+    data, count = build_cboms_zip(r, resolved_id)
     out_path.write_bytes(data)
 
     if count == 0:

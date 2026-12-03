@@ -53,6 +53,7 @@ from .summary_blocks import (
     _by_tool,
     _check,
     _columns,
+    _count,
     _details,
     _example,
     _float,
@@ -70,6 +71,7 @@ from .summary_blocks import (
     _true,
     _ts,
     _when,
+    fixed,
     md_table,
     read_csv,
 )
@@ -173,7 +175,7 @@ FILES_LLM = {
 }
 
 
-def _header(spec: dict, info: dict, run: int) -> list[str]:
+def _header(spec: dict) -> list[str]:
     """The title, the spec's description as a subtitle and one line on what the summary was rendered from."""
     name = spec.get("name") or "?"
     lines = [f"# Analysis Summary of Experiment `{name}`", ""]
@@ -330,9 +332,9 @@ def _experiment(
     if per_job:
         p, r = max(per_job, key=lambda x: x[0])
         table.append(["peak RAM of a job", f"{_gib(p)} GiB: `{r['tool']}` on `{r['repo']}` (container working set)"])
-    ooms = sum(_int(r.get("oom_kills")) for r in ran)
+    ooms = sum(_int(r.get("oom_kills")) > 0 for r in ran)
     if per_job:
-        table.append(["OOM kills", str(ooms)])
+        table.append(["runs with OOM kills", str(ooms)])  # as the memory table counts them
     images = sorted({r["image_ref"].rsplit(":", 1)[-1] for r in ran if r.get("image_ref") and ":" in r["image_ref"]})
     if images:
         table.append(["BF-CBOM version", f"{', '.join(images)} (the image tag, the commit below names the build)"])
@@ -370,7 +372,8 @@ def _commits(ran: list[dict], sessions: list[dict]) -> list[list]:
     if len(every) == 1 and workers and runner:
         (c,) = every
         return [["BF-CBOM commit", f"`{c}` (workers and runner){dirty}"]]
-    parts = ["workers " + ", ".join(f"`{c}` ({_n(n)} runs)" for c, n in sorted(workers.items()))] if workers else []
+    parts = ["workers " + ", ".join(f"`{c}` ({_count(n, 'run')})" for c, n in sorted(workers.items()))]
+    parts = parts if workers else []
     parts += ["runner " + ", ".join(f"`{c}`" for c in runner)] if runner else []
     text = ", ".join(parts)
     if runner and set(workers) - set(runner):
@@ -437,7 +440,7 @@ def _repositories(spec: dict) -> list[str]:
             return _n(_int(v)) if v not in (None, "") else ""
 
         def mib(b) -> str:
-            return f"{_int(b) / 1024**2:.1f}" if b not in (None, "") else ""
+            return f"{fixed(_int(b) / 1024**2, 1)}" if b not in (None, "") else ""
 
         table = [
             [_repo_cell(r), r.get("language") or "", count(r.get("files")), count(r.get("source_files")),
@@ -460,7 +463,7 @@ def _repositories(spec: dict) -> list[str]:
         return lines + _details(caption, body)
     if any(r.get("size_kb") for r in repos):
         table = [
-            [_repo_cell(r), r.get("language") or "", f"{_int(r['size_kb']) / 1024:.1f}" if r.get("size_kb") else ""]
+            [_repo_cell(r), r.get("language") or "", fixed(_int(r["size_kb"]) / 1024, 1) if r.get("size_kb") else ""]
             for r in repos
         ]
         body = _text(links, "`size MB` is GitHub's size of the repository, as the corpus builder recorded it.")
@@ -548,7 +551,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
         shares = [_source_share(r) for r in group]
 
         def median_mib(key: str) -> str:
-            return f"{statistics.median(_int(r[key]) for r in group) / 1024**2:.1f}"
+            return f"{fixed(statistics.median(_int(r[key]) for r in group) / 1024**2, 1)}"
 
         return [median_mib("checkout_bytes"), median_mib("source_bytes"), _pct(statistics.median(shares)),
                 sum(s < SMALL_SOURCE_SHARE for s in shares)]  # fmt: skip
@@ -719,7 +722,7 @@ def _runs(rows: list[dict]) -> list[str]:
     lines = ["### Runs", ""]
     lines += _text("Every stored run, all repetitions and variants, one row per tool.")
     lines += md_table([*header, "tool version"], table, "l" + "r" * (len(header) - 1) + "l") + [""]
-    failed = sorted((r for r in rows if r["status"] not in ("ok", "oom", "unsupported")), key=_by_tool)
+    failed = sorted((r for r in rows if r["status"] not in ("ok", "unsupported")), key=_by_tool)  # oom: no CBOM read
     workarounds = sorted((r for r in rows if r.get("workaround")), key=_by_tool)
     warned = sorted((r for r in rows if r.get("tool_warning")), key=_by_tool)
     if failed:
@@ -806,7 +809,7 @@ def _memory_limits(runs: list[dict], runtime: list[dict]) -> list[str]:
             ("at limit", "runs whose usage reached the limit at least once.",
              "The kernel then reclaims memory, file cache first, which can slow the job, and the run's peak is the "
              "limit, not what the tool would have taken.",
-             "" if recorded else "Empty: the workers of this experiment did not record it yet."),
+             "" if recorded else "Empty: no run of this experiment recorded it."),
             ("OOM kills", "runs during which the kernel killed a process of the container for memory."),
             ("failed for memory", "runs that failed (error, timeout, oom) with an OOM kill, with an error saying the "
              "tool ran out of memory, or at the limit (`memory_failure` in `runs.csv`).",
@@ -879,12 +882,13 @@ BAR_MARK = {BAR_PASSED: OK, BAR_FAILED: FAIL}  # the tool's verdict over its mic
 BAR_SHOWN = {BAR_PASSED: "passed", BAR_FAILED: "failed"}  # the verdict as the bar table shows it (data unchanged)
 
 
-def _micro(rows: list[dict], expected: list[dict]) -> list[str]:
+def _micro(rows: list[dict], expected: list[dict], narrowed: dict | None = None) -> list[str]:
+    """The bar exam; `narrowed`: the spec's own `tool_languages`, which the hand-over keeps."""
     if not rows:
         return []
     langs = sorted({r["language"] for r in rows}, key=_lang_key)
     cells = {(r["tool"], r["language"]): r for r in rows}
-    n_items = max((_int(r.get("n_items")) for r in rows), default=11)
+    n_items = max(_int(r.get("n_items")) for r in rows)
     bar = (n_items + 1) // 2
 
     tool_verdict = {r["tool"]: r.get("bar_verdict") or "" for r in rows}
@@ -917,7 +921,7 @@ def _micro(rows: list[dict], expected: list[dict]) -> list[str]:
         "A preparatory step before the research questions: which of the integrated generators meet the minimum "
         "requirements of this study?",
         "The tool search (the candidates, where and when they were looked for, the requirements and every exclusion "
-        "with its reason) is documented in `docs/tool-selection.md`, and this section is the bar exam on the "
+        "with its reason) is documented in `docs/pilot-2026-10-08/README.md`, and this section is the bar exam on the "
         "generated micro projects.",
         "The verdicts are the one filter on the tools: a person reads them and writes the tools and their languages "
         "into the later specs by hand (`tools`, `tool_languages:`), and no code reads them.",
@@ -961,7 +965,7 @@ def _micro(rows: list[dict], expected: list[dict]) -> list[str]:
             f"`{shown}` for `{t}` in {lg}: it reported {r['lenient']} of the {n_items} calls of micro-{lg} in their "
             f"functions, so it {'passes' if r['verdict'] == 'pass' else 'fails'} the bar of {bar}."
         )
-    lines += _handover(rows, tools, langs)
+    lines += _handover(rows, tools, langs, narrowed or {})
     lines += _decoys(rows, langs, tools)
     lines += ["### Recall at two levels", ""]
     lines += _text(
@@ -1045,10 +1049,11 @@ def _bar_cell(verdict: str) -> str:
     return f"{mark} {BAR_SHOWN[verdict]}" if mark else verdict
 
 
-def _handover(rows: list[dict], tools: list[str], langs: list[str]) -> list[str]:
+def _handover(rows: list[dict], tools: list[str], langs: list[str], spec_narrowed: dict) -> list[str]:
     """The verdicts as a person writes them into the later specs: the tools that passed, and for a passed tool that
-    failed the bar in a language it was scored on, the languages it passed in (`tool_languages:`). No code reads
-    this; it is the hand-over."""
+    failed the bar in a language it was scored on, the languages it passed in (`tool_languages:`). A narrowing this
+    experiment's own spec already makes (`spec_narrowed`, its `tool_languages`) is kept: its runs show the other
+    languages as unsupported, not as failed. No code reads this; it is the hand-over."""
     cells = {(r["tool"], r["language"]): r for r in rows}
     tool_verdict = {r["tool"]: r.get("bar_verdict") or "" for r in rows}
     passed = sorted(t for t in tools if tool_verdict[t] == BAR_PASSED)
@@ -1062,10 +1067,14 @@ def _handover(rows: list[dict], tools: list[str], langs: list[str]) -> list[str]
         verdicts = {lg: cells[(t, lg)]["verdict"] for lg in langs if (t, lg) in cells}
         if "fail" in verdicts.values():
             narrowed[t] = [lg for lg, v in verdicts.items() if v == "pass"]
+        elif spec_narrowed.get(t):
+            narrowed[t] = [str(lg).lower() for lg in spec_narrowed[t]]
         broken = [lg for lg, v in verdicts.items() if v not in ("pass", "fail", "unsupported")]
         if broken:
             failed_runs.append(f"{t} in {', '.join(broken)}")
-    head = f"{len(passed)} of {len(tools)} tools pass the bar"
+    noun = "tool" if len(tools) == 1 else "tools"
+    verb = "passes" if len(passed) == 1 else "pass"
+    head = f"{len(passed)} of {len(tools)} {noun} {verb} the bar"
     if out:
         head += f", {len(out)} failed it ({', '.join(out)})"
     if unjudged:
@@ -1074,7 +1083,8 @@ def _handover(rows: list[dict], tools: list[str], langs: list[str]) -> list[str]
     if narrowed:
         sentences += [
             f"{len(narrowed)} passed tool{'s' if len(narrowed) > 1 else ''} failed the bar in a language it was scored "
-            "on, so a `tool_languages:` entry narrows it to the languages it passed in.",
+            "on, or this experiment's spec narrows it already, so a `tool_languages:` entry narrows it to the "
+            "languages it passed in.",
             "That also drops its declared languages outside the micro projects, which the paper does not analyze.",
         ]
     else:
@@ -1254,7 +1264,7 @@ def render(analysis_dir: Path, *, run: int = 1) -> str:
     lines += _versions(runs, rows("tools.csv"))
     lines += _repositories(spec or {})
     lines += _negatives(runs, run)
-    lines += _micro(rows("micro-run{i}.csv"), rows("micro-items-run{i}.csv"))
+    lines += _micro(rows("micro-run{i}.csv"), rows("micro-items-run{i}.csv"), (spec or {}).get("tool_languages"))
     lines += _content(
         _reported(runs, run),
         rows("units-run{i}.csv"),
@@ -1291,7 +1301,7 @@ def render(analysis_dir: Path, *, run: int = 1) -> str:
     )
     lines += _files(info, run, llm=llm)
     overview = _experiment(runs, load_run_log(analysis_dir.parent), spec=spec or {}, info=info, run=run)
-    lines = _header(spec or {}, info, run) + overview + _toc(lines) + lines
+    lines = _header(spec or {}) + overview + _toc(lines) + lines
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).rstrip() + "\n"
 
 

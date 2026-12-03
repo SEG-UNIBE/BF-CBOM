@@ -69,7 +69,7 @@ BAR_EXAM_TABLES = ("micro-run{i}.csv", "micro-items-run{i}.csv")
 BAR_EXAM_NOTE = (
     "Before the questions, a preparatory step selects the subject tools.",
     "It has two parts: the tool search (where and when the candidates were looked for, and which requirements each "
-    "had to meet, in `docs/tool-selection.md`) and the bar exam.",
+    "had to meet, in `docs/pilot-2026-10-08/README.md`) and the bar exam.",
     "The bar exam runs every tool on the generated micro projects (14 known calls and 8 decoys per language, so "
     "with ground truth), in a section of its own when the experiment includes them.",
     "It gives recall, precision and F1, the verdict (`bar passed` at 7 of 14 calls, leniently, in one language, else "

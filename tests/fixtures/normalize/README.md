@@ -10,7 +10,7 @@ project each. Each file names its source snapshots in
 |---|---|---|
 | `cryptoscan.json` | CryptoScan 1.4.0 | per-occurrence `symbol` (`KeySize = 2048`, `iterations = 5`, `TLSv1.2`, `ed25519`), a multi-algorithm category name, a certificate check |
 | `cbomkit-jar.json` | CBOMkit-action v2.3.0 | `dependencies`: RSA-OAEP -> SHA-256 (digest), salt -> HKDF (key family), salt sizes |
-| `cipherradar.json` | CipherRadar efa5d9d | `algorithmFamily` contradicting the name (SHA-1 labelled SHA-2), `algorithmRef` / `signatureAlgorithmRef`, a crypto library import |
+| `cipherradar.json` | CipherRadar efa5d9d | `algorithmFamily` contradicting the name (SHA-1 labeled SHA-2), `algorithmRef` / `signatureAlgorithmRef`, a crypto library import |
 | `qdarpan.json` | qdarpan 0.1.0 | `qdarpan:family`, crypto library components (`jca`, `crypto/rsa`) |
 | `securin-xbom.json` | xbom 0.1.0 | out-of-spec primitive `pk`, related material of type `prng` |
 | `scanoss.json` | crypto-finder 0.37.1, open rules (on `corpus/micro` go and c, 2026-10-17) | registry and API spellings (`HMAC-sha512`, `RSA-OAEP-sha256`, `des_ede3_cbc`, `OpenSSL-RAND`, `PBKDF2---`), AES key length in bytes |

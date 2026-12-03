@@ -134,3 +134,16 @@ def test_groups_follow_the_cumulative_relation_of_the_level():
     ks = [max(g.k for g in by_level[lv][key_at.get(lv, "AES")]) for lv in LEVELS]
     assert ks == sorted(ks) and ks[0] == 2 and ks[-1] == 4  # cumulative
     assert [g.group_id for g in ExactMatcher(level="L4").match(records) if g.scope == "repo"] == ["E00001", "E00002"]
+
+
+def test_location_agreement_needs_every_located_tool_at_one_call_site():
+    """`location_agree`: like a parameter, a group agrees only when all tools that give a location point at one call
+    site; two of three at one site do not make the group agree."""
+    from analysis.tables import matchlevel_row
+
+    def row(lines: list[int]) -> dict:
+        records = [_rec(i, t, "AES", file="x.py", line=n) for i, (t, n) in enumerate(zip("abc", lines, strict=False))]
+        return matchlevel_row("exact", "L3", 1, {"s": ExactMatcher(level="L3").match(records)})
+
+    assert (row([10, 11, 40])["location_groups"], row([10, 11, 40])["location_agree"]) == (1, 0.0)
+    assert (row([10, 11, 12])["location_groups"], row([10, 11, 12])["location_agree"]) == (1, 1.0)

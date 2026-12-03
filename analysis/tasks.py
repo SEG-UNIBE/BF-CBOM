@@ -45,7 +45,8 @@ def norm_path(cbom_path: Path) -> Path:
 
 
 def normalize_one(item: NormalizeItem) -> tuple[dict, Path, NormalizedCbom] | None:
-    """Normalize one stored CBOM with its tool's adapter spec; None when the file is not JSON (the caller reports it).
+    """Normalize one stored CBOM with its tool's adapter spec; None when the file is not a JSON object (the caller
+    reports it).
     With the flag set, the normalized CBOM is also written next to the original."""
     meta, cbom_path, tool, language, repo_files, write_norm = item
     body = cbom_path.read_bytes()
@@ -53,6 +54,8 @@ def normalize_one(item: NormalizeItem) -> tuple[dict, Path, NormalizedCbom] | No
         cbom = json.loads(body)
     except json.JSONDecodeError:
         return None
+    if not isinstance(cbom, dict):
+        return None  # valid JSON but no document (`[]`, `null`): as unreadable as broken JSON, never an empty CBOM
     source = {
         "file": cbom_path.name,
         "sha256": hashlib.sha256(body).hexdigest(),
@@ -69,11 +72,13 @@ def normalize_one(item: NormalizeItem) -> tuple[dict, Path, NormalizedCbom] | No
 
 def schema_one(item: SchemaItem) -> dict | None:
     """Conformance: one CBOM validated as a whole document against the schema it declares
-    (analysis/schema.py:schema_row); None when the file is not JSON."""
+    (analysis/schema.py:schema_row); None when the file is not a JSON object."""
     meta, cbom_path, language, cbom_by = item
     try:
         cbom = json.loads(cbom_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
+        return None
+    if not isinstance(cbom, dict):
         return None
     return sch.schema_row(meta, cbom_path, cbom, language=language, cbom_by=cbom_by)
 

@@ -1,12 +1,14 @@
 # docker-bake.hcl
-# Builds the release images that `make up-prod-pull` pulls from GHCR.
+# Builds the release images that `make up-prod-pull` pulls from GHCR (`${REGISTRY}-<service>:<VERSION>`) and tags
+# as the local `bf-cbom/<service>:<VERSION>` names of docker-compose.yml.
 # Used by .github/workflows/images.yml; locally: `VERSION=$(cat VERSION) docker buildx bake --print`.
 
 variable "VERSION" {
   default = "latest"
 }
 
-# Git commit the images are built from (CI passes the tag's commit; `make` passes `git describe --dirty`)
+# Git commit the images are built from, in the Makefile's form (`git rev-parse --short=12 HEAD`, `-dirty` for
+# uncommitted changes), so the board compares a pulled image with the checkout as it does a local build
 variable "BF_CBOM_COMMIT" {
   default = "unknown"
 }
@@ -170,14 +172,6 @@ target "worker-cryptobomforge" {
   dockerfile = "docker/Dockerfile.worker-cryptobomforge"
   platforms  = ["linux/amd64"]
   tags       = ["${REGISTRY}-worker-cryptobomforge:${VERSION}"]
-}
-
-# amd64-only: links against the prebuilt amd64 OR-Tools release (dev profile; not in default group)
-target "misc-treesimilarity" {
-  inherits   = ["_common"]
-  dockerfile = "docker/Dockerfile.misc-treesimilarity"
-  platforms  = ["linux/amd64"]
-  tags       = ["${REGISTRY}-misc-treesimilarity:${VERSION}"]
 }
 
 target "worker-xgrep" {

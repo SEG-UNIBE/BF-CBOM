@@ -15,6 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -58,6 +59,8 @@ def run_cryptarium(repo_path: Path, out_file: Path, trace: Trace, *, timeout: fl
 
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
+    deadline = Deadline(TIMEOUT_SEC, start=start)
+    remove_stale_workdirs("cryptarium-")
     with tempfile.TemporaryDirectory(prefix="cryptarium-", ignore_cleanup_errors=True) as tmp:
         repo_dir = Path(tmp) / "repo"
         out_file = Path(tmp) / "cbom.json"
@@ -70,7 +73,7 @@ def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
         if not cloned:
             trace.add("git clone failed")
             raise RuntimeError("git_clone_failed")
-        run_cryptarium(Path(cloned), out_file, trace, timeout=max(10.0, TIMEOUT_SEC - 20.0))
+        run_cryptarium(Path(cloned), out_file, trace, timeout=deadline.remaining("cryptarium"))
         raw = out_file.read_text(encoding="utf-8")
     cbom = json.loads(raw)  # fail early on malformed output
     logger.info("%s: %d components", instr.repo_info.full_name, len(cbom.get("components") or []))

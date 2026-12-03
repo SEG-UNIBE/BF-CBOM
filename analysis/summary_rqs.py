@@ -20,6 +20,7 @@ from .summary_blocks import (
     _check,
     _columns,
     _cores,
+    _count,
     _details,
     _example,
     _false,
@@ -33,6 +34,7 @@ from .summary_blocks import (
     _pct,
     _text,
     _true,
+    fixed,
     md_table,
 )
 from .tables import LOCATION_KINDS, RUNTIME_BOOTSTRAP, RUNTIME_MIN_REPOS
@@ -91,7 +93,7 @@ def _reported(rows: list[dict], run: int) -> list[str]:
         table.append(
             [tool, len(rs), sum(c == 0 for c in counts), failed, sum(_int(r.get("components")) for r in rs), crypto]
             + [sum(_int(r.get(col)) for r in rs) for col, _ in ASSET_KINDS]
-            + [f"{statistics.median(counts):.0f}"]
+            + [f"{fixed(statistics.median(counts), 0)}"]
             + [_pct(with_file / crypto) if crypto else "", _pct(with_line / crypto) if crypto else ""]
         )
     lines = ["### What the tools report, as written", ""]
@@ -313,13 +315,14 @@ def _places(units: list[dict], *, snapshots: bool = True) -> list[str]:
         "call, and the call-site matching window (±2 lines) absorbs only part of that.",
     )
     lines += md_table(["tool", "records", *LOCATION_KINDS, "outside code"], table) + [""]
+    unread_are = f"{_count(unread, 'record')} {'is' if unread == 1 else 'are'} `unread`"
     if unread and snapshots:
-        lines += _check(CAVEAT, f"{_n(unread)} records are `unread`: their file is not in the snapshot or has no such "
-                                "line (`file_exists`, `line_in_range` in `traceability-run<i>.csv`).")  # fmt: skip
+        lines += _check(CAVEAT, f"{unread_are}: their file is not in the snapshot or has no such line (`file_exists`, "
+                                "`line_in_range` in `traceability-run<i>.csv`).")  # fmt: skip
     elif unread:
         lines += _check(
             CAVEAT,
-            f"{_n(unread)} records are `unread`: the snapshot files are on the VM's git mirror.",
+            f"{unread_are}: the snapshot files are on the VM's git mirror.",
             "Run `analysis report` there, or with `--fetch` for a copied export.",
         )
     lines += _columns(
@@ -611,9 +614,7 @@ def _runtime(rows: list[dict]) -> list[str]:
     lines += md_table(header, table) + [""]
     if unmeasured:
         who = "any tool" if len(unmeasured) == len(every) else ", ".join(f"`{t}`" for t in unmeasured)
-        lines += _check(CAVEAT, f"CPU is not recorded for {who} here (`–`): the worker images predate that "
-                                "measurement.",
-                        "Rebuild the workers (`make up-prod`) and rerun to have it.")  # fmt: skip
+        lines += _check(CAVEAT, f"CPU is not recorded for {who} here (`–`).")
     lines += _columns(
         [
             ("repos", "repositories with an ok run."),
@@ -688,7 +689,7 @@ def _runtime(rows: list[dict]) -> list[str]:
              "Near 0: something else, such as start-up or dependency resolution, dominates."),
         ]
     )  # fmt: skip
-    languages = sorted({r["language"] for r in rows if r["language"] != "all"})
+    languages = sorted({r["language"] for r in rows if r["language"] != "all"}, key=_lang_key)
     if len(languages) > 1:
         by = {(r["tool"], r["language"]): r for r in rows}
         table = [
@@ -1085,7 +1086,7 @@ def _spellings(vocab: list[dict]) -> list[str]:
         ident, raws = max(idents.items(), key=lambda kv: (len(kv[1]), kv[0]))
         shown = ", ".join(f"`{r}`" for r in sorted(raws)[:4]) + ("…" if len(raws) > 4 else "")  # as the tool wrote
         table.append(
-            [tool, len(idents), spellings, f"{spellings / len(idents):.2f}", f"{ident} ({len(raws)}: {shown})"]
+            [tool, len(idents), spellings, f"{fixed(spellings / len(idents), 2)}", f"{ident} ({len(raws)}: {shown})"]
         )
     header = ["tool", "identities", "spellings", "per identity", "most spelled identity (spellings)"]
     lines += md_table(header, table, "lrrrl") + [""]
@@ -1096,7 +1097,7 @@ def _spellings(vocab: list[dict]) -> list[str]:
             across[ident] |= raws
             tools_of[ident].add(tool)
     top = sorted(across.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:5]
-    most = ", ".join(f"`{i}` {len(s)} spellings by {len(tools_of[i])} tools" for i, s in top)
+    most = ", ".join(f"`{i}` {_count(len(s), 'spelling')} by {_count(len(tools_of[i]), 'tool')}" for i, s in top)
     lines += _text(f"Across tools, the identities spelled the most ways: {most}.")
     lines += _columns(
         [
@@ -1320,8 +1321,8 @@ def _level_columns(*, raqun: bool = False) -> list[str]:
             ("key size … digest", "among the groups where at least two tools give that parameter, the share where "
              "all of them give the same value, with the number of such groups in brackets.",
              "Parameters count from L2 on."),
-            ("location", "among the groups where at least two tools give a location, the share where two of them "
-             "point at the same call site (the same file, lines within ±2).",
+            ("location", "among the groups where at least two tools give a location, the share where all of them "
+             "point at one call site (the same file, each line within ±2 of the next).",
              "Empty for `raqun`, which has no call sites." if raqun else ""),
         ]
     )  # fmt: skip
@@ -1361,7 +1362,7 @@ def _level_items(levels: list[dict], tailored: bool = False) -> list[str]:
 def _confirmed(levels: list[dict]) -> tuple[float, int] | None:
     """The share of the top level's items that at least two tools agree on, and those items."""
     top = next((r for r in levels if r["level"] == LEVEL_ORDER[-1] and _int(r["items"])), None)
-    return (round(1 - _int(top["k1"]) / _int(top["items"]), 2), _int(top["items"])) if top else None
+    return (1 - _int(top["k1"]) / _int(top["items"]), _int(top["items"])) if top else None
 
 
 def _at_top(levels: list[dict], groups: list[dict]) -> list[str]:
@@ -1396,7 +1397,7 @@ def _overlap(groups: list[dict]) -> list[str]:
         best: dict[tuple, int] = {}  # (snapshot, variant, unit) -> the tools of its largest group, as they count
         # a group without a member record of its own is no item, however many generic records hang on it (the rule
         # of tables.matchlevel_row, so `all` equals the per-level table)
-        rows = [g for g in rows if _int(g.get("member_voter_groups", g.get("voter_groups")))]
+        rows = [g for g in rows if _int(g.get("member_voter_groups"))]
         for g in rows:
             for unit in (g.get("units") or g["key"]).split(";"):  # the L4 identities inside the group
                 key = (g["snapshot"], g.get("variant"), unit)
@@ -1551,7 +1552,7 @@ def _leave_one_out(loo: list[dict], dims: list[str]) -> list[str]:
         ]
         if taus:
             lo = min(taus)
-            table.append([dim, f"{lo[0]:.2f} (without {lo[1]})", f"{statistics.mean(t for t, _ in taus):.2f}"])
+            table.append([dim, f"{fixed(lo[0], 2)} (without {lo[1]})", fixed(statistics.mean(t for t, _ in taus), 2)])
     if not table:
         return []
     lines = ["#### Leave one tool out", ""]
@@ -1585,7 +1586,7 @@ def _groupings(rows: list[dict], *, llm: bool = False) -> list[str]:
         for g in names:
             r = by.get((dim, g))
             tau = _float(r.get("kendall_tau")) if r else None
-            cells.append(f"{tau:.2f} ({r['voter_groups']} tools)" if tau is not None else "")
+            cells.append(f"{fixed(tau, 2)} ({r['voter_groups']} tools)" if tau is not None else "")
         table.append(cells)
     algo = by.get(("algorithm", "per-tool"))
     lines = [f"#### {SENSITIVITY}", ""]
@@ -1636,8 +1637,10 @@ def _mutation(
     lines += _text(
         DETECTION.question,
         "A mutant is a copy of a repository with one known piece of code inserted, so here there is ground truth.",
-        f"{_n(len(mutants))} mutants in {_n(len({m['repo'] for m in mutants}))} repositories ({per_lang}): "
-        f"{_n(len(calls))} injected calls and {_n(len(decoys))} injected decoys (`mutants.csv`).",
+        f"{_count(len(mutants), 'mutant')} in "
+        f"{_count(len({m['repo'] for m in mutants}), 'repository', 'repositories')} "
+        f"(mutants per language: {per_lang}): {_count(len(calls), 'injected call')} and "
+        f"{_count(len(decoys), 'injected decoy')} (`mutants.csv`).",
     )
     lines += _background("What is injected", _bullets(
         [
@@ -1688,7 +1691,8 @@ def _mutation(
             (series, "mutants of that style where a new record of the expected algorithm appears on one of the "
              "inserted lines, imports excluded.", "That is the bar exam's rule: an item counts as found on its own "
              "lines."),
-            ("all", "the same over all styles together, the recall of the scores below."),
+            ("all", "the same over all styles together, as the mean of the per-repository rates (the scores below "
+             "pool the calls instead, so the two differ where repositories have different numbers of judged calls)."),
             ("call line ±2, all", "stricter: within two lines of the line naming the algorithm.",
              "A snippet of several statements loses the tools that put the record on another one, such as Go's "
              "`cipher.NewGCM` four lines below `aes.NewCipher`."),
@@ -1736,16 +1740,11 @@ def _mutation_scores(scores: list[dict]) -> list[str]:
     no_decoys = not any(_int(s.get("decoys")) for s in rows)
 
     def ci(v, lo, hi) -> str:
-        if v is None:
-            return ""
+        """A value with its interval, `0.78 [0.74, 0.82]`, the value alone without one."""
         text = _pct(v)
-        return f"{text} [{_pct(lo)}, {_pct(hi)}]" if lo is not None and hi is not None else text
+        return f"{text} [{_pct(lo)}, {_pct(hi)}]" if text and _pct(lo) and _pct(hi) else text
 
-    def f1(v, lo, hi) -> str:
-        if v is None or v == "":
-            return ""
-        text = f"{_float(v):.2f}"
-        return f"{text} [{_float(lo):.2f}, {_float(hi):.2f}]" if lo not in (None, "") and hi not in (None, "") else text
+    f1 = ci
 
     table = []
     for s in sorted(rows, key=lambda s: (_lang_key(s["language"] or ""), s["tool"])):
@@ -1766,8 +1765,8 @@ def _mutation_scores(scores: list[dict]) -> list[str]:
               "F1 [95 % CI]"]  # fmt: skip
     lines += md_table(header, table, "ll" + "r" * (len(header) - 2)) + [""]
     if no_decoys:
-        lines += _check(CAVEAT, "No decoys were injected in this experiment (`decoys: 0`, or mutants from before "
-                                "2026-10-22), so precision and F1 are empty: recall only.")  # fmt: skip
+        lines += _check(CAVEAT, "No decoys were injected in this experiment (`decoys: 0`), so precision and F1 "
+                                "are empty: recall only.")  # fmt: skip
     lines += _check(CAVEAT, "The injected calls are plain uses of the catalog's APIs, and the negatives are the eight "
                             "decoy kinds.")  # fmt: skip
     lines += _columns(
@@ -1789,13 +1788,13 @@ def _mutation_scores(scores: list[dict]) -> list[str]:
     if eg:
         if eg[8]:
             lines += _example(
-                f"F1 `{eg[8]}` for `{eg[1]}` in {eg[0]}: it found {eg[3].split(' ')[0]} of its {eg[2]} injected calls "
-                f"on the inserted lines and reported {eg[6]} of the {eg[5]} injected decoys.",
+                f"F1 `{eg[8]}` for `{eg[1]}` in {eg[0]}: it found a share of {eg[3].split(' ')[0]} of its {eg[2]} "
+                f"injected calls on the inserted lines and reported {eg[6]} of the {eg[5]} injected decoys.",
                 f"So its precision over the injected items is {eg[7] or 'undefined'}.",
             )
         else:
-            lines += _example(f"`{eg[1]}` found {eg[3].split(' ')[0]} of its {eg[2]} injected calls in {eg[0]} on the "
-                              "inserted lines.")  # fmt: skip
+            lines += _example(f"`{eg[1]}` found a share of {eg[3].split(' ')[0]} of its {eg[2]} injected calls in "
+                              f"{eg[0]} on the inserted lines.")  # fmt: skip
     return lines
 
 
@@ -1882,7 +1881,7 @@ def _bridge(bridge: list[dict]) -> list[str]:
     )
 
     def coef(v) -> str:
-        return _num(v) if v not in (None, "") else ""
+        return fixed(v, 2)  # two decimals, as every other τ in this summary
 
     table = [[r["language"], r["n"], coef(r.get("spearman")), coef(r.get("kendall_tau"))] for r in summary]
     lines += md_table(["language", "cells", "Spearman", "Kendall τ"], table, "lrrr") + [""]
@@ -1898,7 +1897,8 @@ def _bridge(bridge: list[dict]) -> list[str]:
     eg = next((row for row in table if row[2]), None)
     if eg:
         lines += _example(
-            f"Spearman `{eg[2]}` for {eg[0]}: over its {eg[1]} tools, the order by confirmation rate and the order by "
+            f"Spearman `{eg[2]}` for {eg[0]}: over its {eg[1]} cells (tool and language), the order by confirmation "
+            "rate and the order by "
             "F1 agree to that degree, where 1 would be the same ranking and -1 the reverse one."
         )
     return lines
@@ -1922,9 +1922,9 @@ def _stability(rows: list[dict], repetitions: int | None = None) -> list[str]:
             [
                 tool,
                 len(rs),
-                f"{statistics.mean(_float(r['jaccard_mean']) or 0 for r in rs):.2f}",
-                f"{min(_float(r['jaccard_min']) or 0 for r in rs):.2f}",
-                f"{statistics.mean(_float(r['records_cv']) or 0 for r in rs):.2f}",
+                f"{fixed(statistics.mean(_float(r['jaccard_mean']) or 0 for r in rs), 2)}",
+                f"{fixed(min(_float(r['jaccard_min']) or 0 for r in rs), 2)}",
+                f"{fixed(statistics.mean(_float(r['records_cv']) or 0 for r in rs), 2)}",
                 sum(len((r.get("unstable") or "").split(";")) if r.get("unstable") else 0 for r in rs),
                 _pct(statistics.mean(_float(r.get("flux")) or 0 for r in rs)),
                 _pct(sum(1 for r in rs if (_float(r.get("flux")) or 0) > 0) / len(rs)),
@@ -2006,8 +2006,8 @@ def _llm(rows: list[dict], scores: list[dict] | None = None) -> list[str]:
                 sum(_int(r.get("cached_input_tokens")) for r in rs),
                 sum(outputs),
                 sum(_int(r.get("reasoning_tokens")) for r in rs) or "",
-                f"{statistics.median(inputs):.0f}",
-                f"{statistics.median(outputs):.0f}",
+                f"{fixed(statistics.median(inputs), 0)}",
+                f"{fixed(statistics.median(outputs), 0)}",
                 ", ".join(models),
             ]
         )
@@ -2021,10 +2021,10 @@ def _llm(rows: list[dict], scores: list[dict] | None = None) -> list[str]:
                 [
                     tool,
                     len(costs),
-                    f"{total:.2f}",
-                    f"{statistics.median(costs):.3f}",
-                    f"{total / items:.4f}" if items else "",
-                    f"{total / confirmed:.4f}" if confirmed else "",
+                    f"{fixed(total, 2)}",
+                    f"{fixed(statistics.median(costs), 3)}",
+                    f"{fixed(total / items, 4)}" if items else "",
+                    f"{fixed(total / confirmed, 4)}" if confirmed else "",
                     ", ".join(sorted({r.get("priced_model") or "" for r in rs if r.get("priced_model")})),
                 ]
             )
@@ -2129,7 +2129,7 @@ def _timing(levels: list[dict]) -> list[str]:
     if not matchers:
         return []
     table = [
-        [names[m], *(f"{by[(m, lv)]:.2f}" if by.get((m, lv)) is not None else "" for lv in LEVEL_ORDER)]
+        [names[m], *(f"{fixed(by[(m, lv)], 2)}" if by.get((m, lv)) is not None else "" for lv in LEVEL_ORDER)]
         for m in matchers
     ]
     lines = ["### Matching time", ""]

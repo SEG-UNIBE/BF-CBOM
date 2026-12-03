@@ -129,6 +129,7 @@ def test_generate_cbom_assembles_cyclonedx_and_verifies_locations(repo: Path):
         "chunks_total": 1,
         "chunks_sent": 1,
         "chunks_skipped": 0,
+        "chunks_unparsable": 0,
         "input_tokens": 100,
         "cached_input_tokens": 40,
         "cache_write_tokens": 0,
@@ -142,17 +143,54 @@ def test_generate_cbom_assembles_cyclonedx_and_verifies_locations(repo: Path):
     assert cbom["metadata"]["component"]["version"] == "a" * 12
 
 
-def test_generate_cbom_survives_bad_chunk_answers(repo: Path):
+def test_an_answer_that_stays_unusable_fails_the_job(repo: Path):
+    # every answer is garbage: the first chunk is retried as two halves, its first half is garbage again, and the job
+    # fails; a CBOM without the chunk's assets would look like a tool that found less (review of 2026-12-03)
     files = llm.select_files(repo, "python").files
-    chunks = llm.render_chunks(repo, files, max_chars=120)
-    n_splittable = sum(1 for c in chunks if len(llm.split_chunk(c)) == 2)
-    # every answer is garbage: each splittable chunk is retried as two halves, then given up
-    provider = FakeProvider(["garbage"] * (len(chunks) + 2 * n_splittable))
-    cbom, stats = llm.generate_cbom(provider, repo, language="python", max_chunk_chars=120)
-    assert cbom["components"] == []
-    assert stats.chunks_split == n_splittable
-    assert stats.chunks_sent == len(chunks) + 2 * n_splittable
-    assert stats.assets_unparsable_chunks == len(chunks) - n_splittable + 2 * n_splittable
+    chunk = llm.render_chunks(repo, files, max_chars=10_000)[0]
+    assert len(llm.split_chunk(chunk)) == 2
+    provider = FakeProvider(["garbage"] * 10)
+    trace = llm.Trace()
+    with pytest.raises(llm.LLMAnswerError, match="chunk 1 of 1, part 1 of 2 answer unusable"):
+        llm.generate_cbom(provider, repo, language="python", concurrency=1, trace=trace)
+    assert len(provider.calls) == 2  # the chunk and its first half; nothing after the failure
+    usage = trace.fields["usage"]
+    assert usage["chunks_unparsable"] == 1 and usage["requests"] == 2  # what was billed stays with the failed job
+
+
+class StopProvider(FakeProvider):
+    """FakeProvider whose answers come with the reason the model stopped."""
+
+    def __init__(self, answers):
+        super().__init__([a for a, _ in answers])
+        self.stops = [stop for _, stop in answers]
+
+    def complete(self, system, user):
+        text, usage = super().complete(system, user)
+        return text, {**usage, "stop": self.stops.pop(0)}
+
+
+def test_an_answer_the_model_ended_early_is_retried_in_halves(repo: Path):
+    # a cut-off answer can still parse (it ended between two assets): its stop reason says it is incomplete
+    whole = '{"assets": [{"name": "AES", "file": "pkg/crypto_util.py", "line": 8}]}'
+    provider = StopProvider(
+        [
+            (whole, "max_tokens"),
+            ('{"assets": [{"name": "SHA-256", "file": "pkg/crypto_util.py", "line": 5}]}', "end_turn"),
+            (whole, "end_turn"),
+        ]
+    )
+    trace = llm.Trace()
+    cbom, stats = llm.generate_cbom(provider, repo, language="python", trace=trace)
+    assert [c["name"] for c in cbom["components"]] == ["SHA-256", "AES"] and stats.chunks_split == 1
+    assert "answer incomplete: the model stopped with max_tokens" in trace.text()
+
+
+@pytest.mark.parametrize("stop", ["refusal", "length", "content_filter"])
+def test_a_refused_or_cut_off_half_fails_the_job(repo: Path, stop):
+    provider = StopProvider([('{"assets": []}', stop), ('{"assets": []}', stop), ('{"assets": []}', "stop")])
+    with pytest.raises(llm.LLMAnswerError):
+        llm.generate_cbom(provider, repo, language="python", concurrency=1)
 
 
 class FailingProvider:
@@ -262,6 +300,7 @@ def test_anthropic_provider_request_and_usage():
             {
                 "model": "claude-sonnet-5-5-20261001",
                 "content": [{"type": "text", "text": '{"assets": []}'}],
+                "stop_reason": "end_turn",
                 "usage": {
                     "input_tokens": 7,
                     "output_tokens": 3,
@@ -280,6 +319,7 @@ def test_anthropic_provider_request_and_usage():
         "cache_write_tokens": 5,
         "output_tokens": 3,
         "reasoning_tokens": 0,
+        "stop": "end_turn",
     }
     url, headers, body, timeout = calls[0]
     assert url.endswith("/v1/messages") and headers["x-api-key"] == "k" and timeout == 9
@@ -315,6 +355,44 @@ def test_anthropic_provider_request_and_usage():
     assert attempts == [2]  # a 400 is not transient: no retry
 
 
+class _Headers(_Resp):
+    def __init__(self, status, payload, headers):
+        super().__init__(status, payload)
+        self.headers = headers
+
+
+def test_anthropic_provider_retries_dropped_connections_and_honors_retry_after():
+    # the OpenAI SDK retries these for chatgpt and deepseek; Claude's provider must not fail a job on the first one
+    import requests
+
+    ok = {"model": "m", "content": [{"type": "text", "text": "{}"}], "stop_reason": "end_turn", "usage": {}}
+    replies = [
+        requests.exceptions.ConnectionError("reset"),
+        requests.exceptions.ReadTimeout("slow"),
+        _Headers(429, {"error": "rate limited"}, {"retry-after": "7"}),
+        _Resp(200, ok),
+    ]
+
+    def post(url, headers, json, timeout):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    slept = []
+    p = llm.AnthropicProvider(name="claude", model="m", api_key="k", post=post, sleep=slept.append)
+    assert p.complete("S", "U")[0] == "{}"
+    assert slept == [1.0, 2.0, 7.0]  # backoff for the dropped connections, the API's retry-after for the 429
+
+    def always_down(url, headers, json, timeout):
+        raise requests.exceptions.ConnectionError("down")
+
+    with pytest.raises(requests.exceptions.ConnectionError):
+        llm.AnthropicProvider(name="claude", model="m", api_key="k", post=always_down, sleep=lambda s: None).complete(
+            "S", "U"
+        )
+
+
 def test_openai_provider_temperature_and_max_tokens_param():
     class _Completions:
         def __init__(self):
@@ -328,6 +406,7 @@ def test_openai_provider_temperature_and_max_tokens_param():
 
             class _Choice:
                 message = _Msg()
+                finish_reason = "stop"
 
             class _PromptDetails:
                 cached_tokens = 4
@@ -380,6 +459,7 @@ def test_openai_provider_temperature_and_max_tokens_param():
         "cache_write_tokens": 0,
         "output_tokens": 2,
         "reasoning_tokens": 1,
+        "stop": "stop",
     }
 
 

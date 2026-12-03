@@ -545,3 +545,101 @@ def test_every_spec_in_the_folder_loads_and_names_registered_tools(spec_file: Pa
     assert set(spec.tools) <= set(load_tools()) and set(spec.tool_languages) <= set(spec.tools)
     # a tool developed with this benchmark at hand takes no part in the study
     assert not [t for t in spec.tools if tailored_repos(t)]
+
+
+# ----- interrupted writes, the record's commits, --rerun, git arguments -----
+
+
+def _snap(commit="a" * 40, language="Go", name="o/r"):
+    return ex.Snapshot(full_name=name, source_url="u", branch="main", commit=commit, variant="original",
+                       variant_commit=commit, scan_url="s", scan_branch="b", language=language)  # fmt: skip
+
+
+def test_a_meta_cut_off_by_an_interrupted_write_is_planned_again_and_skipped_by_readers(tmp_path: Path, capsys):
+    spec = ex.spec_from_dict({"name": "e", "tools": ["t"], "repos": [{"full_name": "o/r"}]})
+    exp_dir = tmp_path / "e"
+    exp_dir.mkdir()
+    ex.write_spec_copy(exp_dir, spec)
+    cbom, meta = ex.result_paths(exp_dir, "o/r", "a" * 40, "original", "t", 1)
+    meta.parent.mkdir(parents=True)
+    cbom.write_text('{"components": []}')
+    meta.write_text('{"status": "o')  # the runner was killed in the middle of the write
+    assert list(ex.iter_results(exp_dir)) == []  # skipped, not a crash of every reader
+    assert "skipping unreadable" in capsys.readouterr().err
+    jobs, skipped = ex.plan_jobs(spec, [_snap()], exp_dir, new_id=lambda: "id0")
+    assert [j.tool for j in jobs] == ["t"] and skipped == 0  # not counted as stored
+    assert not meta.exists() and not cbom.exists()
+
+
+def test_results_and_markers_are_written_without_a_partial_file(tmp_path: Path):
+    snap = _snap()
+    job = ex.PlannedJob(job_id="j", snapshot=snap, tool="t", run_index=1)
+    ri = RepoInfo(full_name="o/r", git_url="u", branch="main", size_kb=1)
+    ex.write_result(tmp_path, job, JobResult(job_id="j", status="ok", repo_info=ri, json="{}", worker="t"))
+    spec = ex.spec_from_dict({"name": "e", "tools": ["c"], "repos": [{"full_name": "o/r"}]})
+    ex.mark_unsupported(spec, [snap], tmp_path, registry={"c": {"languages": ["java"]}})
+    assert not list(tmp_path.rglob("*.tmp"))
+    assert {json.loads(p.read_text())["status"] for p in tmp_path.rglob("run1.meta.json")} == {"ok", "unsupported"}
+
+
+def test_iter_results_reads_only_the_folder_of_the_commit_the_record_pins(tmp_path: Path):
+    spec = ex.spec_from_dict({"name": "e", "tools": ["t"], "repos": [{"full_name": "o/r", "commit": "a" * 40}]})
+    exp_dir = tmp_path / "e"
+    exp_dir.mkdir()
+    ex.write_spec_copy(exp_dir, spec)
+    for commit in ("a" * 40, "b" * 40):  # b: a pin the repo had before it left the spec and came back
+        _, meta = ex.result_paths(exp_dir, "o/r", commit, "original", "t", 1)
+        meta.parent.mkdir(parents=True)
+        meta.write_text(json.dumps({"status": "ok", "base_commit": commit}))
+    assert [m["base_commit"] for m, _ in ex.iter_results(exp_dir)] == ["a" * 40]
+
+
+def test_forget_runs_lets_the_language_scope_be_decided_again(tmp_path: Path):
+    spec = ex.spec_from_dict({"name": "e", "tools": ["c", "d"], "repos": [{"full_name": "o/r"}]})
+    exp_dir = tmp_path / "e"
+    exp_dir.mkdir()
+    ex.write_spec_copy(exp_dir, spec)
+    snap = _snap()
+    narrow = {"c": {"languages": ["java"]}, "d": {"languages": ["go"]}}
+    assert ex.mark_unsupported(spec, [snap], exp_dir, registry=narrow) == [("c", "o/r")]
+    _, d_meta = ex.result_paths(exp_dir, "o/r", snap.commit, "original", "d", 1)
+    d_meta.parent.mkdir(parents=True)
+    d_meta.write_text('{"status": "ok"}')
+    assert ex.forget_runs(spec, [snap], exp_dir, {"c"}) == 1  # the marker; d's run stays
+    wider = {"c": {"languages": ["java", "go"]}, "d": {"languages": ["go"]}}
+    assert ex.mark_unsupported(spec, [snap], exp_dir, registry=wider) == []
+    jobs, skipped = ex.plan_jobs(spec, [snap], exp_dir, new_id=lambda: "id0")
+    assert [j.tool for j in jobs] == ["c"] and skipped == 1
+
+
+def test_an_annotated_tag_resolves_to_its_commit_and_urls_are_no_git_options(upstream, tmp_path: Path):
+    src, sha1, sha2 = upstream
+    _git("tag", "-a", "v1", "-m", "release", sha1, cwd=src)
+    _git("tag", "light", sha1, cwd=src)
+    assert resolve_remote_commit(str(src), "v1") == sha1  # the commit, not the tag object
+    assert resolve_remote_commit(str(src), "light") == sha1
+    marker = tmp_path / "pwned"
+    assert resolve_remote_commit(f"--upload-pack=touch {marker};", "main") is None
+    assert clone_repo(f"--upload-pack=touch {marker};", target_dir=str(tmp_path / "c1")) is None
+    assert clone_repo(str(src), target_dir=str(tmp_path / "c2"), commit="--upload-pack=x") is None
+    assert not marker.exists()
+
+
+def test_publish_fixture_ignores_the_machines_git_config(tmp_path: Path, monkeypatch):
+    src = tmp_path / "micro"
+    src.mkdir()
+    (src / "a.py").write_text("import hashlib\n")
+    spec = ex.RepoSpec(full_name="bfcbom/micro-x", path=str(src))
+    plain = ex.publish_fixture(spec, mirror_dir=tmp_path / "m1")
+    config = tmp_path / "gitconfig"  # what a laptop may have: signing, hooks, line-ending conversion
+    config.write_text("[commit]\n\tgpgsign = true\n[core]\n\tautocrlf = true\n\thooksPath = /nonexistent\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    assert ex.publish_fixture(spec, mirror_dir=tmp_path / "m2") == plain
+
+
+def test_a_mutation_block_names_only_snippets_a_catalog_has():
+    """A typo in `snippets` would quietly leave the run with fewer mutants: it is refused when the spec loads."""
+    assert ex._as_mutation_spec({"snippets": ["rsa-2048-keygen"]}).snippets == ["rsa-2048-keygen"]
+    assert ex._as_mutation_spec({"snippets": "all"}).snippets is None
+    with pytest.raises(ex.ExperimentError, match="rsa-2048-keygn"):
+        ex._as_mutation_spec({"snippets": ["rsa-2048-keygn"]})

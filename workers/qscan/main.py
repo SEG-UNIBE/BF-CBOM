@@ -4,7 +4,7 @@ CycloneDX 1.6 CBOM (`qscan <dir> --format cbom -o <file>`).
 Failed the bar exam (2026-10-23): integrated, run on bar-micro only. Offline: its optional LLM triage
 (`--triage`) and supply-chain audit (`--audit`) are never enabled, and LLM keys are removed from its environment.
 Exit code 1 means "findings at or above the severity threshold", not an error.
-A `quantakrypto.config.json` committed in a scanned repo is honoured as the tool ships (recorded in the notes).
+A `quantakrypto.config.json` committed in a scanned repo is honored as the tool ships (recorded in the notes).
 """
 
 import json
@@ -16,6 +16,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -45,7 +46,7 @@ def run_qscan(repo_path: Path, out_file: Path, trace: Trace, *, timeout: float) 
     cmd = [BINARY, str(repo_path), "--format", "cbom", "-o", str(out_file), *EXTRA_ARGS]
     trace.add(f"qscan cmd: {' '.join(cmd)}")
     if (repo_path / CONFIG_FILE).exists():
-        trace.add(f"qscan: the repo has its own {CONFIG_FILE} (honoured, as the tool ships)")
+        trace.add(f"qscan: the repo has its own {CONFIG_FILE} (honored, as the tool ships)")
     env = {k: v for k, v in os.environ.items() if k not in LLM_KEYS}  # never call an LLM
     try:
         proc = subprocess.run(
@@ -63,6 +64,8 @@ def run_qscan(repo_path: Path, out_file: Path, trace: Trace, *, timeout: float) 
 
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
+    deadline = Deadline(TIMEOUT_SEC, start=start)
+    remove_stale_workdirs("qscan-")
     with tempfile.TemporaryDirectory(prefix="qscan-", ignore_cleanup_errors=True) as tmp:
         repo_dir = Path(tmp) / "repo"
         out_file = Path(tmp) / "cbom.json"
@@ -75,7 +78,7 @@ def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
         if not cloned:
             trace.add("git clone failed")
             raise RuntimeError("git_clone_failed")
-        run_qscan(Path(cloned), out_file, trace, timeout=max(10.0, TIMEOUT_SEC - 20.0))
+        run_qscan(Path(cloned), out_file, trace, timeout=deadline.remaining("qscan"))
         raw = out_file.read_text(encoding="utf-8")
     cbom = json.loads(raw)  # fail early on malformed output
     logger.info("%s: %d components", instr.repo_info.full_name, len(cbom.get("components") or []))

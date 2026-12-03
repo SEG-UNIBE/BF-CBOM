@@ -20,7 +20,8 @@ Exclusions: name patterns (CBOM tooling, benchmarks), the reviewed list
 sets: every repository scanned in a pilot run before the corpus was drawn, so the corpus is held out from what the
 instrument was developed on; since 2026-11-18), and the repos a tool was tuned on (`tailored_on` in
 common/tools.yaml). The crypto pre-filter greps first-party source only (no test, vendor, example or
-documentation paths). Every exclusion is recorded with its reason.
+documentation paths, in any letter case, and no test modules: Go's `_test.go`, Python's `test_*.py`, `*_test.py`,
+`conftest.py`). Every exclusion is recorded with its reason, a candidate whose commit cannot be resolved too.
 `prune_corpus` drops repos where a tool timed out in an earlier experiment (the stability run), with the reason.
 
 Frozen redraw (`as_of`, 2026-11-18): a rebuild from a frame normally pins every drawn repo at its current commit.
@@ -38,7 +39,6 @@ are clamped to it; a candidate above it is listed as excluded with the reason.
 from __future__ import annotations
 
 import functools
-import json
 import logging
 import os
 import random
@@ -83,9 +83,13 @@ def read_frame(path: Path) -> dict:
 
 
 def write_frame(frame: dict, path: Path) -> None:
+    """Write through a temporary file next to `path`: an interrupted write never leaves a truncated frame (which a
+    later `--frame` would read) in its place."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w", encoding="utf-8") as f:
         yaml.dump(frame, f, Dumper=_FRAME_DUMPER, sort_keys=False)
+    tmp.replace(path)
 
 
 # Import/usage patterns that make a repo interesting for CBOM generation (grep on a shallow clone), per API family:
@@ -115,8 +119,11 @@ CRYPTO_APIS: dict[str, dict[str, str]] = {
 }
 CRYPTO_PATTERNS: dict[str, str] = {lang: "|".join(fams.values()) for lang, fams in CRYPTO_APIS.items()}
 SOURCE_EXTENSIONS = {"java": "java", "python": "py", "go": "go"}
-# per language, first-party exclusions beyond NON_FIRST_PARTY directories (Go keeps tests next to the code)
-EXTRA_EXCLUDES = {"go": ["**/*_test.go", "**/testdata/**"]}
+# per language, first-party exclusions beyond NON_FIRST_PARTY directories (Go and Python keep tests next to the code)
+EXTRA_EXCLUDES = {
+    "go": ["**/*_test.go", "**/testdata/**"],
+    "python": ["**/test_*.py", "**/*_test.py", "**/conftest.py"],
+}
 # Repos that are themselves CBOM tooling or benchmarks would bias the comparison.
 DEFAULT_EXCLUDE_PATTERNS = [r"cbom", r"benchmark", r"sonar-cryptography", r"cryptobom", r"crypto-finder", r"cryptoscan"]
 # The largest packed repo size the corpus samples: a quarter of the git server's memory (6 GB) when the paper's corpus
@@ -346,7 +353,8 @@ def has_crypto_usage(
     """Shallow-clone and grep first-party source for the crypto API families of `language` (CRYPTO_APIS). Returns the
     families matched (empty: no first-party crypto usage, the repo is not sampled; the list is the covariate
     `crypto_apis`), or None when the clone fails. A language without patterns matches `["unchecked"]`. With `commit`
-    the check reads exactly that commit instead of the branch's head (the frozen redraw)."""
+    the check reads exactly that commit instead of the branch's head (the frozen redraw). A clone or grep that runs
+    past `timeout` counts as a failed clone."""
     families = CRYPTO_APIS.get(language.lower())
     if not families:
         return ["unchecked"]
@@ -355,32 +363,40 @@ def has_crypto_usage(
                            "corpus builder in the runner, `make corpus`")  # fmt: skip
     with tempfile.TemporaryDirectory(prefix="corpus-") as top:
         tmp = os.path.join(top, "repo")
-        if commit:
-            if clone_repo(git_url, branch, tmp, commit=commit) is None:
-                return None
-        else:
-            clone = subprocess.run(
-                ["git", "clone", "--quiet", "--depth", "1", "-b", branch, git_url, tmp],
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                env={"GIT_TERMINAL_PROMPT": "0", "PATH": "/usr/bin:/bin:/usr/local/bin"},
-                check=False,
-            )
-            if clone.returncode != 0:
-                return None
-        matched = []
-        for family, pattern in families.items():
-            grep = subprocess.run(
-                ["git", "-C", tmp, "grep", "-l", "-I", "-E", pattern, "--", *grep_pathspecs(language)],
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
-            if grep.returncode == 0 and grep.stdout.strip():
-                matched.append(family)
-        return matched
+        try:
+            if commit:
+                if clone_repo(git_url, branch, tmp, commit=commit) is None:
+                    return None
+            else:
+                clone = subprocess.run(
+                    ["git", "clone", "--quiet", "--depth", "1", "-b", branch, "--", git_url, tmp],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    env={"GIT_TERMINAL_PROMPT": "0", "PATH": "/usr/bin:/bin:/usr/local/bin"},
+                    check=False,
+                )
+                if clone.returncode != 0:
+                    return None
+            return grep_families(tmp, language, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
+
+
+def grep_families(checkout: str, language: str, *, timeout: float = 300) -> list[str]:
+    """The crypto API families of `language` (CRYPTO_APIS) that first-party source of the checkout uses."""
+    matched = []
+    for family, pattern in CRYPTO_APIS[language.lower()].items():
+        grep = subprocess.run(
+            ["git", "-C", checkout, "grep", "-l", "-I", "-E", pattern, "--", *grep_pathspecs(language)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        if grep.returncode == 0 and grep.stdout.strip():
+            matched.append(family)
+    return matched
 
 
 def _excluded(full_name: str, patterns: list[str]) -> bool:
@@ -431,10 +447,11 @@ def exclusion_reason(
 
 def grep_pathspecs(language: str) -> list[str]:
     """`git grep` pathspecs for first-party source of `language`: its extensions, minus NON_FIRST_PARTY directories
-    (and Go's test files and testdata)."""
+    and the language's test modules (EXTRA_EXCLUDES), in any letter case (`Tests/`, `Docs/`), as the mutation
+    harness reads paths (mutation/lang.py `candidate_path`)."""
     ext = SOURCE_EXTENSIONS[language.lower()]
     excludes = [f"**/{d}/**" for d in NON_FIRST_PARTY] + EXTRA_EXCLUDES.get(language.lower(), [])
-    return [f"*.{ext}", *(f":(exclude,glob){x}" for x in excludes)]
+    return [f"*.{ext}", *(f":(exclude,glob,icase){x}" for x in excludes)]
 
 
 def build_corpus(
@@ -549,6 +566,7 @@ def build_corpus(
                     commit = resolve_remote_commit(cand["git_url"], cand["branch"])
                 if not commit:
                     stats["unresolved"] += 1
+                    excluded.append({"full_name": cand["full_name"], "reason": "commit not resolved"})
                     continue
                 if params.crypto_filter:
                     if cached and cached.get("commit") == commit:
@@ -617,14 +635,17 @@ def build_corpus(
 
 
 def prune_corpus(corpus: dict, exp_dir: Path, *, statuses: tuple[str, ...] = ("timeout",)) -> dict:
-    """The corpus without the repos where some tool's run in `exp_dir` ended in one of `statuses` (the stability
-    run's timeouts); the dropped repos are listed under `pruned` with the tools and statuses."""
+    """The corpus without the repos where some tool's run on the original in `exp_dir` ended in one of `statuses` (the
+    stability run's timeouts), read as the runner and the analysis read them (`iter_results`, `stored_status`: only the
+    runs the experiment's record names); the dropped repos are listed under `pruned` with the tools and statuses."""
+    from .experiment import ORIGINAL_VARIANT, iter_results, repo_full_name, stored_status  # imports this module
+
     hits: dict[str, set[str]] = {}
-    for meta_path in sorted(Path(exp_dir).glob("*/*/*/run*.meta.json")):
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        if meta.get("status") in statuses:
-            repo = meta_path.parents[2].name.split("@", 1)[0].replace("__", "/", 1)
-            hits.setdefault(repo, set()).add(f"{meta.get('worker') or meta_path.parent.name}:{meta.get('status')}")
+    for meta, cbom_path in iter_results(Path(exp_dir)):
+        status = stored_status(meta)
+        if status in statuses and cbom_path.parents[1].name == ORIGINAL_VARIANT:
+            repo = repo_full_name(cbom_path.parents[2].name)
+            hits.setdefault(repo, set()).add(f"{meta.get('worker') or cbom_path.parent.name}:{status}")
     kept = [r for r in corpus.get("repos") or [] if r.get("full_name") not in hits]
     reason = f"timed out in {Path(exp_dir).name}"
     pruned = [

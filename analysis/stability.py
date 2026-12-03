@@ -64,12 +64,12 @@ def stability_rows(
                 "tool": tool,
                 "level": level,
                 "runs": len(by_run),
-                "records_mean": round(mean, 1),
-                "records_cv": round(statistics.pstdev(counts) / mean, 3) if mean else None,
-                "items_mean": round(statistics.mean(len(s) for s in sets.values()), 1),
-                "jaccard_mean": round(statistics.mean(pairs), 3),
-                "jaccard_min": round(min(pairs), 3),
-                "flux": round((len(seen) - in_every) / len(seen), 3) if seen else 0.0,
+                "records_mean": mean,
+                "records_cv": statistics.pstdev(counts) / mean if mean else None,
+                "items_mean": statistics.mean(len(s) for s in sets.values()),
+                "jaccard_mean": statistics.mean(pairs),
+                "jaccard_min": min(pairs),
+                "flux": (len(seen) - in_every) / len(seen) if seen else 0.0,
                 "consensus": sorted(majority),
                 "unstable": sorted(set(seen) - majority),
             }
@@ -88,6 +88,6 @@ def baseline_flux(rows: list[dict]) -> dict[str, dict[str, float]]:
             continue
         by_tool[str(r["tool"])].append(float(f))
     return {
-        tool: {"flux": round(statistics.mean(fs), 3), "changed": round(sum(1 for f in fs if f > 0) / len(fs), 3)}
+        tool: {"flux": statistics.mean(fs), "changed": sum(1 for f in fs if f > 0) / len(fs)}
         for tool, fs in sorted(by_tool.items())
     }

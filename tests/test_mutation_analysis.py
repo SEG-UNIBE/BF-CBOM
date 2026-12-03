@@ -202,7 +202,7 @@ def test_rates_are_means_of_per_repository_rates():
     rates = {(r["style"], r["dimension"]): r for r in mu.rate_rows(rows)}
     allr = rates[("all", "found_site")]
     assert (allr["repos"], allr["mutants"], allr["detected"]) == (2, 3, 2)
-    assert allr["rate"] == 0.75 and allr["pooled"] == round(2 / 3, 4) and allr["supported"] is False
+    assert allr["rate"] == 0.75 and allr["pooled"] == pytest.approx(2 / 3) and allr["supported"] is False
     assert allr["ci_low"] is None and rates[("direct", "found_site")]["rate"] == 1.0
 
 
@@ -349,7 +349,23 @@ def test_changes_off_the_edit_are_counted_apart_from_detection_and_read_against_
     text = "\n".join(sr._offedit(list(scores.values())))
     assert "### Changes off the edit" in text and "| java | t | 4 | 2 | 0.50 | 0.5 | 1.5 | 0.25 (0.10) |" in text
     assert "| java | quiet | 1 | 0 | 0.00 |  |  |  |" in text
-    # read back from mutation.csv, the lists are text
-    csv_rows = [{**r, "extra_units": str(r["extra_units"]), "extra_sites": str(r["extra_sites"])} for r in rows]
+    # read back from mutation.csv, the lists are text as the CSV writes them
+    from analysis.tables import _cell
+
+    csv_rows = [{**r, "extra_units": _cell(r["extra_units"]), "extra_sites": _cell(r["extra_sites"])} for r in rows]
     again = {(s["tool"], s["style"]): s for s in mu.score_rows(csv_rows, samples=0)}
     assert again[("t", "all")]["offedit_mutants"] == 2
+
+
+def test_no_resamples_means_no_interval_not_a_crash():
+    """`--samples 0` ("none"): a supported cell gets no interval instead of an IndexError or a [0, 0] interval."""
+    rows = [
+        {"repo": f"r{i}", "language": "Java", "tool": "t", "voter_group": "t", "status": "ok", "style": "direct",
+         "kind": "call", "found_lines": True, "found_site": True, "found_group": True}
+        for i in range(3)
+        for _ in range(4)
+    ]  # fmt: skip
+    (rate,) = [r for r in mu.rate_rows(rows, samples=0) if r["style"] == "all" and r["dimension"] == "found_lines"]
+    assert rate["supported"] and (rate["ci_low"], rate["ci_high"]) == (None, None)
+    (score,) = [s for s in mu.score_rows(rows, samples=0) if s["style"] == "all"]
+    assert score["supported"] and (score["recall_low"], score["recall_high"]) == (None, None)

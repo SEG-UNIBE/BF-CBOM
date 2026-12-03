@@ -6,6 +6,7 @@ style is derived from `direct` (mutation/insert.py). Templates are rendered by `
 resolved through a mapping, the trailing markers `@call` / `@related` are stripped and their line indices returned.
 A catalog's `decoys:` (code that names or resembles cryptography without using it) load as snippets with `decoy`
 set, no expected record and one `direct` form; they are kept apart in `Catalog.decoys` and share `by_id`.
+A key the loader does not know is an error (`CATALOG_KEYS`), so a misspelled `requires:` cannot pass unnoticed.
 """
 
 from __future__ import annotations
@@ -27,8 +28,20 @@ PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 MARKER = re.compile(r"\s+@(call|related)\s*$")
 
 
+CATALOG_KEYS = {"version", "language", "wrap", "wrap_imports", "scope", "snippets", "decoys"}
+SNIPPET_KEYS = {"id", "expected", "also", "helper", "imports", "requires", "direct", "indirect", "forms"}
+FORM_KEYS = {"imports", "requires", "direct", "indirect"}
+DECOY_KEYS = {"id", "what", "imports", "direct"}
+
+
 class CatalogError(ValueError):
     pass
+
+
+def _known(item: dict, keys: set[str], where: str) -> None:
+    unknown = sorted(set(item) - keys)
+    if unknown:
+        raise CatalogError(f"{where}: unknown key(s) {', '.join(unknown)}")
 
 
 @dataclass(frozen=True)
@@ -65,7 +78,8 @@ class Catalog:
     snippets: tuple[Snippet, ...]
     wrap: str | None = None  # Java: every body goes into this (try/catch), in the host and in a wrapper helper
     wrap_imports: tuple[str, ...] = ()
-    scope: str | None = None  # Go: a body inserted into a host goes into this block (its locals stay its own)
+    scope: str | None = None  # a body inserted into a host without `wrap` goes into this block, so its locals stay
+    #                           its own (Go: every snippet; Java: the decoys)
     decoys: tuple[Snippet, ...] = ()
     path: str = ""
     by_id: dict = field(default_factory=dict, compare=False, repr=False)
@@ -74,7 +88,8 @@ class Catalog:
         return self.by_id[snippet_id]
 
 
-def _form(item: dict, where: str) -> Form:
+def _form(item: dict, where: str, keys: set[str] = FORM_KEYS) -> Form:
+    _known(item, keys, where)
     templates = {}
     for style in TEMPLATE_STYLES:
         if style not in item:
@@ -96,11 +111,16 @@ def load_catalog(language: str, directory: Path = CATALOG_DIR) -> Catalog:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if data.get("language") != language:
         raise CatalogError(f"{path}: language must be {language!r}")
+    _known(data, CATALOG_KEYS, path.name)
     snippets = []
     for item in data.get("snippets") or []:
         sid = str(item["id"])
         where = f"{path.name}:{sid}"
-        forms = [_form(f, where) for f in item["forms"]] if item.get("forms") else [_form(item, where)]
+        if item.get("forms"):
+            _known(item, SNIPPET_KEYS - FORM_KEYS, where)  # the forms carry imports, requires and templates
+            forms = [_form(f, f"{where} form {i}") for i, f in enumerate(item["forms"])]
+        else:
+            forms = [_form(item, where, SNIPPET_KEYS)]
         snippets.append(
             Snippet(
                 id=sid,
@@ -114,6 +134,7 @@ def load_catalog(language: str, directory: Path = CATALOG_DIR) -> Catalog:
     decoys = []
     for item in data.get("decoys") or []:
         did = str(item["id"])
+        _known(item, DECOY_KEYS, f"{path.name}:{did}")
         if not item.get("direct"):
             raise CatalogError(f"{path.name}:{did}: a decoy needs a `direct` body")
         form = Form(

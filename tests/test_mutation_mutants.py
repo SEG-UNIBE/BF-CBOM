@@ -160,3 +160,18 @@ def test_spec_mutation_block_parses_round_trips_and_excludes_listed_variants():
     with pytest.raises(ExperimentError, match="per_repo"):
         spec_from_dict({**base, "mutation": {"per_repo": 0}})
     assert spec_from_dict({**base, "mutation": {"seed": 0}}).mutation.seed == 0
+
+
+def test_the_machines_git_config_reaches_no_patch_and_no_commit(tmp_path, monkeypatch):
+    made = []
+    for hostile in (False, True):
+        mirror = tmp_path / f"mirror{int(hostile)}"
+        repo, commit = _publish(MICRO / "python", "bfcbom/micro-python", "Python", mirror)
+        if hostile:  # a developer's settings: no diff prefixes, forced colors, short hashes
+            config = tmp_path / "gitconfig"
+            config.write_text("[diff]\n\tnoprefix = true\n[color]\n\tui = always\n[core]\n\tabbrev = 4\n")
+            monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+        manifest: dict = {}
+        ensure_mutants(repo, commit, MutationSpec(per_repo=2), manifest, mirror_dir=mirror, log=lambda m: None)
+        made.append([(m["id"], m["commit"], m["patch"]) for m in manifest["repos"][repo.full_name]["mutants"]])
+    assert made[0] == made[1] and made[0][0][2].startswith("diff --git a/")

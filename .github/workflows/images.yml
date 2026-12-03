@@ -1,5 +1,7 @@
 # Builds and publishes the prebuilt BF-CBOM images to GHCR on release tags,
 # so users can `make up-prod-pull` instead of building locally.
+# Only a release tag `v<VERSION>` publishes: a manual run must be started on that tag, never on a branch, so the
+# published `:<VERSION>` images are always the tagged code.
 name: images
 
 on:
@@ -17,14 +19,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read VERSION and check it matches the tag
+      - name: Read VERSION and check that the run is on the matching tag
         run: |
           V="$(cat VERSION)"
           echo "VERSION=$V" >> "$GITHUB_ENV"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$V" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match VERSION file ($V); run 'make release' first." >&2
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] || [ "${GITHUB_REF_NAME}" != "v$V" ]; then
+            echo "Images are published from the tag v$V only (this run: ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}); run 'make release' and push the tag." >&2
             exit 1
           fi
+          # the commit stamp in the Makefile's form, so the board compares a pulled image with a checkout of the tag
+          echo "BF_CBOM_COMMIT=$(git describe --always --dirty --abbrev=12 --exclude='*')" >> "$GITHUB_ENV"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -37,8 +41,6 @@ jobs:
 
       - name: Build and push
         uses: docker/bake-action@v6
-        env:
-          BF_CBOM_COMMIT: ${{ github.sha }}
         with:
           source: .
           files: docker-bake.hcl

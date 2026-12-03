@@ -15,9 +15,11 @@ Budget knobs (env): LLM_MAX_FILES, LLM_MAX_CHUNK_CHARS, LLM_MAX_CHUNKS (a safety
 it is marked `bf-cbom:chunks-skipped` and the chunk coverage is in runs.csv), LLM_MAX_FILE_BYTES; LLM_CONCURRENCY
 requests in flight per job.
 
-Request failures: the providers retry transient errors (rate limits, 5xx, timeouts) themselves; a request that still
-fails aborts the job (`error`), since a CBOM built from a subset of the chunks would look like a tool that found
-less. An unparsable answer is retried once as two halves. Chunks past the deadline raise a TimeoutError (`timeout`).
+Request failures: the providers retry transient errors (rate limits, overload, 5xx, timeouts, dropped connections)
+themselves; a request that still fails aborts the job (`error`), since a CBOM built from a subset of the chunks would
+look like a tool that found less. For the same reason an answer that cannot be parsed, or that the model ended early
+(output limit, refusal, content filter: `INCOMPLETE_STOPS`), is retried once as two halves, and a half that fails
+again aborts the job (`error`). Chunks past the deadline raise a TimeoutError (`timeout`).
 
 The model answers in free text ("GCM", "PSS", assetType "key"); `assemble_cbom` maps every value onto the
 CycloneDX 1.7 enums so the CBOM is valid. A value without an enum equivalent becomes `other` and the model's
@@ -74,6 +76,10 @@ LLM_MAX_CHUNKS = int(os.getenv("LLM_MAX_CHUNKS", "1000"))  # 100 cut bisq2 (312 
 LLM_MAX_FILE_BYTES = int(os.getenv("LLM_MAX_FILE_BYTES", "400000"))
 LLM_CONCURRENCY = max(1, int(os.getenv("LLM_CONCURRENCY", "4")))  # requests in flight per job
 LLM_MAX_RETRIES = max(0, int(os.getenv("LLM_MAX_RETRIES", "3")))  # transient API errors, retried by the provider
+# Why a model stopped, when it was not because it had answered: Anthropic's `stop_reason` max_tokens and refusal,
+# OpenAI-compatible `finish_reason` length and content_filter (DeepSeek also insufficient_system_resource). Such an
+# answer is cut off or empty, so its chunk is treated like an unparsable one.
+INCOMPLETE_STOPS = frozenset({"max_tokens", "refusal", "length", "content_filter", "insufficient_system_resource"})
 
 
 def _temperature_from_env() -> float | None:
@@ -309,11 +315,13 @@ def request_usage(
     cached_input_tokens=0,
     cache_write_tokens=0,
     reasoning_tokens=0,
+    stop: str | None = None,
 ) -> dict:
     """Usage of one request in provider-independent terms. `input_tokens` is everything the request sent (cached
     tokens included), `cached_input_tokens` the part served from the provider's prompt cache (priced lower),
     `cache_write_tokens` the part written to it (Anthropic prices writes higher), `reasoning_tokens` the share of
-    the output spent on reasoning where reported. `model` is the id the provider answered with."""
+    the output spent on reasoning where reported. `model` is the id the provider answered with, `stop` why the model
+    stopped as the provider says it (see INCOMPLETE_STOPS)."""
     return {
         "model": model,
         "input_tokens": int(input_tokens or 0),
@@ -321,6 +329,7 @@ def request_usage(
         "cache_write_tokens": int(cache_write_tokens or 0),
         "output_tokens": int(output_tokens or 0),
         "reasoning_tokens": int(reasoning_tokens or 0),
+        "stop": stop,
     }
 
 
@@ -363,7 +372,9 @@ class OpenAICompatProvider:
         usage = getattr(resp, "usage", None)
         prompt_details = getattr(usage, "prompt_tokens_details", None)
         completion_details = getattr(usage, "completion_tokens_details", None)
-        return resp.choices[0].message.content or "", request_usage(
+        choice = resp.choices[0]
+        stop = "refusal" if getattr(choice.message, "refusal", None) else getattr(choice, "finish_reason", None)
+        return choice.message.content or "", request_usage(
             model=getattr(resp, "model", None) or self.model,
             input_tokens=getattr(usage, "prompt_tokens", 0),
             output_tokens=getattr(usage, "completion_tokens", 0),
@@ -371,13 +382,16 @@ class OpenAICompatProvider:
             cached_input_tokens=getattr(usage, "prompt_cache_hit_tokens", None)
             or getattr(prompt_details, "cached_tokens", 0),
             reasoning_tokens=getattr(completion_details, "reasoning_tokens", 0),
+            stop=stop,
         )
 
 
 class AnthropicProvider:
     """Anthropic Messages API over HTTPS (requests); `temperature` is sent only when set (Claude Sonnet 5.5 and
     Opus 5.5 reject non-default sampling parameters). JSON is requested in the prompt and the
-    answer is parsed by `parse_assets`, which tolerates code fences."""
+    answer is parsed by `parse_assets`, which tolerates code fences. Rate limits, overload, 5xx, timeouts and dropped
+    connections are retried LLM_MAX_RETRIES times, after the `retry-after` the API names or else 1, 2, 4 s, as the
+    OpenAI SDK does for the other providers."""
 
     API_URL = "https://api.anthropic.com/v1/messages"
     API_VERSION = "2023-06-01"
@@ -404,6 +418,7 @@ class AnthropicProvider:
             "content-type": "application/json",
         }
         self._post = post or requests.post
+        self._transient = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
 
     def complete(self, system: str, user: str) -> tuple[str, dict]:
         payload = {
@@ -416,10 +431,17 @@ class AnthropicProvider:
             payload["temperature"] = self.temperature
         resp = None
         for attempt in range(LLM_MAX_RETRIES + 1):
-            resp = self._post(self.API_URL, headers=self._headers, json=payload, timeout=self.timeout)
-            if resp.status_code == 200 or resp.status_code not in self.RETRY_STATUSES or attempt == LLM_MAX_RETRIES:
+            last = attempt == LLM_MAX_RETRIES
+            try:
+                resp = self._post(self.API_URL, headers=self._headers, json=payload, timeout=self.timeout)
+            except self._transient:
+                if last:
+                    raise
+                self._sleep(min(2.0**attempt, 30.0))
+                continue
+            if resp.status_code == 200 or resp.status_code not in self.RETRY_STATUSES or last:
                 break
-            self._sleep(min(2.0**attempt, 30.0))  # 1, 2, 4 s: rate limits and overload are transient
+            self._sleep(self._retry_after(resp, attempt))
         if resp.status_code != 200:
             raise RuntimeError(f"anthropic api {resp.status_code}: {resp.text[:300]}")
         data = resp.json()
@@ -434,7 +456,18 @@ class AnthropicProvider:
             output_tokens=usage.get("output_tokens"),
             cached_input_tokens=cache_read,
             cache_write_tokens=cache_write,
+            stop=data.get("stop_reason"),
         )
+
+    @staticmethod
+    def _retry_after(resp, attempt: int) -> float:
+        """The wait before the next attempt: the API's `retry-after` (seconds) when it names one, at most 60 s,
+        else 1, 2, 4 s: rate limits and overload are transient."""
+        try:
+            named = float((getattr(resp, "headers", None) or {}).get("retry-after"))
+        except (TypeError, ValueError):
+            named = None
+        return min(named, 60.0) if named is not None and named >= 0 else min(2.0**attempt, 30.0)
 
 
 def parse_assets(text: str) -> list[dict]:
@@ -607,7 +640,7 @@ class GenerationStats:
     reasoning_tokens: int = 0
     models: dict[str, int] = field(default_factory=dict)  # model id the provider answered with -> requests
     assets_raw: int = 0
-    assets_unparsable_chunks: int = 0
+    assets_unparsable_chunks: int = 0  # chunks or halves whose answer could not be used (unparsable or cut off)
     chunks_split: int = 0  # chunks re-sent as two halves after an unparsable answer
     locations_verified: int = 0
     locations_unverified: int = 0
@@ -629,6 +662,7 @@ class GenerationStats:
             "chunks_total": self.chunks_total,
             "chunks_sent": self.chunks_sent,
             "chunks_skipped": self.chunks_skipped,
+            "chunks_unparsable": self.assets_unparsable_chunks,
             "input_tokens": self.input_tokens,
             "cached_input_tokens": self.cached_input_tokens,
             "cache_write_tokens": self.cache_write_tokens,
@@ -791,6 +825,11 @@ class LLMRequestError(RuntimeError):
     """A request still failed after the provider's retries; the job is an `error`, never a partial CBOM."""
 
 
+class LLMAnswerError(RuntimeError):
+    """An answer stayed unusable (unparsable, or the model stopped early: INCOMPLETE_STOPS) after the retry in two
+    halves; the job is an `error`, never a CBOM that leaves the chunk out."""
+
+
 def generate_cbom(
     provider: LLMProvider,
     repo_path: str | Path,
@@ -807,10 +846,11 @@ def generate_cbom(
 ) -> tuple[dict, GenerationStats]:
     """Select, chunk, query and assemble. `concurrency` requests are in flight at once; assets keep chunk order.
 
-    `deadline` is a time.monotonic() value: a chunk not started by then raises TimeoutError (the run is a `timeout`,
-    never a partial `ok`). A request that fails after the provider's retries raises LLMRequestError (the run is an
-    `error`); an unparsable answer is retried once as two halves. Usage is kept in `trace.fields` after every
-    request, so failed and killed jobs still report what was billed."""
+    `deadline` is a time.monotonic() value: a chunk or half not started by then raises TimeoutError (the run is a
+    `timeout`, never a partial `ok`). A request that fails after the provider's retries raises LLMRequestError (the
+    run is an `error`); an unusable answer is retried once as two halves, and a half that is unusable too raises
+    LLMAnswerError (`error`). Usage is kept in `trace.fields` after every request, so failed jobs and those that time
+    out here still report what was billed; a job the worker's hard limit kills loses it with its process."""
     repo_path = Path(repo_path)
     trace = trace or Trace()
     stats = GenerationStats()
@@ -841,7 +881,12 @@ def generate_cbom(
         with lock:
             stats.chunks_sent += 1
             stats.add_usage(usage)
-            trace.fields["usage"] = stats.usage()  # after every request, so a failed or killed job keeps its usage
+            trace.fields["usage"] = stats.usage()  # after every request, so a failed job keeps its usage
+        stop = usage.get("stop")
+        if stop in INCOMPLETE_STOPS:
+            with lock:
+                trace.add(f"llm: {label} answer incomplete: the model stopped with {stop}")
+            return None
         try:
             return parse_assets(text)
         except (json.JSONDecodeError, ValueError) as e:
@@ -849,27 +894,33 @@ def generate_cbom(
                 trace.add(f"llm: {label} answer not parsable: {e}")
             return None
 
-    def work(i: int, chunk: str) -> list[dict]:
+    def unusable(label: str) -> LLMAnswerError:
+        with lock:
+            stats.assets_unparsable_chunks += 1
+            trace.fields["usage"] = stats.usage()
+        return LLMAnswerError(f"llm: {label} answer unusable after the retry in two halves ({provider.model})")
+
+    def started(what: str) -> None:
         if deadline is not None and time.monotonic() > deadline:
-            raise TimeoutError(f"llm_deadline: chunk {i} of {len(chunks)} not started before the job deadline")
+            raise TimeoutError(f"llm_deadline: {what} not started before the job deadline")
+
+    def work(i: int, chunk: str) -> list[dict]:
+        started(f"chunk {i} of {len(chunks)}")
         found = ask(f"Chunk {i} of {len(chunks)}.", chunk)
         if found is None:
             # Usually a truncated or malformed JSON answer for a dense chunk: retry once with two halves.
             halves = split_chunk(chunk)
+            if len(halves) != 2:
+                raise unusable(f"chunk {i} of {len(chunks)} (too short to split)")
+            with lock:
+                stats.chunks_split += 1
             found = []
-            if len(halves) == 2:
-                with lock:
-                    stats.chunks_split += 1
-                for j, half in enumerate(halves, start=1):
-                    part = ask(f"Chunk {i} of {len(chunks)}, part {j} of 2.", half)
-                    if part is None:
-                        with lock:
-                            stats.assets_unparsable_chunks += 1
-                    else:
-                        found.extend(part)
-            else:
-                with lock:
-                    stats.assets_unparsable_chunks += 1
+            for j, half in enumerate(halves, start=1):
+                started(f"chunk {i} of {len(chunks)}, part {j} of 2")
+                part = ask(f"Chunk {i} of {len(chunks)}, part {j} of 2.", half)
+                if part is None:
+                    raise unusable(f"chunk {i} of {len(chunks)}, part {j} of 2")
+                found.extend(part)
         with lock:
             stats.assets_raw += len(found)
         if on_progress:

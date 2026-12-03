@@ -1,4 +1,4 @@
-# Snippet catalog for Go insertion mutants (loader mutation/catalog.py, format in java.yaml's header).
+# Snippet catalog for Go mutants with an injected call (loader mutation/catalog.py, format in java.yaml's header).
 #
 # Everything is standard library except PBKDF2 on modules older than Go 1.24: its first form is `crypto/pbkdf2`
 # (`go >= 1.24` in the module's go.mod), the second `golang.org/x/crypto/pbkdf2` where go.mod already requires

@@ -28,6 +28,8 @@ _THREAD_CAPS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")  #
 
 def resolve_jobs(jobs: int, n_items: int) -> int:
     """The worker count for `n_items`: `jobs` as given (1 = sequential), 0 = auto (module docstring)."""
+    if jobs < 0:
+        raise ValueError(f"jobs {jobs}: 0 (auto) or more")
     if jobs > 0:
         return jobs
     return min(os.cpu_count() or 1, MAX_AUTO_JOBS) if n_items >= AUTO_MIN_ITEMS else 1

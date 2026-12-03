@@ -11,7 +11,15 @@ from common.utils import (
     get_status_keys_order,
 )
 from coordinator.logger_config import logger
-from coordinator.redis_io import JOB_SUMMARY_FIELDS, delete_inspection, get_redis, job_status_key, list_inspections
+from coordinator.redis_io import (
+    JOB_SUMMARY_FIELDS,
+    delete_inspection,
+    get_insp_repos,
+    get_insp_workers,
+    get_redis,
+    job_status_key,
+    list_inspections,
+)
 from coordinator.scheduler import ensure_scheduler
 from coordinator.utils import (
     build_minimal_config_json,
@@ -133,18 +141,12 @@ with left:
                     d1, d2 = st.columns([1, 1], vertical_alignment="top")
                     with d1:
                         try:
-                            # Build minimal config text for this inspection row
-                            workers = st.session_state.get("_tmp_workers", None)  # unused guard
-                            # Defer to utility to keep shape consistent
-                            repos_key = f"insp:{iid}:repos"
-                            repos = [__import__("json").loads(x) for x in r.lrange(repos_key, 0, -1) or []]
-                            name_txt = meta.get("name", iid)
-                            # Workers list is stored in insp meta as JSON
-                            try:
-                                workers_list = __import__("json").loads(meta.get("workers_json", "[]"))
-                            except Exception:
-                                workers_list = []
-                            cfg_text = build_minimal_config_json(name=name_txt, workers=workers_list, repos=repos)
+                            # The inspection as a config (coordinator/utils.py:build_minimal_config_json)
+                            cfg_text = build_minimal_config_json(
+                                name=meta.get("name", iid),
+                                workers=get_insp_workers(r, iid),
+                                repos=get_insp_repos(r, iid),
+                            )
                             st.download_button(
                                 "⬇️",
                                 data=cfg_text,

@@ -1,7 +1,10 @@
 import datetime as dt
+import io
 import json
 import os
+import time
 import uuid
+import zipfile
 
 import redis
 import requests
@@ -319,15 +322,72 @@ def job_status_key(meta: dict) -> str:
     if stt in ("completed", "cancelled", "unsupported", "running", "held"):
         return stt
     if stt == "failed":
-        ws = (meta.get("worker_status") or "").lower()
-        if not ws and meta.get("result_json"):
-            # Legacy hashes written before worker_status existed
-            try:
-                ws = str(json.loads(meta["result_json"]).get("status") or "").lower()
-            except Exception:
-                ws = ""
-        return "timeout" if ws == "timeout" else "failed"
+        return "timeout" if (meta.get("worker_status") or "").lower() == "timeout" else "failed"
     return "queued"
+
+
+def job_status_counts(r: redis.Redis, insp_id: str) -> dict[str, int]:
+    """The inspection's jobs per stored status (held, fired, running, completed, failed, cancelled, unsupported), in
+    one pipelined round-trip."""
+    jobs = r.lrange(f"insp:{insp_id}:jobs", 0, -1) or []
+    pipe = r.pipeline()
+    for job_id in jobs:
+        pipe.hget(f"insp:{insp_id}:job:{job_id}", "status")
+    counts: dict[str, int] = {}
+    for stt in pipe.execute() if jobs else []:
+        key = (stt or "").lower() or "fired"
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+# ----- Repository URLs -----
+# A clone URL reaches `git ls-remote` here and `git clone` in every worker: only these forms are accepted, so a value
+# such as `--upload-pack=<cmd>` in an uploaded config is never handed to git as an option.
+GIT_URL_PREFIXES = ("https://", "http://", "ssh://", "git@")
+
+
+def repo_git_url(repo: dict) -> str:
+    """The URL a repository is cloned from: its `clone_url` or `git_url`, else GitHub's for its full name."""
+    full = repo.get("full_name")
+    return repo.get("clone_url") or repo.get("git_url") or (f"https://github.com/{full}.git" if full else "")
+
+
+def valid_git_url(url: str | None) -> bool:
+    """True for an https, http, ssh or `git@host:path` URL."""
+    return bool(url) and url.startswith(GIT_URL_PREFIXES) and not any(c.isspace() for c in url)
+
+
+def repo_ref(repo: dict) -> dict:
+    """A repository of an inspection as a config entry (`InspectionConfig.repos`): its full name, clone URL, branch
+    (an explicit one before the default branch) and the commit the inspection pinned, so the config scans the same
+    snapshot again."""
+    out: dict = {"full_name": repo.get("full_name"), "git_url": repo_git_url(repo)}
+    branch = repo.get("branch") or repo.get("default_branch")
+    if branch:
+        out["branch"] = branch
+    if repo.get("commit"):
+        out["commit"] = repo["commit"]
+    return out
+
+
+def check_repos(repos: list[dict]) -> list[dict]:
+    """The repositories of a new inspection, each once (by full name, first entry wins); ValueError names every
+    repository without a full name or with a clone URL `valid_git_url` rejects."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    bad: list[str] = []
+    for repo in repos:
+        full = (repo.get("full_name") or "").strip()
+        url = repo_git_url(repo)
+        if not full or full.startswith("-") or not valid_git_url(url):
+            bad.append(f"{full or '?'} ({url or 'no URL'})")
+            continue
+        if full not in seen:
+            seen.add(full)
+            out.append(repo)
+    if bad:
+        raise ValueError("repositories need a full name and an https, http, ssh or git@ clone URL: " + ", ".join(bad))
+    return out
 
 
 def enrich_repo(r: redis.Redis, repo: dict, gh_token: str | None) -> dict:
@@ -346,8 +406,8 @@ def enrich_repo(r: redis.Redis, repo: dict, gh_token: str | None) -> dict:
         if resolved:
             repo["default_branch"] = resolved
     repo["branch"] = branch
-    git_url = repo.get("clone_url") or repo.get("git_url") or (f"https://github.com/{fullname}.git" if fullname else "")
-    if not repo.get("commit") and git_url:
+    git_url = repo_git_url(repo)
+    if not repo.get("commit") and valid_git_url(git_url):
         sha = resolve_remote_commit(git_url, branch)
         if sha:
             repo["commit"] = sha
@@ -445,8 +505,19 @@ def _issue_job(
     pipe.hset(f"insp:{insp_id}:job:{job_id}", mapping=fields)
 
 
+def _claim_held(r: redis.Redis, job_key: str) -> str | None:
+    """Take a held job's instruction out of its hash in one transaction: the caller that gets it queues the job; every
+    other caller (the scheduler thread, an open Execution page, `run --wait`) gets None and leaves the job alone."""
+    pipe = r.pipeline(transaction=True)
+    pipe.hget(job_key, "instruction_json")
+    pipe.hdel(job_key, "instruction_json")
+    instr_json, removed = pipe.execute()
+    return instr_json if removed else None
+
+
 def release_due_waves(r: redis.Redis, insp_id: str) -> int:
-    """Queue the held jobs of the next wave(s) whose predecessor wave has finished; returns jobs released."""
+    """Queue the held jobs of the next wave(s) whose predecessor wave has finished; returns jobs released by this call.
+    Several pollers may call it at once: each held job is claimed once (`_claim_held`), so it is queued once."""
     meta = get_insp_meta(r, insp_id)
     if meta.get("status") != "running":
         return 0
@@ -468,14 +539,11 @@ def release_due_waves(r: redis.Redis, insp_id: str) -> int:
         for job_id, (worker, status) in zip(jobs, rows, strict=True):
             if worker not in next_workers or status != HELD_STATUS:
                 continue
-            instr_json = r.hget(f"insp:{insp_id}:job:{job_id}", "instruction_json")
+            instr_json = _claim_held(r, f"insp:{insp_id}:job:{job_id}")
             if not instr_json:
-                logger.warning("Held job %s of %s has no instruction; marking failed", job_id, insp_id)
-                pipe.hset(f"insp:{insp_id}:job:{job_id}", mapping={"status": "failed", "worker_status": "error"})
-                continue
+                continue  # another poller queued it
             pipe.rpush(f"jobs:{worker}", instr_json)
             pipe.hset(f"insp:{insp_id}:job:{job_id}", mapping={"status": "fired", "sent_at": now_iso()})
-            pipe.hdel(f"insp:{insp_id}:job:{job_id}", "instruction_json")
             released += 1
         pipe.hset(f"insp:{insp_id}", mapping={"wave": str(current), "wave_released_at": now_iso()})
         pipe.execute()
@@ -486,7 +554,10 @@ def release_due_waves(r: redis.Redis, insp_id: str) -> int:
 
 
 def create_inspection(r: redis.Redis, name: str, params: dict, repos: list[dict], workers: list[str]) -> str:
-    """Create an inspection record with a snapshot of repos and selected workers."""
+    """Create an inspection record with a snapshot of repos and selected workers. Each repository is kept once; a
+    repository without a full name or with a clone URL other than https, http, ssh or git@ raises ValueError
+    (`check_repos`)."""
+    repos = check_repos(repos)
     insp_id = str(uuid.uuid4())
 
     insp = Inspection(
@@ -503,7 +574,6 @@ def create_inspection(r: redis.Redis, name: str, params: dict, repos: list[dict]
 
     pipe = r.pipeline()
     pipe.sadd("inspects", insp_id)
-    # Store legacy fields for existing readers and a full JSON for type-safe consumers
     pipe.hset(
         f"insp:{insp_id}",
         mapping={
@@ -515,7 +585,6 @@ def create_inspection(r: redis.Redis, name: str, params: dict, repos: list[dict]
             "repo_count": str(insp.repo_count or 0),
             "worker_count": str(insp.worker_count or 0),
             "expected_jobs": str(insp.expected_jobs or 0),
-            "meta_json": insp.to_json(),
         },
     )
     for repo in repos:
@@ -605,11 +674,15 @@ def ingest_worker_results(r: redis.Redis, polling_insp_id: str, workers: list[st
                 ingested += 1
                 continue
             job_key = f"insp:{insp_id}:job:{job_id}"
-            current = r.hget(job_key, "status") or ""
+            current, current_ws = r.hmget(job_key, "status", "worker_status")
+            current = current or ""
             fields = job_fields_from_result(job_dict)
             if current == "cancelled":
                 # Worker finished after the user cancelled: keep the data, keep the status.
                 fields["late_received_at"] = fields.pop("received_at")
+            elif current == "failed" and current_ws == LOST_WORKER_STATUS:
+                # `mark_lost_jobs` gave up on it, but its worker did finish: the result replaces the guess
+                fields["status"] = "completed" if fields["worker_status"] == "ok" else "failed"
             elif current in ("completed", "failed"):
                 logger.warning("Duplicate result for job %s (status=%s); keeping the first", job_id, current)
                 continue
@@ -636,39 +709,125 @@ def count_done_jobs(r: redis.Redis, insp_id: str) -> tuple[int, int]:
     return done, len(jobs)
 
 
+# A job a worker marked running whose result never came, although no live heartbeat names it any more: its worker
+# was killed or restarted in the middle of it. Two hours (the longest worker limit, the LLM workers') plus a margin
+# pass before the job is given up, so a slow job is never mistaken for a lost one.
+LOST_JOB_AFTER_SEC = float(os.getenv("LOST_JOB_AFTER_SEC", str(2 * 3600 + 600)))
+LOST_WORKER_STATUS = "lost"
+
+
+def _busy_job_ids(r: redis.Redis, workers: list[str]) -> set[str]:
+    """The job ids the live heartbeats of `workers` name (shared and per-container keys, common/worker.py)."""
+    keys: list[str] = []
+    for w in set(workers):
+        keys.append(f"worker:{w}:alive")
+        keys += list(r.scan_iter(match=f"worker:{w}:replica:*", count=500))
+    out: set[str] = set()
+    for raw in r.mget(keys) if keys else []:
+        try:
+            job_id = (json.loads(raw) or {}).get("job_id") if raw else None
+        except (ValueError, AttributeError):
+            job_id = None
+        if job_id:
+            out.add(job_id)
+    return out
+
+
+def mark_lost_jobs(r: redis.Redis, insp_id: str, *, now: float | None = None) -> int:
+    """Mark failed (worker status `lost`) every running job of the inspection that started more than
+    LOST_JOB_AFTER_SEC ago and that no live heartbeat names; returns how many. A result that arrives later still
+    replaces it (`ingest_worker_results`)."""
+    jobs = r.lrange(f"insp:{insp_id}:jobs", 0, -1) or []
+    if not jobs:
+        return 0
+    now = time.time() if now is None else now
+    pipe = r.pipeline()
+    for job_id in jobs:
+        pipe.hmget(f"insp:{insp_id}:job:{job_id}", "status", "started_at", "worker")
+    overdue: list[tuple[str, str]] = []
+    for job_id, (stt, started, worker) in zip(jobs, pipe.execute(), strict=True):
+        if stt != "running" or not started:
+            continue
+        try:
+            t0 = dt.datetime.fromisoformat(started.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if now - t0 > LOST_JOB_AFTER_SEC:
+            overdue.append((job_id, worker or ""))
+    if not overdue:
+        return 0
+    busy = _busy_job_ids(r, [w for _, w in overdue])
+    lost = [job_id for job_id, _ in overdue if job_id not in busy]
+    pipe = r.pipeline()
+    for job_id in lost:
+        pipe.hset(
+            f"insp:{insp_id}:job:{job_id}",
+            mapping={
+                "status": "failed",
+                "worker_status": LOST_WORKER_STATUS,
+                "notes": f"worker lost the job: running for over {LOST_JOB_AFTER_SEC:.0f} s and no heartbeat names it",
+            },
+        )
+    pipe.execute()
+    for job_id in lost:
+        logger.warning("Inspection %s: job %s lost by its worker; marked failed", insp_id, job_id)
+    return len(lost)
+
+
+def mark_completed(r: redis.Redis, insp_id: str) -> bool:
+    """Set a running inspection to completed; False when it is no longer running (cancelled meanwhile: a cancel that
+    lands between the read and the write wins, as the hash is watched)."""
+    key = f"insp:{insp_id}"
+    with r.pipeline() as pipe:
+        try:
+            pipe.watch(key)
+            if pipe.hget(key, "status") != "running":
+                pipe.unwatch()
+                return False
+            pipe.multi()
+            pipe.hset(key, mapping={"status": "completed", "finished_at": now_iso()})
+            pipe.execute()
+            return True
+        except redis.WatchError:
+            return False
+
+
 def collect_results_once(r: redis.Redis, insp_id: str) -> tuple[int, int]:
-    """Ingest available worker results once; return (done_count, total_jobs)."""
+    """Ingest available worker results once, give up on lost jobs, release due waves; return (done, total)."""
     workers = get_insp_workers(r, insp_id)
     ingest_worker_results(r, insp_id, workers)
+    mark_lost_jobs(r, insp_id)
     release_due_waves(r, insp_id)
     return count_done_jobs(r, insp_id)
 
 
 def cancel_inspection(r: redis.Redis, insp_id: str) -> int:
-    """Cancel a running inspection by removing queued jobs and marking them cancelled.
+    """Cancel an inspection: every job that is not done yet (held, queued or running) is marked cancelled; the queued
+    ones are taken off the worker queues and lose their routing, so a worker that pops one anyway skips it
+    (`common/jobs.py:job_is_routed`); a running job keeps its routing, so its late result is still stored.
 
     Returns the number of jobs marked as cancelled.
     """
     workers = get_insp_workers(r, insp_id)
     jobs = r.lrange(f"insp:{insp_id}:jobs", 0, -1) or []
-
-    # Determine pending jobs to cancel
-    pending = []
+    pipe = r.pipeline()
     for job_id in jobs:
-        stt = r.hget(f"insp:{insp_id}:job:{job_id}", "status") or ""
-        if stt not in ("completed", "failed", "cancelled"):
-            pending.append(job_id)
+        pipe.hget(f"insp:{insp_id}:job:{job_id}", "status")
+    statuses = pipe.execute() if jobs else []
+    pending = {job_id: stt or "" for job_id, stt in zip(jobs, statuses, strict=True)}
+    pending = {job_id: stt for job_id, stt in pending.items() if stt not in TERMINAL_JOB_STATUSES}
 
     _unqueue(r, workers, set(pending))
 
-    # Mark pending jobs as cancelled
     pipe = r.pipeline()
-    for job_id in pending:
+    for job_id, stt in pending.items():
         pipe.hset(
             f"insp:{insp_id}:job:{job_id}",
             mapping={"status": "cancelled", "cancelled_at": now_iso()},
         )
         pipe.hdel(f"insp:{insp_id}:job:{job_id}", "instruction_json")  # held jobs: never queued
+        if stt != "running":
+            pipe.hdel(JOB_ROUTING_KEY, job_id)
     pipe.hset(f"insp:{insp_id}", mapping={"status": "cancelled", "cancelled_at": now_iso()})
     pipe.execute()
     return len(pending)
@@ -685,6 +844,49 @@ def _unqueue(r: redis.Redis, workers: list[str], job_ids: set[str]) -> None:
                 continue
             if jid in job_ids:
                 r.lrem(queue, 1, raw)
+
+
+def build_cboms_zip(r: redis.Redis, insp_id: str) -> tuple[bytes, int]:
+    """The completed CBOMs of an inspection as a ZIP (`<insp>/<worker>/<owner>_<repo>_<worker>.json`, pretty-printed,
+    a `{"bom": ...}` wrapper removed) and how many it holds; one pipelined read of the job results."""
+    workers = get_insp_workers(r, insp_id)
+    job_idx = r.hgetall(f"insp:{insp_id}:job_index") or {}
+    pairs = [
+        (full, w, job_id)
+        for repo in get_insp_repos(r, insp_id)
+        if (full := repo.get("full_name"))
+        for w in workers
+        if (job_id := job_idx.get(pair_key(full, w)))
+    ]
+    pipe = r.pipeline()
+    for _, _, job_id in pairs:
+        pipe.hget(f"insp:{insp_id}:job:{job_id}", "result_json")
+    raws = pipe.execute() if pairs else []
+
+    mem = io.BytesIO()
+    written: set[str] = set()
+    with zipfile.ZipFile(mem, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for (full, w, _), raw in zip(pairs, raws, strict=True):
+            try:
+                payload = json.loads(raw) if raw else None
+            except ValueError:
+                continue
+            if not isinstance(payload, dict) or payload.get("status") != "ok":
+                continue
+            content = payload.get("json") or "{}"
+            try:
+                parsed = json.loads(content)
+                if isinstance(parsed, dict) and isinstance(parsed.get("bom"), dict):
+                    parsed = parsed["bom"]
+                content = json.dumps(parsed, indent=2, ensure_ascii=False, sort_keys=True)
+            except ValueError:
+                pass  # kept as the worker returned it
+            path = f"{insp_id}/{w}/{full.replace('/', '_')}_{w}.json"
+            if path in written:
+                continue
+            zf.writestr(path, content)
+            written.add(path)
+    return mem.getvalue(), len(written)
 
 
 def reset_inspection_jobs(r: redis.Redis, insp_id: str) -> int:
@@ -794,7 +996,7 @@ def delete_inspection(r: redis.Redis, insp_id: str) -> int:
 
 
 # Matcher workers that consume ComponentMatchJobInstruction payloads.
-COMPONENT_MATCH_WORKERS = ("pyqun", "treesimilartiy")
+COMPONENT_MATCH_WORKERS = ("pyqun",)
 
 
 def _purge_component_match_data(r: redis.Redis, insp_id: str) -> None:

@@ -400,6 +400,57 @@ def test_an_oom_killed_run_is_listed_but_its_cbom_is_not_read(tmp_path, monkeypa
     assert f"{FAIL} 1 run may have failed for memory." in summary
     assert f"<summary>{LIST} Runs that may have failed for memory (1)</summary>" in summary
     assert "`cipherradar` on `bfcbom/micro-java` (original, run 1): oom, oom kill, peak 4.0 of 4.0 GiB" in summary
+    assert f"{FAIL} 1 run without a result." in summary  # an oom run gives the analysis no CBOM either
+
+
+@pytest.mark.parametrize("body", ["[]", "null", None])  # valid JSON but no document, or no CBOM at all
+def test_an_ok_run_without_a_readable_cbom_is_unreadable_never_ok_and_empty(tmp_path, monkeypatch, old_truth, body):
+    from typer.testing import CliRunner
+
+    from misc.cli import analysis_cmd
+
+    exp = _fake_experiment(tmp_path)
+    cbom_path = exp / SNAPSHOT / "original" / "cipherradar" / "run1.json"
+    if body is None:
+        cbom_path.unlink()
+    else:
+        cbom_path.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(analysis_cmd, "experiment_dir", lambda name: tmp_path / name)
+    result = CliRunner().invoke(analysis_cmd.analysis_app, ["report", "exp-tables"])
+    assert result.exit_code == 0, result.output
+    out = exp / "_ANALYSIS"
+    runs = {r["tool"]: r for r in _read_csv(out / "runs.csv")}
+    assert runs["cipherradar"]["status"] == "unreadable" and runs["cbomkit"]["status"] == "ok"
+    assert {u["tool"] for u in _read_csv(out / "units-run1.csv")} == {"cbomkit"}
+    assets = (out / "latex" / "tab_content_assets.tex").read_text(encoding="utf-8")
+    radar = next(line for line in assets.splitlines() if "CipherRadar" in line)
+    assert [c.strip() for c in radar.split("&")[1:4]] == ["0", "0", "1"]  # ok 0, empty 0, failed 1
+
+
+def test_a_failed_report_keeps_the_earlier_one_and_bad_options_stop_before_anything_moves(
+    tmp_path, monkeypatch, old_truth
+):
+    from typer.testing import CliRunner
+
+    from misc.cli import analysis_cmd
+
+    exp = _fake_experiment(tmp_path)
+    monkeypatch.setattr(analysis_cmd, "experiment_dir", lambda name: tmp_path / name)
+    runner = CliRunner()
+    assert runner.invoke(analysis_cmd.analysis_app, ["report", "exp-tables"]).exit_code == 0
+    out = exp / "_ANALYSIS"
+    before = sorted(p.relative_to(out) for p in out.rglob("*"))
+    for args in (["--level", "l4"], ["--run", "2"], ["--jobs", "-1"]):
+        result = runner.invoke(analysis_cmd.analysis_app, ["report", "exp-tables", *args])
+        assert result.exit_code != 0 and sorted(p.relative_to(out) for p in out.rglob("*")) == before, args
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a step failed")
+
+    monkeypatch.setattr(analysis_cmd, "_score_step", broken)
+    result = runner.invoke(analysis_cmd.analysis_app, ["report", "exp-tables"])
+    assert result.exit_code != 0
+    assert sorted(p.relative_to(out) for p in out.rglob("*")) == before and not (exp / "_ANALYSIS.tmp").exists()
 
 
 def test_report_with_raqun_adds_its_own_files_section_and_tables(tmp_path, monkeypatch, old_truth):
@@ -635,7 +686,7 @@ def test_summary_markdown_from_csv_rows():
     passed, failed = f"| good | {OK} 11 | – | {OK} passed |", f"| weak | {FAIL} 2 | error | {FAIL} failed |"
     assert lines.index(passed) < lines.index(failed)
     verdicts = lines[lines.index("### Verdicts") :]  # the hand-over into the later specs
-    assert verdicts[2] == "1 of 2 tools pass the bar, 1 failed it (weak)."
+    assert verdicts[2] == "1 of 2 tools passes the bar, 1 failed it (weak)."
     assert verdicts[3].startswith("Every passed tool ") and "no `tool_languages:` entry follows" in verdicts[3]
     assert "tools: [good]" in lines
     assert "tool_languages:" not in lines
@@ -753,7 +804,7 @@ def test_summary_starts_with_when_how_long_and_how_much_ram(tmp_path, monkeypatc
 
     same = _commits([{"bfcbom_commit": "c1"}] * 3, [{"runner_commit": "c1"}])
     assert same == [["BF-CBOM commit", "`c1` (workers and runner)"]]
-    assert _commits([{"bfcbom_commit": "c1"}], []) == [["BF-CBOM commit", "workers `c1` (1 runs)"]]
+    assert _commits([{"bfcbom_commit": "c1"}], []) == [["BF-CBOM commit", "workers `c1` (1 run)"]]
     assert "| worker image ids | 1 recorded in `_run-log.json` (by content, per session) |" in summary
     header = "| tool | ok | error | timeout | oom | unsupported | median s | tool version |"
     assert header in summary and "| cbomkit | 1 |  |  |  |  | 1.5 |" in summary
@@ -763,7 +814,7 @@ def test_summary_starts_with_when_how_long_and_how_much_ram(tmp_path, monkeypatc
         in limits
     )
     assert limits.index("| cbomkit | 4.0 | 2.9 | 0.73 | 2.9 |  | 0 | 0 |") < limits.index("| cipherradar |")
-    assert "Empty: the workers of this experiment did not record it yet." in limits
+    assert "Empty: no run of this experiment recorded it." in limits
     assert f"{OK} No run failed for memory." in limits
     runs = {r["tool"]: r for r in _read_csv(exp / "_ANALYSIS" / "runs.csv")}
     assert runs["cbomkit"]["queue_sec"] == "90.0" and runs["cbomkit"]["bfcbom_commit"] == "abc123def456"
@@ -877,9 +928,9 @@ def test_runtime_rows_count_each_repository_once_with_spread_ci_and_size():
     assert slow["median_sec"] == 300.0  # median of 120, 200, 400, 800
     assert slow["max_sec"] == 1000.0  # the slowest single ok run
     assert slow["median_ci_low"] <= 300.0 <= slow["median_ci_high"]
-    assert slow["timeout_share"] == round(1 / 7, 3)
-    assert slow["hours"] == round((100 + 120 + 1000 + 200 + 400 + 900 + 800) / 3600, 2)
-    assert slow["rerun_cv"] == round(10 / 110, 2) and slow["rerun_pairs"] == 1  # a/original: 100 and 120
+    assert slow["timeout_share"] == 1 / 7
+    assert slow["hours"] == (100 + 120 + 1000 + 200 + 400 + 900 + 800) / 3600
+    assert slow["rerun_cv"] == pytest.approx(10 / 110) and slow["rerun_pairs"] == 1  # a/original: 100 and 120
     assert slow["size_rho"] == 1.0 and slow["sec_per_1k_source_files"] == 1000.0
     fast = rows[("fast", "all")]
     assert fast["spread_cv"] < 0.1 < slow["spread_cv"]

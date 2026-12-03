@@ -12,8 +12,10 @@ Call-site level: inside a repo group, the located records are chained by file an
 joins the current site group when it starts within `window` lines of the group's last line (a window record spans
 `line` .. `line_end`). The location rule of the retired call-site matcher survives here.
 Group ids: `E00007` per repo group (clusters sorted by key), sites `E00007.001`. The ladder (`levels.ladder`), the
-tools-per-algorithm distribution and the scores read the same clusters, so this matcher at a level, the ladder's
-column for that level and the k distribution are one definition.
+tools-per-algorithm distribution and the scores read the same clusters. One difference in counting tools: an item's
+`k_L<n>` in `items-run<i>.csv` also credits the voters of the specific clusters its generic record is attached to
+(RSA beside RSASSA-PKCS1), while the k distribution (`matchlevels-run<i>.csv`, the summary's "Items by number of
+tools") counts the tools of the groups the item is a member of.
 """
 
 from __future__ import annotations

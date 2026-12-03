@@ -6,7 +6,7 @@ network); its own offline fallback only triggers after a long network timeout, a
 (micro Java 9/11 -> 6/11, Python 8/11 -> 7/11). The image freezes the registry rule sets from a pinned
 semgrep-rules commit into XBOM_RULES_DIR (see freeze_rules.py). XBOM_RULES_DIR="" gives the bundled rules
 only, as in the pilot of 2026-10-08.
-The directory must be named `rules`: semgrep prefixes rule ids with the file path, and normalisers strip
+The directory must be named `rules`: semgrep prefixes rule ids with the file path, and normalizers strip
 everything up to `.rules.`.
 """
 

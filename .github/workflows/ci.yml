@@ -17,8 +17,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.12.5"
-      - name: Install (locked)
-        run: uv sync --frozen --extra raqun
+      - name: Install (locked; fails when uv.lock does not match pyproject.toml)
+        run: uv sync --locked --extra raqun
       - name: Ruff lint
         run: uv run ruff check .
       - name: Ruff format

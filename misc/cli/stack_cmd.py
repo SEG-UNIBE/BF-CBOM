@@ -42,7 +42,7 @@ from common.experiment import GITSERVER_URL
 from common.jobs import EXPERIMENT_ROUTE_PREFIX, JOB_ROUTING_KEY
 from common.memory import host_memory
 from common.worker import replica_key
-from coordinator.redis_io import count_done_jobs, list_inspections
+from coordinator.redis_io import TERMINAL_JOB_STATUSES, job_status_counts, list_inspections
 from misc.cli.progress import clock, count, forecast, remaining
 
 stack_app = typer.Typer(
@@ -56,7 +56,6 @@ COORDINATOR_URL = os.getenv("COORDINATOR_URL", "http://coordinator:8501").rstrip
 UI_ADDRESS = "http://localhost:8501"  # the coordinator's port as compose publishes it on the host
 LOGO = Path(__file__).resolve().parents[2] / "docs" / "logo.txt"
 LOGO_WIDTH, LOGO_HEIGHT = 130, 15
-HEARTBEAT_NAMES = {"misc-treesimilarity": "treesimilartiy"}  # its worker names itself after its folder
 ACTIVE = ("running", "stalled")
 RECENT_SEC = 600  # a finished experiment stays on the board this long
 FOOTER = "Ctrl-C closes the board · the stack keeps running · make board · make logs · make down"
@@ -81,11 +80,7 @@ class Snapshot:
 
 def worker_names(services: list[str]) -> list[str]:
     """The worker names (heartbeat and queue) of the stack's services: `worker-<name>`, `misc-<name>`."""
-    out = []
-    for s in services:
-        if s.startswith(("worker-", "misc-")):
-            out.append(HEARTBEAT_NAMES.get(s, s.split("-", 1)[1]))
-    return out
+    return [s.split("-", 1)[1] for s in services if s.startswith(("worker-", "misc-"))]
 
 
 def parse_builds(raw: str) -> dict[str, list[str]]:
@@ -131,7 +126,8 @@ def _epoch(iso: str | None) -> float | None:
 
 
 def snapshot(r: redis.Redis, services: list[str], *, probe=None, now: float | None = None) -> Snapshot:
-    """What the board shows, read once."""
+    """What the board shows, read once; a Redis that stops answering in the middle shows as down (no workers, no
+    experiments), so the live board keeps running until it answers again."""
     probe = probe or _probe
     snap = Snapshot(now=time.time() if now is None else now)
     snap.version = os.getenv("BF_CBOM_VERSION", "")
@@ -144,10 +140,15 @@ def snapshot(r: redis.Redis, services: list[str], *, probe=None, now: float | No
     snap.git_ok, snap.ui_ok = probe(f"{GITSERVER_URL}/healthz"), probe(f"{COORDINATOR_URL}/_stcore/health")
     try:
         r.ping()
+        snap.redis_ok = True
+        _read_redis(r, services, snap)
     except redis.exceptions.RedisError:
-        return snap
-    snap.redis_ok = True
+        snap.redis_ok, snap.workers, snap.experiments = False, [], []
+    return snap
 
+
+def _read_redis(r: redis.Redis, services: list[str], snap: Snapshot) -> None:
+    """The workers and experiments of `snap`, from their heartbeats, queues and status hashes."""
     names = worker_names(services)
     service_of = {worker_names([s])[0]: s for s in services if worker_names([s])}
     seen = {k.split(":")[1] for k in r.scan_iter(match="worker:*:alive", count=500)}
@@ -209,19 +210,18 @@ def snapshot(r: redis.Redis, services: list[str], *, probe=None, now: float | No
         )
     for insp_id, meta in list_inspections(r):
         if meta.get("status") == "running":
-            done, total = count_done_jobs(r, insp_id)
+            counts = job_status_counts(r, insp_id)
             snap.experiments.append(
                 {
                     "name": f"inspection {meta.get('name') or insp_id[:8]}",
                     "status": "running",
-                    "done": done,
-                    "total": total,
-                    "failed": 0,
+                    "done": sum(n for status, n in counts.items() if status in TERMINAL_JOB_STATUSES),
+                    "total": sum(counts.values()),
+                    "failed": counts.get("failed", 0),  # errors and timeouts
                     "wave": meta.get("wave", ""),
                     "started": _epoch(meta.get("started_at")),
                 }
             )
-    return snap
 
 
 def _forecast(meta: dict, tools: dict, snap: Snapshot, name: str) -> tuple:

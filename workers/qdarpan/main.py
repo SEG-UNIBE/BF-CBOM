@@ -18,6 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -112,6 +113,8 @@ def run_qdarpan(repo_path: Path, out_dir: Path, trace: Trace, *, timeout: float)
 
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
+    deadline = Deadline(TIMEOUT_SEC, start=start)
+    remove_stale_workdirs("qdarpan-")
     with tempfile.TemporaryDirectory(prefix="qdarpan-", ignore_cleanup_errors=True) as tmp:
         repo_dir = Path(tmp) / "repo"
         out_dir = Path(tmp) / "runs"
@@ -125,7 +128,7 @@ def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
         if not cloned:
             trace.add("git clone failed")
             raise RuntimeError("git_clone_failed")
-        cbom_path = run_qdarpan(Path(cloned), out_dir, trace, timeout=max(10.0, TIMEOUT_SEC - 20.0))
+        cbom_path = run_qdarpan(Path(cloned), out_dir, trace, timeout=deadline.remaining("qdarpan"))
         cbom = json.loads(cbom_path.read_text(encoding="utf-8"))
         touched, added = add_occurrences(cbom, Path(cloned))
         trace.add(f"adapter: evidence.occurrences added to {touched} components ({added} occurrences)")

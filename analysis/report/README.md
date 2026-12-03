@@ -61,8 +61,8 @@ Stability of the ranking: `loo-run1.csv` (`kendall_tau` per left-out tool); stab
 `make analysis ARGS="report <exp> --level L2"` and compare `rank`. Save the previous tables first:
 each report replaces `_ANALYSIS/`.
 
-**Cost per found and per confirmed item (for historical or future LLM runs).** The current experiment specs do
-not include these providers. Use a report scored on one repetition (`--run 1 --no-consensus`) so cost and item
+**Cost per found and per confirmed item (LLM workers).** The experiment specs of this repository run no LLM
+worker. Use a report scored on one repetition (`--run 1 --no-consensus`) so cost and item
 counts refer to the same runs.
 ```python
 runs = pd.read_csv(f"{A}/runs.csv").query("variant == 'original' and run == 1 and tailored == False")

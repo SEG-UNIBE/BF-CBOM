@@ -29,7 +29,8 @@ if (-not (Test-Path -LiteralPath $Template)) {
     exit 1
 }
 
-$targetDirectory = Split-Path -LiteralPath $Target -Parent
+# Split-Path takes -Parent only with -Path (not with -LiteralPath), so the directory comes from .NET
+$targetDirectory = [System.IO.Path]::GetDirectoryName($Target)
 if ($targetDirectory -and -not (Test-Path -LiteralPath $targetDirectory)) {
     New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
 }

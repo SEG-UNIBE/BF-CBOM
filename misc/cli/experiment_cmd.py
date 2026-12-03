@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
+import tempfile
 import time
 import uuid
 import zipfile
@@ -29,26 +32,33 @@ from common.experiment import (
     RESULTS_DIR,
     SPEC_FILE,
     ExperimentError,
+    MutationSpec,
     PlannedJob,
+    RepoSpec,
     Snapshot,
     count_unsupported,
     expected_jobs,
     experiment_dir,
+    forget_runs,
     is_experiment,
+    load_mutants,
     load_spec,
     mark_unsupported,
+    mirror_path,
     plan_jobs,
     plan_waves,
     remove_experiment,
     resolve_snapshots,
     save_run_log_entry,
     smallest_clean_corpus,
+    spec_path,
+    stored_status,
     write_result,
 )
 from common.memory import HostSampler
 from common.models import JobResult
 from common.tools_registry import load_tools, tool_memory_gb
-from common.worker import live_replicas
+from common.worker import busy_job_ids, live_replicas
 from coordinator.redis_io import (
     EXPERIMENT_ROUTE_PREFIX,
     JOB_ROUTING_KEY,
@@ -70,7 +80,7 @@ experiment_app.add_typer(corpus_app, name="corpus")
 
 REDIS_HOST_OPT = typer.Option("localhost", envvar="REDIS_HOST", help="Redis host")
 REDIS_PORT_OPT = typer.Option(6379, envvar="REDIS_PORT", help="Redis port")
-SPEC_ARG = typer.Argument(..., help="Experiment YAML (e.g. /app/experiments/e0.yaml)")
+SPEC_ARG = typer.Argument(..., help="Experiment YAML (e.g. /app/experiments/bar-micro.yaml)")
 NAME_ARG = typer.Argument(..., help="Experiment name")
 DEST_OPT = typer.Option(..., "--dest", "-d", help="Directory to write the ZIP into (mount it from the host)")
 CORPUS_OUT_OPT = typer.Option(
@@ -339,7 +349,10 @@ def run(
         help="Also redo stored runs whose status is not ok (an ok run with OOM kills counts as not ok)",
     ),
     rerun: str = typer.Option(
-        "", "--rerun", help="Comma-separated tools whose stored runs are all redone (e.g. after a worker change)"
+        "",
+        "--rerun",
+        help="Comma-separated tools whose stored runs are all redone (e.g. after a worker change); their language "
+        "scope is decided again and their jobs still pending from an earlier run are cancelled",
     ),
     overwrite_old: bool = typer.Option(
         False,
@@ -407,6 +420,9 @@ def run(
     except ExperimentError as e:
         _err(str(e), 2)
 
+    rerun_tools = {t.strip() for t in rerun.split(",") if t.strip()}
+    if unknown := rerun_tools - set(spec.tools):
+        _err(f"--rerun names tools outside the spec: {', '.join(sorted(unknown))}", 2)
     pending_raw = r.hgetall(_pending_key(spec.name))
     pending = {jid: _job_from_descriptor(jid, json.loads(d)) for jid, d in pending_raw.items()}
     # Drop descriptors whose result arrived in the meantime.
@@ -415,9 +431,24 @@ def run(
             r.hdel(_pending_key(spec.name), jid)
             r.hdel(JOB_ROUTING_KEY, jid)
             pending.pop(jid)
-    if requeue_pending and pending:
-        _cancel_pending(r, spec.name, pending)
-        pending = {}
+    # Jobs of an earlier session whose results would not be the ones asked for: all with --requeue-pending, the
+    # --rerun tools' otherwise (queued before the worker changed, their results would come from the old image)
+    stale = {jid: j for jid, j in pending.items() if requeue_pending or j.tool in rerun_tools}
+    if stale:
+        _cancel_pending(r, spec.name, stale)
+        pending = {jid: j for jid, j in pending.items() if jid not in stale}
+    if lost := _lost_jobs(r, spec.name, pending):
+        _requeue(r, spec.name, lost)
+        typer.secho(
+            f"{len(lost)} pending job(s) were in no queue and with no live worker (a worker restarted in the middle "
+            "of a job, or a result was lost): queued again",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+    if rerun_tools:
+        removed = forget_runs(spec, snapshots, exp_dir, rerun_tools)
+        typer.secho(f"--rerun: removed {removed} stored run(s) of {', '.join(sorted(rerun_tools))}",
+                    fg=typer.colors.BLUE, err=True)  # fmt: skip
 
     if skip_unsupported:
         unsupported = mark_unsupported(spec, snapshots, exp_dir)
@@ -431,9 +462,6 @@ def run(
                 fg=typer.colors.BLUE,
                 err=True,
             )
-    rerun_tools = {t.strip() for t in rerun.split(",") if t.strip()}
-    if unknown := rerun_tools - set(spec.tools):
-        _err(f"--rerun names tools outside the spec: {', '.join(sorted(unknown))}", 2)
     jobs, skipped = plan_jobs(
         spec, snapshots, exp_dir, new_id=lambda: str(uuid.uuid4()), retry_failed=retry_failed, rerun=rerun_tools
     )
@@ -611,48 +639,24 @@ def _collect(
     while pending:
         if session is not None:
             session.tick()
+        got_any = False
         try:
             ingest_worker_results(r, _route_key(name), tools)
-            batch = _drain(r, inbox)
+            # one result at a time, stored before the next is popped: an interrupt loses at most the one in hand,
+            # and the next `experiment run` queues its job again (`_lost_jobs`)
+            while pending and (raw := r.lpop(inbox)) is not None:
+                got_any = True
+                done = _store(r, name, exp_dir, pending, raw, done, total, session, board)
         except redis.exceptions.RedisError as e:
             # Transient DNS / connection blips inside the compose network must not kill a long run.
+            if got_any:
+                last_progress = time.monotonic()
             redis_failures += 1
             typer.secho(f"redis error ({e}); retrying in 5s [{redis_failures}]", fg=typer.colors.YELLOW, err=True)
             if time.monotonic() - last_progress > idle_timeout:
                 _err(f"redis unreachable for {idle_timeout}s; {len(pending)} job(s) still pending", 5)
             time.sleep(5.0)
             continue
-        got_any = bool(batch)
-        for raw in batch:
-            try:
-                result = JobResult.from_json(raw)
-            except Exception:
-                typer.secho(f"dropping unparsable result: {raw[:120]}", fg=typer.colors.YELLOW, err=True)
-                continue
-            job = pending.pop(result.job_id, None)
-            if job is None:
-                typer.secho(f"result for unknown job {result.job_id}; ignoring", fg=typer.colors.YELLOW, err=True)
-                continue
-            path = write_result(exp_dir, job, result)
-            r.hdel(_pending_key(name), result.job_id)
-            r.hdel(_running_key(name), result.job_id)
-            done += 1
-            if session is not None:
-                session.entry["results_stored"] = session.entry.get("results_stored", 0) + 1
-            r.hset(_status_key(name), mapping={"stored_jobs": str(done), "updated_at": now_iso()})
-            if result.status != "ok":
-                r.hincrby(_status_key(name), "failed_jobs", 1)
-            r.hincrby(_tools_key(name), f"{job.tool}:n", 1)
-            r.hincrbyfloat(_tools_key(name), f"{job.tool}:sec", result.duration_sec or 0.0)
-            color = typer.colors.GREEN if result.status == "ok" else typer.colors.RED
-            typer.secho(
-                f"[{done}/{total}] {result.status:<7} {job.tool:<15} {job.snapshot.full_name}@{job.snapshot.variant} "
-                f"run{job.run_index} {result.duration_sec or 0:.0f}s -> {path.relative_to(exp_dir)}",
-                fg=color,
-                err=True,
-            )
-            if board is not None:
-                board.stored(job, result.status, done, result.duration_sec)
         if board is not None:
             board.poll(r, name, pending)
         if got_any:
@@ -672,19 +676,106 @@ def _collect(
                 _err(f"all remaining {len(pending)} job(s) belong to workers that are down; start them and rerun", 3)
             if time.monotonic() - last_progress > idle_timeout:
                 r.hset(_status_key(name), mapping={"status": "stalled", "updated_at": now_iso()})
-                _err(f"no result for {idle_timeout}s; {len(pending)} job(s) still pending (rerun to keep waiting)", 4)
+                _err(
+                    f"no result for {idle_timeout}s; {len(pending)} job(s) still pending. Rerun to keep waiting: "
+                    "jobs no queue and no live worker holds are queued again; `--requeue-pending` issues every "
+                    "pending job anew",
+                    4,
+                )
             time.sleep(2.0)
     return done
 
 
-def _drain(r: redis.Redis, inbox: str) -> list[str]:
-    """Pop everything currently in the experiment inbox."""
-    batch: list[str] = []
-    while True:
-        raw = r.lpop(inbox)
-        if raw is None:
-            return batch
-        batch.append(raw)
+def _store(
+    r: redis.Redis,
+    name: str,
+    exp_dir: Path,
+    pending: dict[str, PlannedJob],
+    raw: str,
+    done: int,
+    total: int,
+    session: _Session | None,
+    board: _Board | None,
+) -> int:
+    """Persist one result popped from the experiment inbox; returns the cumulative count of stored results. The line,
+    the failure count and the board use the status as stored (`stored_status`: an `ok` run with OOM kills is `oom`)."""
+    try:
+        result = JobResult.from_json(raw)
+    except Exception:
+        typer.secho(f"dropping unparsable result: {raw[:120]}", fg=typer.colors.YELLOW, err=True)
+        return done
+    job = pending.pop(result.job_id, None)
+    if job is None:
+        typer.secho(f"result for unknown job {result.job_id}; ignoring", fg=typer.colors.YELLOW, err=True)
+        return done
+    path = write_result(exp_dir, job, result)
+    status = stored_status(result.to_dict()) or result.status
+    r.hdel(_pending_key(name), result.job_id)
+    r.hdel(_running_key(name), result.job_id)
+    done += 1
+    if session is not None:
+        session.entry["results_stored"] = session.entry.get("results_stored", 0) + 1
+    r.hset(_status_key(name), mapping={"stored_jobs": str(done), "updated_at": now_iso()})
+    if status != "ok":
+        r.hincrby(_status_key(name), "failed_jobs", 1)
+    r.hincrby(_tools_key(name), f"{job.tool}:n", 1)
+    r.hincrbyfloat(_tools_key(name), f"{job.tool}:sec", result.duration_sec or 0.0)
+    typer.secho(
+        f"[{done}/{total}] {status:<7} {job.tool:<15} {job.snapshot.full_name}@{job.snapshot.variant} "
+        f"run{job.run_index} {result.duration_sec or 0:.0f}s -> {path.relative_to(exp_dir)}",
+        fg=typer.colors.GREEN if status == "ok" else typer.colors.RED,
+        err=True,
+    )
+    if board is not None:
+        board.stored(job, status, done, result.duration_sec)
+    return done
+
+
+_JOB_ID = re.compile(r'"job_id":\s*"([^"]+)"')  # the first field of a JobInstruction and of a JobResult
+# Between the two looks of `_lost_jobs`: longer than a worker takes from popping a job to naming it in its heartbeat
+# (common/worker.py: mark_job_running, then a heartbeat every second while the job runs)
+LOST_SETTLE_SEC = 3.0
+
+
+def _job_ids_in(r: redis.Redis, key: str) -> set[str]:
+    """The job ids of the JSON items of a Redis list (instructions in a queue, results on their way)."""
+    return {m.group(1) for raw in r.lrange(key, 0, -1) if (m := _JOB_ID.search(raw))}
+
+
+def _held_job_ids(r: redis.Redis, name: str, tools: list[str]) -> set[str]:
+    """Job ids somewhere in flight: in a worker queue, in a live worker's hands, or as a result not stored yet."""
+    keys = [*(f"jobs:{t}" for t in tools), *(f"results:{t}" for t in tools), f"results:{_route_key(name)}"]
+    held = busy_job_ids(r, tools)
+    for key in keys:
+        held |= _job_ids_in(r, key)
+    return held
+
+
+def _lost_jobs(r: redis.Redis, name: str, pending: dict[str, PlannedJob]) -> dict[str, PlannedJob]:
+    """Pending jobs nobody holds: in no queue, named by no live worker's heartbeat, no result on the way. A worker
+    container killed in the middle of a job, a result the runner popped but could not store, or a Redis restored from
+    an older snapshot leaves such jobs, and they never finish on their own. Looked at twice, `LOST_SETTLE_SEC` apart,
+    so a job a worker is just taking (out of the queue, not yet in its heartbeat) is not counted."""
+    if not pending:
+        return {}
+    tools = sorted({j.tool for j in pending.values()})
+    lost = set(pending) - _held_job_ids(r, name, tools)
+    if lost:
+        time.sleep(LOST_SETTLE_SEC)
+        lost -= _held_job_ids(r, name, tools)
+    return {jid: pending[jid] for jid in sorted(lost)}
+
+
+def _requeue(r: redis.Redis, name: str, jobs: dict[str, PlannedJob]) -> None:
+    """Push pending jobs to their worker queues again, under their job ids (a late result of the first attempt is then
+    a result for an unknown job and ignored)."""
+    pipe = r.pipeline()
+    for job in jobs.values():
+        job.enqueued_at = now_iso()
+        pipe.hset(JOB_ROUTING_KEY, job.job_id, _route_key(name))
+        pipe.hset(_pending_key(name), job.job_id, _descriptor(job))
+        pipe.rpush(f"jobs:{job.tool}", job.instruction().to_json())
+    pipe.execute()
 
 
 def _print_overview(exp_dir: Path, **kwargs) -> None:
@@ -771,6 +862,50 @@ def cancel(name: str = typer.Argument(...), redis_host: str = REDIS_HOST_OPT, re
     typer.echo(f"removed {removed} queued job(s); {len(pending) - removed} were already taken by workers")
 
 
+@experiment_app.command("verify-mutants")
+def verify_mutants(name: str = NAME_ARG):
+    """Make every repository's mutants again from its pinned commit and the recorded mutation settings and compare them
+    with mutants.json (ids, commits, files, lines, patches): the harness at this commit makes the same mutants. Needs
+    the git mirror (the runner's volume); the mutants are made in a temporary copy of each mirror, so its branches
+    stay as they are. Exits 1 on any difference."""
+    from mutation.mutants import generate  # the runner only: workers bake common/ without mutation/
+
+    exp_dir = experiment_dir(name)
+    repos = load_mutants(exp_dir).get("repos") or {}
+    if not repos:
+        _err(f"no mutants recorded for '{name}' under {RESULTS_DIR}")
+    record = {r.full_name: r for r in load_spec(spec_path(exp_dir)).repos}
+    differ: list[str] = []
+    for full_name, entry in progress.track(sorted(repos.items()), "verify", item=lambda kv: kv[0]):
+        base = mirror_path(full_name, GIT_MIRROR_DIR)
+        if not (base / "HEAD").exists():
+            differ.append(f"{full_name}: no mirror under {GIT_MIRROR_DIR}")
+            continue
+        repo = record.get(full_name) or RepoSpec(full_name=full_name, language=entry.get("language"))
+        with tempfile.TemporaryDirectory(prefix="verify-mutants-") as tmp:
+            bare = Path(tmp) / "repo.git"
+            subprocess.run(["git", "clone", "--bare", "--shared", "--quiet", "--", str(base), str(bare)], check=True)
+            fresh = generate(bare, repo, entry["commit"], MutationSpec(**entry["mutation"]), log=lambda m: None)
+        differ += [f"{full_name}: {d}" for d in _mutant_differences(entry, fresh)]
+    for line in differ:
+        typer.secho(line, fg=typer.colors.RED, err=True)
+    n = sum(len(e.get("mutants") or []) for e in repos.values())
+    if differ:
+        _err(f"{len(differ)} difference(s) in the mutants of {name}")
+    typer.secho(f"{name}: all {n} mutants of {len(repos)} repositories made again, identical", fg=typer.colors.GREEN)
+
+
+def _mutant_differences(recorded: dict, fresh: dict) -> list[str]:
+    """What differs between a recorded mutants.json entry and one made again: the mutants field by field, in order."""
+    old, new = recorded.get("mutants") or [], fresh.get("mutants") or []
+    out = [f"{len(old)} mutants recorded, {len(new)} made"] if len(old) != len(new) else []
+    for a, b in zip(old, new, strict=False):
+        if a != b:
+            fields = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+            out.append(f"{a.get('id')} vs {b.get('id')}: {', '.join(fields)}")
+    return out
+
+
 @experiment_app.command("status")
 def status(name: str = typer.Argument(...), redis_host: str = REDIS_HOST_OPT, redis_port: int = REDIS_PORT_OPT):
     """Progress from Redis plus what is stored on disk."""
@@ -841,21 +976,36 @@ def export(
         exp_dir = experiment_dir(name)
         if not exp_dir.exists():
             _err(f"no experiment '{name}' under {RESULTS_DIR}")
-        _export_one(exp_dir, dest, no_report=no_report, jobs=jobs, raqun=raqun)
+        if not _export_one(exp_dir, dest, no_report=no_report, jobs=jobs, raqun=raqun):
+            raise typer.Exit(1)
         return
     folders = sorted(p for p in RESULTS_DIR.glob("*") if p.is_dir() and is_experiment(p))
+    failed = []
     for exp_dir in folders:
         missing = overview.build(exp_dir).missing
         if missing != 0:
             typer.echo(f"skipped {exp_dir.name}: " + ("no expected run count" if missing is None else
                                                       f"{missing} run(s) missing"))  # fmt: skip
             continue
-        _export_one(exp_dir, dest, no_report=no_report, jobs=jobs, raqun=raqun)
+        if not _export_one(exp_dir, dest, no_report=no_report, jobs=jobs, raqun=raqun):
+            failed.append(exp_dir.name)
     if not folders:
         typer.echo(f"(no experiments under {RESULTS_DIR})")
+    if failed:
+        _err(f"not exported, their report failed: {', '.join(failed)}")
 
 
-def _export_one(exp_dir: Path, dest: Path, *, no_report: bool, jobs: int, raqun: bool = False) -> None:
+def _exported(path: Path, exp_dir: Path) -> bool:
+    """A file the ZIP carries: not a `.tmp` leftover of an interrupted write, nor anything under a `.tmp` folder (the
+    report under construction, `_ANALYSIS.tmp/`)."""
+    rel = path.relative_to(exp_dir)
+    return not rel.parts[0].endswith(".tmp") and not path.name.endswith(".tmp")
+
+
+def _export_one(exp_dir: Path, dest: Path, *, no_report: bool, jobs: int, raqun: bool = False) -> bool:
+    """Run the report and zip the experiment to `<dest>/<name>.zip`; False, and no ZIP written, when the report fails,
+    so a ZIP on the host is never replaced by one with a stale or partial `_ANALYSIS/`. The ZIP is written through a
+    `.tmp` file, so an interrupted export leaves the earlier ZIP."""
     name = exp_dir.name
     with progress.session():
         if not no_report:
@@ -863,18 +1013,20 @@ def _export_one(exp_dir: Path, dest: Path, *, no_report: bool, jobs: int, raqun:
 
             try:
                 run_report(exp_dir, jobs=jobs, raqun=raqun)
-            except Exception as e:  # incl. typer.Exit; an export must never fail because the analysis did
-                typer.secho(
-                    f"analysis report failed ({progress.reason(e)}); exporting the stored files only",
-                    fg=typer.colors.YELLOW,
-                )
+            except Exception as e:  # incl. typer.Exit
+                typer.secho(f"{name}: analysis report failed ({progress.reason(e)}); no ZIP written",
+                            fg=typer.colors.RED, err=True)  # fmt: skip
+                return False
         dest.mkdir(parents=True, exist_ok=True)
         out = dest / f"{name}.zip"
-        files = [p for p in sorted(exp_dir.rglob("*")) if p.is_file()]
-        with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        tmp = out.with_name(out.name + ".tmp")
+        files = [p for p in sorted(exp_dir.rglob("*")) if p.is_file() and _exported(p, exp_dir)]
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for path in progress.track(files, "zip", item=lambda p: str(p.relative_to(exp_dir))):
                 zf.write(path, arcname=str(Path(name) / path.relative_to(exp_dir)))
+        tmp.replace(out)
     typer.echo(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    return True
 
 
 @experiment_app.command("delete")

@@ -217,10 +217,21 @@ def _located(component: dict) -> tuple[bool, bool]:
     return file, line
 
 
+UNREADABLE = "unreadable"  # an ok run whose stored CBOM is missing or not a JSON object (runs.csv `status`)
+
+
+def _components(comps):
+    """Every component, nested ones included (as the normalizer reads them)."""
+    for c in comps if isinstance(comps, list) else []:
+        if isinstance(c, dict):
+            yield c
+            yield from _components(c.get("components"))
+
+
 def _cbom_counts(cbom: dict) -> dict:
     """What the CBOM holds as written, before normalization: components, crypto assets by declared asset type, and
     the crypto assets with a location (the raw Content columns of runs.csv)."""
-    comps = [c for c in cbom.get("components") or [] if isinstance(c, dict)]
+    comps = list(_components(cbom.get("components")))
     crypto = [c for c in comps if c.get("type") in ASSET_COMPONENT_TYPES]
     out = {
         "bom_format": cbom.get("bomFormat"),
@@ -260,7 +271,7 @@ def _seconds_between(start: str | None, end: str | None) -> float | None:
         t1 = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return None
-    return round((t1 - t0).total_seconds(), 1)
+    return (t1 - t0).total_seconds()
 
 
 _OUT_OF_MEMORY = re.compile(r"MemoryError|backend_oom|out of memory", re.IGNORECASE)
@@ -342,13 +353,17 @@ def run_rows(
             "bfcbom_commit": meta.get("bfcbom_commit"),
             **_usage_columns(meta.get("usage"), meta.get("started_at")),
         }
+        cbom = None
         if cbom_path.exists():
             try:
                 cbom = json.loads(cbom_path.read_text(encoding="utf-8"))
             except json.JSONDecodeError:
                 cbom = None
-            if isinstance(cbom, dict):
-                row.update(_cbom_counts(cbom))
+        if isinstance(cbom, dict):
+            row.update(_cbom_counts(cbom))
+        elif status == "ok":  # stored as ok, but its CBOM is missing or no JSON object: no result, never an empty one
+            row["status"] = UNREADABLE
+            row["error"] = row["error"] or "the stored CBOM is missing or not a JSON object"
         rows.append(row)
     return rows
 
@@ -454,30 +469,30 @@ def runtime_rows(runs: list[dict], *, seed: int = 20261023) -> list[dict]:
             "repos": len(repo_sec),
             "runs": len(rs),
             "timeouts": timeouts,
-            "timeout_share": round(timeouts / len(rs), 3),
-            "hours": round(sum(d for _, d in seconds) / 3600, 2),
+            "timeout_share": timeouts / len(rs),
+            "hours": sum(d for _, d in seconds) / 3600,
         }
         if values:
             row |= {
-                "median_sec": round(statistics.median(values), 1),
-                "p90_sec": round(_quantile(values, 0.9), 1),
-                "max_sec": round(max(d for _, d in ok), 1),
+                "median_sec": statistics.median(values),
+                "p90_sec": _quantile(values, 0.9),
+                "max_sec": max(d for _, d in ok),
             }
             if (cv := _cv(values)) is not None:
-                row["spread_cv"] = round(cv, 2)
+                row["spread_cv"] = cv
         if len(values) >= RUNTIME_MIN_REPOS:
             lo, hi = _median_ci(values, seed)
-            row["median_ci_low"], row["median_ci_high"] = round(lo, 1), round(hi, 1)
+            row["median_ci_low"], row["median_ci_high"] = lo, hi
         reruns = [cv for v in per_cell.values() if (cv := _cv(v)) is not None]
         if reruns:
-            row["rerun_cv"] = round(statistics.median(reruns), 2)
+            row["rerun_cv"] = statistics.median(reruns)
             row["rerun_pairs"] = len(reruns)
         sized = {s: float(n) for s, n in source.items()}
         if len(sized) >= RUNTIME_MIN_REPOS and (rho := spearman(repo_sec, sized)) is not None:
-            row["size_rho"] = round(rho, 2)
+            row["size_rho"] = rho
             # only where sizes vary: over projects of one size (the micro projects: one file) it is start-up cost
             rates = [1000 * repo_sec[s] / n for s, n in sized.items() if n]
-            row["sec_per_1k_source_files"] = round(statistics.median(rates), 1) if rates else None
+            row["sec_per_1k_source_files"] = statistics.median(rates) if rates else None
         peaks: dict[str, float] = {}
         for r in rs:
             if r.get("peak_memory_mb") not in (None, ""):
@@ -485,16 +500,16 @@ def runtime_rows(runs: list[dict], *, seed: int = 20261023) -> list[dict]:
         if peaks:
             pv = sorted(peaks.values())
             row |= {
-                "peak_median_mb": round(statistics.median(pv), 1),
-                "peak_p90_mb": round(_quantile(pv, 0.9), 1),
-                "peak_max_mb": round(pv[-1], 1),
+                "peak_median_mb": statistics.median(pv),
+                "peak_p90_mb": _quantile(pv, 0.9),
+                "peak_max_mb": pv[-1],
             }
             if (cv := _cv(pv)) is not None:
-                row["peak_spread_cv"] = round(cv, 2)
+                row["peak_spread_cv"] = cv
             if len(pv) >= RUNTIME_MIN_REPOS:
                 lo, hi = _median_ci(pv, seed)
-                row["peak_ci_low"], row["peak_ci_high"] = round(lo, 1), round(hi, 1)
-        for key, prefix, digits in (("cpu_seconds", "cpu_sec", 1), ("cpu_cores", "cores", 2)):
+                row["peak_ci_low"], row["peak_ci_high"] = lo, hi
+        for key, prefix in (("cpu_seconds", "cpu_sec"), ("cpu_cores", "cores")):
             per: dict[str, list[float]] = defaultdict(list)
             for r, _ in ok:
                 if r.get(key) not in (None, ""):
@@ -503,15 +518,15 @@ def runtime_rows(runs: list[dict], *, seed: int = 20261023) -> list[dict]:
                 continue
             vals = sorted(statistics.median(v) for v in per.values())
             row |= {
-                f"{prefix}_median": round(statistics.median(vals), digits),
-                f"{prefix}_p90": round(_quantile(vals, 0.9), digits),
-                f"{prefix}_max": round(max(x for v in per.values() for x in v), digits),
+                f"{prefix}_median": statistics.median(vals),
+                f"{prefix}_p90": _quantile(vals, 0.9),
+                f"{prefix}_max": max(x for v in per.values() for x in v),
             }
             if len(vals) >= RUNTIME_MIN_REPOS:
                 lo, hi = _median_ci(vals, seed)
-                row[f"{prefix}_ci_low"], row[f"{prefix}_ci_high"] = round(lo, digits), round(hi, digits)
+                row[f"{prefix}_ci_low"], row[f"{prefix}_ci_high"] = lo, hi
         if limits := [float(r["memory_limit_mb"]) for r in rs if r.get("memory_limit_mb") not in (None, "")]:
-            row["limit_mb"] = round(max(limits), 1)
+            row["limit_mb"] = max(limits)
         if hits := [int(float(r["limit_hits"])) for r in rs if r.get("limit_hits") not in (None, "")]:
             row["at_limit"] = sum(h > 0 for h in hits)
         row["oom"] = sum(int(float(r.get("oom_kills") or 0)) > 0 for r in rs)
@@ -644,7 +659,8 @@ def matchlevel_row(
     1 / 2 / 3 / 4+ voter groups in their largest group at that level,
     and per dimension the share of the groups with at least two
     voters reporting a value (admitted at the level) in which every reporting voter carries the majority value;
-    `location`: of the groups with two located voters, the share with two voters at one call site."""
+    `location`: of the groups with two located voters, the share in which all located voters share one call site
+    (`colocated_voters == located_voters`), as for a parameter all must agree."""
     best: dict[tuple, int] = {}  # (snapshot, item) -> voter groups of its largest cluster
     records = 0
     reporting: Counter = Counter()
@@ -675,11 +691,11 @@ def matchlevel_row(
         "k2": k[2],
         "k3": k[3],
         "k4plus": k[4],
-        "share_k2plus": round((items - k[1]) / items, 3) if items else None,
+        "share_k2plus": (items - k[1]) / items if items else None,
     }
     for dim in ("key_size", "mode", "padding", "curve", "digest", "location"):
         out[f"{dim}_groups"] = reporting[dim]
-        out[f"{dim}_agree"] = round(agreeing[dim] / reporting[dim], 3) if reporting[dim] else None
+        out[f"{dim}_agree"] = agreeing[dim] / reporting[dim] if reporting[dim] else None
     return out
 
 
@@ -735,9 +751,9 @@ def unit_rows(
                 "items": t["items"],
                 "records_per_asset_median": statistics.median(per) if per else None,
                 "records_per_asset_max": max(per, default=None),
-                "multi_occurrence_share": round(sum(k > 1 for k in per) / n_assets, 3) if n_assets else None,
-                "assets_per_item": round(n_assets / t["items"], 2) if t["items"] else None,
-                "unlocated_share": round(t["unlocated"] / n_assets, 3) if n_assets else None,
+                "multi_occurrence_share": sum(k > 1 for k in per) / n_assets if n_assets else None,
+                "assets_per_item": n_assets / t["items"] if t["items"] else None,
+                "unlocated_share": t["unlocated"] / n_assets if n_assets else None,
                 **{f"loc_{k}": t["kinds"][k] for k in LOCATION_KINDS},
                 "outside_code": t["outside"],
             }
@@ -812,13 +828,13 @@ def micro_rows(entries: list[MicroEntry], *, run: int) -> list[dict]:
                     "strict": len(s.hits_strict),
                     "lenient": len(s.hits_lenient),
                     "repo": None if s.hits_repo is None else len(s.hits_repo),
-                    "recall_strict": round(s.recall_strict, 3),
-                    "recall_lenient": round(s.recall_lenient, 3),
-                    "recall_repo": None if recall_repo is None else round(recall_repo, 3),
+                    "recall_strict": s.recall_strict,
+                    "recall_lenient": s.recall_lenient,
+                    "recall_repo": recall_repo,
                     "sites_in_file": s.sites_in_file,
                     "sites_correct": s.sites_correct,
-                    "precision": None if s.precision is None else round(s.precision, 3),
-                    "f1": round(s.f1, 3),
+                    "precision": s.precision,
+                    "f1": s.f1,
                     "bar_items": s.bar_items,
                     "passes_bar": s.passes_bar,
                     "missed": s.missed,

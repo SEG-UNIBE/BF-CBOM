@@ -1,12 +1,12 @@
 """One snippet into one host: the mutated text and where everything landed.
 
-Styles: `direct` and `indirect` put the snippet before the host's first statement (Java inside its
-try/catch, Go inside its own block); `wrapper` puts it into a new helper next to the host (Java: a private static
-method after it, Go: a function after it, Python: a module-level function before the host's top-level statement) and
-one call of the helper before the host's first statement. Imports go where the language keeps them. Every edit is an
-insertion of whole lines, recorded as `inserts` against the original line numbers, so the mutant can be rebuilt from
-the base commit alone (`apply`), the original's findings can be mapped onto the mutant's lines (`shift`), and the
-inserted lines are known (`spans`, in mutant line numbers).
+Styles: `direct` and `indirect` put the snippet before the host's first statement (Java inside its try/catch, a Java
+decoy and every Go snippet inside a block of their own); `wrapper` puts it into a new helper next to the host (Java: a
+private static method after it, Go: a function after it, Python: a module-level function before the host's top-level
+statement) and one call of the helper before the host's first statement. Imports go where the language keeps them.
+Every edit is an insertion of whole lines, recorded as `inserts` against the original line numbers, so the mutant can
+be rebuilt from the base commit alone (`apply`), the original's findings can be mapped onto the mutant's lines
+(`shift`), and the inserted lines are known (`spans`, in mutant line numbers).
 """
 
 from __future__ import annotations
@@ -96,10 +96,11 @@ def mutate(
     if style == "wrapper" and not host.wrapper_ok:
         raise SkipHost("no room for a helper next to the host")
     wrap = None if snippet.decoy else catalog.wrap  # nothing in a decoy throws: no try/catch around it
+    scope = None if wrap else catalog.scope  # a body without a try block still keeps its locals in a block of its own
     plan = source.resolve_imports(
         (*form.imports, *(() if snippet.decoy else catalog.wrap_imports)), host, context=context
     )
-    outer = [t for t in (wrap, catalog.scope) if t]
+    outer = [t for t in (wrap, scope) if t]
     names = _names_for(source, [template, *outer], plan, source.local_taken(host, plan))
     unit = host.unit
     body = render(template, names, unit=unit)
@@ -118,8 +119,8 @@ def mutate(
         call_ref = ("helper", offset + (body.call or 0))
         related_offsets.append(("call", 0))
     else:
-        if catalog.scope:
-            body = wrap_lines(catalog.scope, body, names, unit=unit)
+        if scope:
+            body = wrap_lines(scope, body, names, unit=unit)
         lines = [host.indent + line if line else "" for line in body.lines]
         inserts.append(Insert(host.first_line - 1, tuple(lines), "snippet", 2))
         call_ref = ("snippet", body.call or 0)

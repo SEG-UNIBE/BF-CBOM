@@ -26,7 +26,7 @@ readable with its unit (counted as records, CryptoScan's 199 assets of one run r
 |---|---|---|---|
 | **asset** | one crypto asset component of a CBOM, as the tool wrote it | `component_index` in the CBOM | Content: what the tools report, the meaningful shares, its section's tables (`units-run<i>.csv`, `coverage-run<i>.csv`, `conformance-run<i>.csv`), `normalize.json` |
 | **record** | one occurrence of an asset: an asset found at five lines gives five records, an asset without occurrences one record without a location | `record_id` = `<tool>:<component>:<occurrence>`, its location `site_id` = `<tool>:<file>:<line>` | `records-run<i>.csv`, `units-run<i>.csv`, traceability, the matchers' clusters and call-site groups (`members-*.csv`) |
-| **item** | one algorithm in one repository (snapshot and variant): one distinct L4 identity, however many assets and records of a tool carry it; a tool reports the item when one of its `mapped` records has that identity | algorithm: (snapshot, unit); parameter: (snapshot, unit, value); location: (snapshot, unit, file:line) | the ladder (`levels-`, `items-run<i>.csv`), the scores, stability, the tools-per-item distribution, E4 |
+| **item** | one algorithm in one repository (snapshot and variant): one distinct L4 identity, however many assets and records of a tool carry it; a tool reports the item when one of its `mapped` records has that identity | algorithm: (snapshot, unit); parameter: (snapshot, unit, value); location: (snapshot, unit, file:line) | the ladder (`levels-`, `items-run<i>.csv`), the scores, stability, the tools-per-item distribution |
 
 - **Asset to record.** The normalizer writes one record per (component, occurrence) (`normalize/record.py`), and
   the values sit on the record, since occurrence evidence has the highest precedence. A component's records nearly
@@ -162,7 +162,10 @@ CycloneDX at scan time. Adapter specs read CycloneDX into records, offline.
    never checked or dropped: what it writes is its finding.
 4. *Merge.* The first value per dimension wins. A later, more specific value of the same kind refines it (EC -> ECDSA,
    SHA-2 -> SHA-256); a different one is kept as a conflict (CipherRadar's `algorithmFamily` SHA-2 on a component named
-   SHA-1). Supporting evidence (API context, rule ids, dependencies) only fills gaps.
+   SHA-1). Family and algorithm merge apart: that SHA-1 record keeps family SHA-2 from the field but algorithm SHA-1
+   from its name, so its L4 identity is SHA-1 and its group SHA-2. Supporting evidence (API context, rule ids,
+   dependencies) fills gaps and may refine a coarser value (an xgrep `EC` becomes ECDSA from its API context), but
+   never overrides a value of another kind.
 5. *Nothing is guessed.* Unknown spellings and code fragments (`parseCsvMap`, `SHA-" + this.strength`) stay unmapped,
    a name listing several algorithms (`RSA, ECC, AES`) is marked ambiguous, and our own derivations (group from
    family, key size from curve, default primitive) are tagged `derived:<dim>`.
@@ -291,7 +294,7 @@ YARA-X pass besides its rules. Until 2026-10-20 the three were one voter group `
 the shared engine; the check showed that it rested on the engine alone, so they count apart since.
 
 **Sensitivity.** Every report ranks the tools again under other groupings (`grouping-run<i>.csv`, the summary's
-"Other voter groupings", Kendall's tau against the declared ranking): `per-tool` (every tool its own voter, so
+"Sensitivity to merged tools", Kendall's tau against the declared ranking): `per-tool` (every tool its own voter, so
 CBOMkit and CBOMkit-action confirm each other), `llm-merged` (the LLM workers as one voter) and `engine-merged` (the
 tools of one pattern engine family as one voter: `engine_family` in `tools.yaml`, the former `grep-rules`); next to
 it leave-one-voter-out. Whether two tools miss the same injected items more often than chance (conditional
@@ -403,7 +406,8 @@ spans pke and signature), and serves fill-rate and distribution figures without 
 related-crypto-material) plus `library` for the dependency components some tools emit, which are not crypto assets
 and are counted apart; `material` and `primitive` are the standard's per-type enums without the no-information
 values `other` and `unknown`; protocols fold to the `protocolProperties.type` enum or are `other` there (SSL,
-OpenPGP, OTR). A test keeps `data/cbom-norm.schema.json` equal to the vendored 1.7 schema, and the conformance tables are
+OpenPGP, OTR). A test keeps the asset-type, material and primitive enums of `data/cbom-norm.schema.json` equal to the
+vendored 1.7 schema's, and the conformance tables are
 per asset type with that type's own field set.
 
 ## Mutants (Detection)

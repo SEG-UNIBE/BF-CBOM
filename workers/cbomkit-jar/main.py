@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from common.cbom_adapters import strip_location_prefixes
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -95,6 +96,8 @@ def run_action_jar(repo_path: Path, work: Path, languages: str, trace: Trace, *,
 
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
+    deadline = Deadline(TIMEOUT_SEC, start=start)
+    remove_stale_workdirs("cbomkit-jar-")
     with tempfile.TemporaryDirectory(prefix="cbomkit-jar-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
         repo_dir = work / "repo"
@@ -115,7 +118,7 @@ def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
             else:
                 trace.add("indexing risk: build file without src/ at the repo root; CBOMkit may index only a few files")
         languages = languages_for(instr.repo_info.main_language)
-        cbom_path = run_action_jar(repo_path, work, languages, trace, timeout=max(10.0, TIMEOUT_SEC - 20.0))
+        cbom_path = run_action_jar(repo_path, work, languages, trace, timeout=deadline.remaining("cbomkit_action"))
         cbom = json.loads(cbom_path.read_text(encoding="utf-8"))
         fixed = relativize_locations(cbom, repo_path)
         if fixed:

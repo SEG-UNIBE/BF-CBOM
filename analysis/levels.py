@@ -371,7 +371,7 @@ class LevelRow:
             "voter_group": self.voter_group,
             "items": self.items,
             "confirmed": self.confirmed,
-            "share": round(self.share, 3),
+            "share": self.share,
             "confirmed_strict": self.confirmed_strict,
             "multi_unit_clusters": self.multi_unit_clusters,
         }

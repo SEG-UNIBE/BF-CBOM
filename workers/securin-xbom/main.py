@@ -14,6 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -96,6 +97,8 @@ def run_xbom(repo_path: Path, out_dir: Path, home: Path, trace: Trace, *, timeou
 
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
+    deadline = Deadline(TIMEOUT_SEC, start=start)
+    remove_stale_workdirs("xbom-")
     with tempfile.TemporaryDirectory(prefix="xbom-", ignore_cleanup_errors=True) as tmp:
         repo_dir = Path(tmp) / "repo"
         out_dir = Path(tmp) / "out"
@@ -112,7 +115,7 @@ def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
         if not cloned:
             trace.add("git clone failed")
             raise RuntimeError("git_clone_failed")
-        out_file = run_xbom(Path(cloned), out_dir, home, trace, timeout=max(10.0, TIMEOUT_SEC - 20.0))
+        out_file = run_xbom(Path(cloned), out_dir, home, trace, timeout=deadline.remaining("xbom"))
         raw = out_file.read_text(encoding="utf-8")
     cbom = json.loads(raw)  # fail early on malformed output
     logger.info("%s: %d components", instr.repo_info.full_name, len(cbom.get("components") or []))

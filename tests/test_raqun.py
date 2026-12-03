@@ -152,7 +152,7 @@ def test_compare_counts_the_pairs_a_listing_would_hold():
     pairs_a, pairs_b = listed(one, common), listed(other, common)
     row = compare(one, other, "exact", "raqun")
     assert (row["pairs_a"], row["pairs_b"], row["pairs_both"]) == (len(pairs_a), len(pairs_b), len(pairs_a & pairs_b))
-    assert row["pair_jaccard"] == round(len(pairs_a & pairs_b) / len(pairs_a | pairs_b), 3)
+    assert row["pair_jaccard"] == pytest.approx(len(pairs_a & pairs_b) / len(pairs_a | pairs_b))
 
 
 def test_raqun_groups_structured_assets_across_tools():

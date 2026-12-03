@@ -5,12 +5,14 @@ mutants.json next to the record `_experiment.yaml`.
 `mutation:` block. A repo already in mutants.json (a resumed run) keeps its mutants: their branches are checked and,
 where missing (e.g. a fresh VM), rebuilt from the recorded inserts with the same SHA; `--overwrite-old` removes the
 file with the experiment folder, and the regenerated mutants are the same ones (same seed, commit and catalog
-version). A new repo gets `per_repo` insertion mutants: (snippet, style) pairs drawn round-robin over the styles from
-a seeded shuffle, each into a host from a file not used yet where possible, among the snippets whose library the
-project already declares (dependency files are never edited, decided 2026-10-20), then `decoys` decoy mutants (the
-catalog's known negatives, `direct` only, round-robin over the kinds; `equal`: as many as calls, decided 2026-10-22;
-a kind drawn again goes into another host, never the same mutant twice). Every mutant is one commit on the pinned
-commit: one file changed, whole lines inserted.
+version). A new repo gets `per_repo` mutants with an injected call: (snippet, style) pairs drawn round-robin over the
+styles from a seeded shuffle, each into a host from a file not used yet where possible, among the snippets whose
+library the project already declares (dependency files are never edited, decided 2026-10-20), then `decoys` mutants
+with an injected decoy (the catalog's known negatives, `direct` only, round-robin over the kinds; `equal`: as many as
+calls, decided 2026-10-22; a kind drawn again goes into another host, never the same mutant twice). Every mutant is
+one commit on the pinned commit: one file changed, whole lines inserted. Git runs without the machine's global and
+system configuration (`git_env`), so no user setting (a diff prefix, a hook, commit signing) reaches a patch or a
+commit.
 """
 
 from __future__ import annotations
@@ -35,8 +37,13 @@ MUTANT_DATE = "2026-10-20T00:00:00Z"
 HOST_TRIES = 25  # hosts tried per (snippet, style) before the pair is given up for the repo
 
 
+def git_env(**extra: str) -> dict:
+    """The environment of every git call of the harness: the process's, without the global and system git config."""
+    return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **extra}
+
+
 def _git(bare: Path, *args: str, data: bytes | None = None, env: dict | None = None) -> str:
-    proc = subprocess.run(["git", "-C", str(bare), *args], input=data, capture_output=True, env=env)
+    proc = subprocess.run(["git", "-C", str(bare), *args], input=data, capture_output=True, env=env or git_env())
     if proc.returncode != 0:
         msg = proc.stderr.decode(errors="replace").strip()[-300:]
         raise ExperimentError(f"git {args[0]} in {bare.name} failed: {msg}")
@@ -48,16 +55,15 @@ def write_branch(bare: Path, base: str, path: str, mode: str, text: str, mutant_
     at it. Author, committer and date are fixed, so the SHA depends only on the base and the content."""
     blob = _git(bare, "hash-object", "-w", "--stdin", data=text.encode("utf-8"))
     with tempfile.TemporaryDirectory(prefix="mutant-") as tmp:
-        env = {
-            **os.environ,
-            "GIT_INDEX_FILE": str(Path(tmp) / "index"),
-            "GIT_AUTHOR_NAME": MUTANT_AUTHOR[0],
-            "GIT_AUTHOR_EMAIL": MUTANT_AUTHOR[1],
-            "GIT_AUTHOR_DATE": MUTANT_DATE,
-            "GIT_COMMITTER_NAME": MUTANT_AUTHOR[0],
-            "GIT_COMMITTER_EMAIL": MUTANT_AUTHOR[1],
-            "GIT_COMMITTER_DATE": MUTANT_DATE,
-        }
+        env = git_env(
+            GIT_INDEX_FILE=str(Path(tmp) / "index"),
+            GIT_AUTHOR_NAME=MUTANT_AUTHOR[0],
+            GIT_AUTHOR_EMAIL=MUTANT_AUTHOR[1],
+            GIT_AUTHOR_DATE=MUTANT_DATE,
+            GIT_COMMITTER_NAME=MUTANT_AUTHOR[0],
+            GIT_COMMITTER_EMAIL=MUTANT_AUTHOR[1],
+            GIT_COMMITTER_DATE=MUTANT_DATE,
+        )
         _git(bare, "read-tree", base, env=env)
         _git(bare, "update-index", "--cacheinfo", f"{mode},{blob},{path}", env=env)
         tree = _git(bare, "write-tree", env=env)
@@ -93,21 +99,26 @@ class RepoMutator:
         for f in self.files.values():
             callers.update(f.called())
         self.hosts: list[Host] = [h for p in sorted(self.files) for h in self.files[p].hosts(callers)]
-        self._contexts: dict[str, dict] = {}
+        self._contexts: dict = {}
         self._satisfied: dict[tuple, bool] = {}
 
     def context(self, path: str) -> dict:
-        """What the file's neighbors declare: Java's sibling type names, Go's package-level names."""
+        """What the file's neighbors declare: Java's sibling type names (the other `.java` files of its directory), Go's
+        package-level names (the files of its directory in its package). Cached per directory and package, never per
+        file, so the answer does not depend on which file asked first."""
         directory = str(PurePosixPath(path).parent)
         directory = "" if directory == "." else directory
-        if directory not in self._contexts:
-            ctx: dict = {}
-            neighbors = self.tree.dir_files(directory)
-            if self.language == "java":
-                ctx["siblings"] = {PurePosixPath(p).stem for p in neighbors if p.endswith(".java") and p != path}
-            elif self.language == "go":
-                package = getattr(self.files.get(path), "package", "")
+        if self.language == "java":
+            if directory not in self._contexts:
+                neighbors = self.tree.dir_files(directory)
+                self._contexts[directory] = {PurePosixPath(p).stem for p in neighbors if p.endswith(".java")}
+            return {"siblings": self._contexts[directory] - {PurePosixPath(path).stem}}
+        if self.language == "go":
+            package = getattr(self.files.get(path), "package", "")
+            key = (directory, package)
+            if key not in self._contexts:
                 names: set[str] = set()
+                neighbors = self.tree.dir_files(directory)
                 for p, data in self.tree.read([p for p in neighbors if p.endswith(".go")]).items():
                     try:
                         g = GoFile(p, data.decode("utf-8"))
@@ -115,9 +126,9 @@ class RepoMutator:
                         continue
                     if g.package == package:
                         names |= g.top_level_names()
-                ctx["package_names"] = names
-            self._contexts[directory] = ctx
-        return self._contexts[directory]
+                self._contexts[key] = {"package_names": names}
+            return self._contexts[key]
+        return {}
 
     def form_for(self, snippet, path: str) -> int | None:
         """The first form of `snippet` whose requirements the project of `path` meets."""
@@ -233,7 +244,7 @@ def _commit(bare: Path, commit: str, mutator: RepoMutator, catalog: Catalog, mad
     mid = mutant_id(commit, catalog.version, made.snippet, made.style, made.path, made.host.line)
     mode = mutator.tree.blobs[made.path].mode
     sha = write_branch(bare, commit, made.path, mode, made.text, mid)
-    patch = _git(bare, "diff", commit, sha) + "\n"
+    patch = _git(bare, "diff", "--no-color", "--no-ext-diff", commit, sha) + "\n"
     entry["mutants"].append(_entry(made, mid, catalog, mode, sha, patch))
     what = "decoy" if catalog.get(made.snippet).decoy else "mutant"
     log(f"    {what} {mid}: {made.path}:{made.call_line} in {made.host.name}()")
@@ -242,7 +253,9 @@ def _commit(bare: Path, commit: str, mutator: RepoMutator, catalog: Catalog, mad
 def rebuild(bare: Path, base: str, mutant: dict) -> str:
     """Make sure the mutant's branch exists with its recorded SHA (rebuilt from the recorded inserts if needed)."""
     branch = f"refs/heads/{variant_branch(mutant['id'], base)}"
-    proc = subprocess.run(["git", "-C", str(bare), "rev-parse", "--verify", "-q", branch], capture_output=True)
+    proc = subprocess.run(
+        ["git", "-C", str(bare), "rev-parse", "--verify", "-q", branch], capture_output=True, env=git_env()
+    )
     if proc.returncode == 0 and proc.stdout.decode().strip() == mutant["commit"]:
         return mutant["commit"]
     original = Tree.load(bare, base).text(mutant["file"])

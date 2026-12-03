@@ -226,3 +226,18 @@ def test_the_key_numbers_are_macros_named_by_the_experiments_kind():
         "corpus-main", [lv.Value("Share", "0.64", "x.csv", "a share"), lv.Value("Many", "162", "x.csv", "n")]
     )
     assert "Word" not in share  # no word macro for a share or a number of three digits
+
+
+def test_a_ladder_cell_and_its_macro_print_the_same_share():
+    """Rounded once from the full-precision CSV value: the table's cell and the macro agree (141/241 = 0.585 prints
+    0.59 in both; a CSV share rounded to 0.585 first would print 0.58)."""
+    from analysis import latex_values as lv
+
+    def level(lv_name, confirmed, items):
+        return {"dimension": "algorithm", "level": lv_name, "tool": "all", "voter_group": "all", "items": str(items),
+                "confirmed": str(confirmed), "share": str(confirmed / items)}  # fmt: skip
+
+    levels = [level("L0", 100, 241), level("L4", 141, 241)]
+    cells = [latex._tex(c) for c in latex.ladder(levels, {}).rows[-1]]
+    macros = {v.what: v.value for v in lv.findings(levels, [], [])}
+    assert cells[-3:] == ["0.41", "0.59", "+0.17"] and macros["ConfirmedAfter"] == "0.59"

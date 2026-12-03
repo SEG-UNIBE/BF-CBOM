@@ -4,6 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from analysis import schema
 from analysis.normalize import normalize_cbom
 from analysis.snapshots import SnapshotStore
@@ -73,7 +75,7 @@ def test_meaningful_counts_standard_fields_apart_from_any_source_per_asset_type(
     assert (algo["mode"]["standard"], algo["mode"]["any"]) == (0, 1)
     assert (algo["primitive"]["standard"], algo["primitive"]["any"]) == (1, 3)  # AES's and SHA-256's are derived
     assert algo["security_level"]["any"] is None and algo["security_level"]["any_share"] is None  # not normalized
-    assert algo["parameter"]["cbom_by"] == "tool" and algo["mode"]["any_share"] == round(1 / 3, 3)
+    assert algo["parameter"]["cbom_by"] == "tool" and algo["mode"]["any_share"] == pytest.approx(1 / 3)
     assert all(r["any"] is None or r["any"] >= r["standard"] for r in rows.values())
     key = rows[("related-crypto-material", "type")]
     assert (key["assets"], key["standard"], key["any"]) == (1, 1, 1)
@@ -241,7 +243,7 @@ def test_traceability_weak_and_strong(tmp_path):
     row = rows["algorithm"]
     assert (row["source"], row["records"], row["located_file"], row["located_line"]) == ("mirror", 6, 5, 4)
     assert (row["file_exists"], row["line_in_range"], row["strong"]) == (3, 2, 1)
-    assert (row["share_located_file"], row["share_located_line"]) == (round(5 / 6, 3), round(4 / 6, 3))
+    assert (row["share_located_file"], row["share_located_line"]) == pytest.approx((5 / 6, 4 / 6))
     assert (row["share_weak"], row["share_strong"]) == (0.5, 0.25)  # shares of the records with a file and a line
     key = rows["related-crypto-material"]  # key material is kept apart: it does not dilute the algorithm rows
     assert (key["records"], key["located_line"], key["line_in_range"], key["strong"]) == (1, 1, 1, 0)
@@ -289,3 +291,14 @@ def test_location_kind_tells_calls_from_imports_windows_and_missing_places():
         schema.location_kind(SimpleNamespace(file="a.py", line=1, line_end=None), SnapshotStore(), "o/r", None)
         == "unread"
     )
+
+
+def test_strong_traceability_needs_a_whole_vocabulary_token():
+    """A token as the vocabulary splits names, not a substring: `includes` holds no DES, `share` no SHA."""
+    tokens = schema.alias_tokens()
+    weak = ["#include <stdio.h> /* includes the codes */", "share the result, then parse a list", "for each item"]
+    strong = ['Cipher.getInstance("AES/GCM/NoPadding")', "h = hashlib.sha256(data)", "class Sha256Hasher:",
+              'MessageDigest.getInstance("SHA-256")', "key, err := rsa.GenerateKey(rand.Reader, 2048)"]  # fmt: skip
+    assert [schema.holds_token([line], tokens) for line in weak] == [False] * len(weak)
+    assert [schema.holds_token([line], tokens) for line in strong] == [True] * len(strong)
+    assert schema.holds_token(["x = 1", "", "y = md5(z)"], tokens)  # any line of the window

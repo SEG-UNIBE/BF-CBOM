@@ -46,3 +46,17 @@ def test_marks_are_set_in_one_place():
     assert len(set(marks)) == len(marks)
     code = "".join(f.read_text(encoding="utf-8") for f in sorted(Path(sb.__file__).parent.rglob("*.py")))
     assert {m: code.count(m) for m in marks} == dict.fromkeys(marks, 1)
+
+
+def test_a_number_is_rounded_once_half_up_where_it_is_printed():
+    assert [sb.fixed(v, 2) for v in (0.585, 0.125, 154 / 204, 141 / 241, 1.0, 0)] == [
+        "0.59", "0.13", "0.75", "0.59", "1.00", "0.00"]  # fmt: skip
+    assert (sb.fixed(-0.001, 2), sb.fixed(2.5, 0), sb.fixed(99.96, 1), sb.fixed(1e-06, 3)) == (
+        "0.00",
+        "3",
+        "100.0",
+        "0.000",
+    )
+    assert (sb.fixed(None, 2), sb.fixed("", 2), sb.fixed("n/a", 2), sb.fixed(float("nan"), 2)) == ("", "", "", "")
+    assert (sb.signed(0.2549, 2), sb.signed(-0.104, 2), sb.signed(0, 2)) == ("+0.25", "-0.10", "+0.00")
+    assert (sb._pct("0.7549019607843137"), sb._num(1.25), sb._gib(1536)) == ("0.75", "1.3", "1.5")

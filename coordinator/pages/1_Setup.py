@@ -8,7 +8,14 @@ import streamlit as st
 from common.config import EXPERIMENT_MEMORY_BUDGET_GB, GITHUB_TOKEN
 from common.utils import get_available_workers
 from coordinator.logger_config import logger
-from coordinator.redis_io import create_inspection, get_redis, get_worker_liveness, inspection_waves
+from coordinator.redis_io import (
+    create_inspection,
+    get_redis,
+    get_worker_liveness,
+    inspection_waves,
+    repo_git_url,
+    valid_git_url,
+)
 from coordinator.scheduler import ensure_scheduler
 from coordinator.utils import (
     enrich_repos_with_github,
@@ -379,10 +386,11 @@ with tab_batch:
                         if not full:
                             st.error("Each repo in the config must include 'full_name'.")
                             st.stop()
-                        git_url = data.get("git_url") or data.get("clone_url")
-                        if not git_url:
-                            git_url = f"https://github.com/{full}.git"
                         data["full_name"] = full
+                        git_url = repo_git_url(data)
+                        if not valid_git_url(git_url):
+                            st.error(f"{full}: the clone URL must start with https://, http://, ssh:// or git@.")
+                            st.stop()
                         data["git_url"] = git_url
                         if not data.get("branch") and data.get("default_branch"):
                             data["branch"] = data.get("default_branch")
@@ -407,7 +415,11 @@ with tab_batch:
                 len(workers),
                 source,
             )
-            insp_id = create_inspection(r, name=insp_name, params=params, repos=repos, workers=workers)
+            try:
+                insp_id = create_inspection(r, name=insp_name, params=params, repos=repos, workers=workers)
+            except ValueError as e:
+                st.error(str(e))
+                st.stop()
 
             # Persist deep-link and offer navigation
             set_query_insp_id(insp_id)

@@ -27,7 +27,7 @@ USER builder
 WORKDIR /src
 RUN tar xzf /tmp/ciphersift.tar.gz --strip-components=1
 # `mvn verify` gates the image: natives, bundled-rule validation, unit tests, the conformance suite (CycloneDX
-# 1.7 and 1.6 schema validation of every produced CBOM, determinism checks) and licence headers.
+# 1.7 and 1.6 schema validation of every produced CBOM, determinism checks) and license headers.
 RUN --mount=type=cache,target=/home/builder/.m2,uid=10001 \
     MAVEN_CONFIG= mvn -B -ntp -Dmaven.repo.local=/home/builder/.m2/repository verify \
  && cp target/ciphersift-*-all.jar /opt/ciphersift/ciphersift.jar \

@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import asdict, dataclass, field, replace
@@ -131,6 +132,13 @@ class MutationSpec:
                 "decoys": self.decoys}  # fmt: skip
 
 
+def _catalog_ids() -> set[str]:
+    """Every call snippet id of the three catalogs (mutation/catalog/), which a spec's `snippets` list may name."""
+    from mutation.catalog import CATALOG_DIR, load_catalog  # the harness only where a spec has a mutation: block
+
+    return {s.id for path in CATALOG_DIR.glob("*.yaml") for s in load_catalog(path.stem).snippets}
+
+
 def _as_mutation_spec(item) -> MutationSpec:
     if not isinstance(item, dict):
         raise ExperimentError("'mutation' must be a mapping (per_repo, styles, snippets, seed, decoys)")
@@ -145,6 +153,8 @@ def _as_mutation_spec(item) -> MutationSpec:
         snippets = None
     elif isinstance(snippets, list):
         snippets = [str(s) for s in snippets]
+        if unknown := sorted(set(snippets) - _catalog_ids()):
+            raise ExperimentError(f"mutation 'snippets' names ids no catalog has: {unknown}")
     else:
         raise ExperimentError("mutation 'snippets' must be 'all' or a list of snippet ids")
     per_repo = int(item.get("per_repo", 10))
@@ -437,10 +447,15 @@ def mirror_url(full_name: str, variant_commit: str, server_url: str = GITSERVER_
 # ----- git mirroring (runs in the runner, writes the git-data volume) -----
 
 
-def _git(args: list[str], *, timeout: float | None = 900) -> subprocess.CompletedProcess:
+# No machine git config (signing, hooks, autocrlf, a default branch): what a commit holds depends on the files only
+_NO_MACHINE_CONFIG = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _git(args: list[str], *, timeout: float | None = 900, env: dict | None = None) -> subprocess.CompletedProcess:
     """Run git; a call that gives no answer within `timeout` seconds (a stalled network, a huge repository) is an
-    `ExperimentError` naming the command, so the step fails with that reason instead of a traceback."""
-    env = os.environ.copy()
+    `ExperimentError` naming the command, so the step fails with that reason instead of a traceback. `env`: variables
+    added to the process environment for this call."""
+    env = {**os.environ, **(env or {})}
     env.setdefault("GIT_TERMINAL_PROMPT", "0")
     try:
         return subprocess.run(["git", *args], capture_output=True, text=True, env=env, timeout=timeout, check=False)
@@ -462,7 +477,7 @@ def ensure_mirror(spec: RepoSpec, commit: str, *, mirror_dir: Path = GIT_MIRROR_
     if not (bare / "HEAD").exists():
         bare.parent.mkdir(parents=True, exist_ok=True)
         log(f"  cloning {spec.full_name} into the mirror (first use)")
-        proc = _git(["clone", "--bare", "--quiet", spec.source_url, str(bare)])
+        proc = _git(["clone", "--bare", "--quiet", "--", spec.source_url, str(bare)])
         if proc.returncode != 0:
             raise ExperimentError(f"mirror clone failed for {spec.full_name}: {proc.stderr.strip()[-300:]}")
     if _git(["-C", str(bare), "cat-file", "-e", f"{commit}^{{commit}}"]).returncode != 0:
@@ -473,8 +488,15 @@ def ensure_mirror(spec: RepoSpec, commit: str, *, mirror_dir: Path = GIT_MIRROR_
     for key, value in (("uploadpack.allowAnySHA1InWant", "true"), ("uploadpack.allowReachableSHA1InWant", "true")):
         _git(["-C", str(bare), "config", key, value])
     branch = variant_branch(ORIGINAL_VARIANT, commit)
-    _git(["-C", str(bare), "update-ref", f"refs/heads/{branch}", commit])
+    _checked(_git(["-C", str(bare), "update-ref", f"refs/heads/{branch}", commit]), f"branch {branch}", spec)
     return bare
+
+
+def _checked(proc: subprocess.CompletedProcess, what: str, spec: RepoSpec) -> None:
+    """A git step that must succeed: an `ExperimentError` naming it (e.g. a ref that is not a commit) instead of a
+    snapshot every worker then fails to clone."""
+    if proc.returncode != 0:
+        raise ExperimentError(f"setting {what} of {spec.full_name} failed: {proc.stderr.strip()[-300:]}")
 
 
 FIXTURE_AUTHOR = ("BF-CBOM fixtures", "fixtures@bf-cbom.invalid")
@@ -499,6 +521,7 @@ def publish_fixture(spec: RepoSpec, *, mirror_dir: Path = GIT_MIRROR_DIR, bare: 
     if not src.is_dir():
         raise ExperimentError(f"fixture directory for {spec.full_name} not found: {src}")
     env = {
+        **_NO_MACHINE_CONFIG,
         "GIT_AUTHOR_NAME": FIXTURE_AUTHOR[0],
         "GIT_AUTHOR_EMAIL": FIXTURE_AUTHOR[1],
         "GIT_AUTHOR_DATE": FIXTURE_DATE,
@@ -509,24 +532,15 @@ def publish_fixture(spec: RepoSpec, *, mirror_dir: Path = GIT_MIRROR_DIR, bare: 
     with tempfile.TemporaryDirectory(prefix="fixture-") as tmp:
         work = Path(tmp) / "work"
         shutil.copytree(src, work, ignore=shutil.ignore_patterns(*FIXTURE_IGNORE))
-        old_env = {k: os.environ.get(k) for k in env}
-        os.environ.update(env)
-        try:
-            for args in (
-                ["init", "-q", "-b", "main"],
-                ["add", "-A", "--", "."],
-                ["commit", "-q", "--allow-empty", "-m", f"BF-CBOM fixture {spec.full_name}"],
-            ):
-                proc = _git(["-C", str(work), *args])
-                if proc.returncode != 0:
-                    raise ExperimentError(f"fixture commit failed for {spec.full_name}: {proc.stderr.strip()[-300:]}")
-        finally:
-            for k, v in old_env.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-        sha = _git(["-C", str(work), "rev-parse", "HEAD"]).stdout.strip()
+        for args in (
+            ["init", "-q", "-b", "main"],
+            ["add", "-A", "--", "."],
+            ["commit", "-q", "--allow-empty", "--no-verify", "-m", f"BF-CBOM fixture {spec.full_name}"],
+        ):
+            proc = _git(["-C", str(work), *args], env=env)
+            if proc.returncode != 0:
+                raise ExperimentError(f"fixture commit failed for {spec.full_name}: {proc.stderr.strip()[-300:]}")
+        sha = _git(["-C", str(work), "rev-parse", "HEAD"], env=env).stdout.strip()
         if not _SHA_RE.match(sha):
             raise ExperimentError(f"fixture commit failed for {spec.full_name}")
         bare = bare or mirror_path(spec.full_name, mirror_dir)
@@ -560,8 +574,8 @@ def ensure_scan_repo(
             )
     for key, value in (("uploadpack.allowAnySHA1InWant", "true"), ("uploadpack.allowReachableSHA1InWant", "true")):
         _git(["-C", str(scan), "config", key, value])
-    _git(["-C", str(scan), "update-ref", f"refs/heads/{branch}", commit])
-    _git(["-C", str(scan), "symbolic-ref", "HEAD", f"refs/heads/{branch}"])
+    _checked(_git(["-C", str(scan), "update-ref", f"refs/heads/{branch}", commit]), f"branch {branch}", spec)
+    _checked(_git(["-C", str(scan), "symbolic-ref", "HEAD", f"refs/heads/{branch}"]), "the scan repo's HEAD", spec)
     return scan
 
 
@@ -680,7 +694,15 @@ def load_mutants(exp_dir: Path) -> dict:
 def save_mutants(exp_dir: Path, manifest: dict) -> None:
     exp_dir.mkdir(parents=True, exist_ok=True)
     manifest["written_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    mutants_path(exp_dir).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_text_atomic(mutants_path(exp_dir), json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write through `<name>.tmp` and rename: an interrupted write (Ctrl-C, a full volume) leaves the old file or none,
+    never a truncated one that a resume would trust."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
 
 
 def expected_jobs(spec: ExperimentSpec, exp_dir: Path) -> int:
@@ -808,12 +830,40 @@ def stored_status(meta: dict) -> str | None:
     return status
 
 
-def _stored_status(meta_path: Path) -> str | None:
+def read_meta(meta_path: Path) -> dict | None:
+    """A stored run's meta, or None when it cannot be read (missing, or cut off by an interrupted write)."""
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return None
-    return stored_status(meta)
+    return meta if isinstance(meta, dict) else None
+
+
+def _stored_status(meta_path: Path) -> str | None:
+    meta = read_meta(meta_path)
+    return None if meta is None else stored_status(meta)
+
+
+def _forget_run(cbom: Path, meta: Path) -> None:
+    """Remove one stored run: its meta, its CBOM and `analysis normalize`'s output."""
+    meta.unlink(missing_ok=True)
+    cbom.unlink(missing_ok=True)
+    cbom.with_name(cbom.name.replace(".json", ".norm.json")).unlink(missing_ok=True)
+
+
+def forget_runs(spec: ExperimentSpec, snapshots: list[Snapshot], exp_dir: Path, tools: set[str]) -> int:
+    """Remove every stored run of `tools`, `unsupported` markers included (`experiment run --rerun`): the language
+    scope is then decided again (`mark_unsupported`), so a pair a tool supports since the last run gets planned and
+    a pair it no longer supports is marked instead of rerun. Returns the number of runs removed."""
+    removed = 0
+    for snap in snapshots:
+        for tool in sorted(tools & set(spec.tools)):
+            for i in range(1, spec.repetitions + 1):
+                cbom, meta = result_paths(exp_dir, snap.full_name, snap.commit, snap.variant, tool, i)
+                if meta.exists():
+                    removed += 1
+                    _forget_run(cbom, meta)
+    return removed
 
 
 def plan_jobs(
@@ -827,7 +877,8 @@ def plan_jobs(
 ) -> tuple[list[PlannedJob], int]:
     """Jobs still to run. Resumable: a run whose meta file exists is skipped, unless `retry_failed` and its stored
     status is not "ok" (an `ok` run with OOM kills counts as not ok), or its tool is in `rerun` (every stored run of
-    that tool is redone, unsupported pairs excepted). Redone runs have their stored files removed first.
+    that tool is redone, unsupported pairs excepted), or the meta cannot be read (cut off by an interrupted write).
+    Redone runs have their stored files removed first.
     The largest repositories come first (`checkout_bytes`: every tool scans the whole checkout; by source size until
     2026-11-01, which queued a data repository with little code but long scans near the end), so the longest jobs do
     not start last and set the batch's end; the sort is stable, so a repo's variants stay together and equal sizes
@@ -840,16 +891,17 @@ def plan_jobs(
             for i in range(1, spec.repetitions + 1):
                 cbom, meta = result_paths(exp_dir, snap.full_name, snap.commit, snap.variant, tool, i)
                 if meta.exists():
-                    status = _stored_status(meta)
-                    redo = (retry_failed and status not in ("ok", UNSUPPORTED)) or (
-                        tool in rerun and status != UNSUPPORTED
+                    stored = read_meta(meta)
+                    status = None if stored is None else stored_status(stored)
+                    redo = (
+                        stored is None
+                        or (retry_failed and status not in ("ok", UNSUPPORTED))
+                        or (tool in rerun and status != UNSUPPORTED)
                     )
                     if not redo:
                         skipped += 1
                         continue
-                    meta.unlink()
-                    cbom.unlink(missing_ok=True)
-                    cbom.with_name(f"run{i}.norm.json").unlink(missing_ok=True)  # `analysis normalize`'s output
+                    _forget_run(cbom, meta)
                 jobs.append(PlannedJob(job_id=new_id(), snapshot=snap, tool=tool, run_index=i))
     return jobs, skipped
 
@@ -892,7 +944,7 @@ def mark_unsupported(
                     "notes": f"{tool} does not list {snap.language or '?'} in common/tools.yaml; not run",
                     "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 }
-                meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                write_text_atomic(meta_path, json.dumps(meta, indent=2, sort_keys=True) + "\n")
             if written:
                 recorded.append((tool, snap.full_name))
     return recorded
@@ -934,26 +986,33 @@ def write_result(exp_dir: Path, job: PlannedJob, result: JobResult) -> Path:
             "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
     )
-    tmp = cbom_path.with_suffix(".json.tmp")
-    tmp.write_text(body, encoding="utf-8")
-    tmp.replace(cbom_path)
-    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    write_text_atomic(cbom_path, body)
+    write_text_atomic(meta_path, json.dumps(meta, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
     return cbom_path
 
 
 def iter_results(exp_dir: Path, spec: ExperimentSpec | None = None):
     """Yield (meta dict, cbom path) for every stored run of the repos, tools and repetitions the experiment's spec
     copy names. `_experiment.yaml` is the one record of what an experiment covers: a run stored under an earlier
-    version of the spec (a repo or tool dropped since, fewer repetitions) is never read; `--overwrite-old` removes
-    them with the whole folder (remove_experiment). `spec`: the spec copy, when the caller has it loaded already."""
+    version of the spec (a repo or tool dropped since, fewer repetitions, a repo pinned to another commit since) is
+    never read; `--overwrite-old` removes them with the whole folder (remove_experiment). A meta that cannot be read
+    (cut off by an interrupted write) is skipped with a warning; `experiment run` plans that run again. `spec`: the
+    spec copy, when the caller has it loaded already."""
     spec = spec or load_spec(spec_path(exp_dir))
-    repos, tools = {r.full_name for r in spec.repos}, set(spec.tools)
+    pinned = {r.full_name: r.commit for r in spec.repos}  # a record without a commit admits any snapshot folder
+    tools = set(spec.tools)
     for meta_path in sorted(exp_dir.glob("*/*/*/run*.meta.json")):
         snapshot, tool = meta_path.parts[-4], meta_path.parts[-2]
         k = meta_path.name[len("run") : -len(".meta.json")]
-        if repo_full_name(snapshot) not in repos or tool not in tools or not k.isdigit() or int(k) > spec.repetitions:
+        name = repo_full_name(snapshot)
+        if name not in pinned or tool not in tools or not k.isdigit() or int(k) > spec.repetitions:
             continue
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if pinned[name] and snapshot != repo_dir_name(name, pinned[name]):
+            continue
+        meta = read_meta(meta_path)
+        if meta is None:
+            print(f"warning: skipping unreadable {meta_path.relative_to(exp_dir)}", file=sys.stderr)
+            continue
         yield meta, meta_path.with_name(meta_path.name.replace(".meta.json", ".json"))
 
 

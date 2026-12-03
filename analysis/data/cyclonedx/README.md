@@ -5,7 +5,7 @@ normalizer and the schema validation give the same answer on every machine.
 
 - Source: https://github.com/CycloneDX/specification, directory `schema/`
 - Commit: `ad83dae28b236b8760286399da4daba77592de86` (master on 2026-10-16)
-- Licence: Apache-2.0 (`LICENSE`, copied from the same commit)
+- License: Apache-2.0 (`LICENSE`, copied from the same commit)
 
 | File | Used for | sha256 |
 |---|---|---|
@@ -18,5 +18,5 @@ Crypto fields (`cryptoProperties`, component type `cryptographic-asset`) exist i
 older schemas are not vendored. IBM's pre-standard `1.4-cbom-1.0` (CryptobomForge) is a separate dialect without
 an official schema here.
 
-To bump: download the files of a newer commit, update the commit and hashes above and the versions recorded in
-`analysis/data/algorithms.yaml`, rerun the tests and `make analysis ARGS="normalize <exp>"`.
+To bump: download the files of a newer commit, update the commit and hashes above (the registry's own version is
+read from `cryptography-defs.json`), rerun the tests and `make analysis ARGS="normalize <exp>"`.

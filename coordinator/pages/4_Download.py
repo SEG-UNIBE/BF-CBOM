@@ -5,6 +5,7 @@ import streamlit as st
 
 from common.utils import get_status_emoji
 from coordinator.redis_io import (
+    build_cboms_zip,
     get_insp_meta,
     get_insp_repos,
     get_insp_workers,
@@ -13,7 +14,6 @@ from coordinator.redis_io import (
     pair_key,
 )
 from coordinator.utils import (
-    build_cboms_zip,
     derive_status_key_from_payload,
     format_inspection_header,
     get_favicon_path,
@@ -157,11 +157,6 @@ def _render_job_results(
         tok_tuple = tuple(tokens)
         deep_filtered = []
         for (repo_name, worker_name, j_id), raw in zip(candidates, raw_list, strict=False):
-            if isinstance(raw, bytes | bytearray):
-                try:
-                    raw = raw.decode("utf-8", "ignore")
-                except Exception:
-                    raw = None
             if isinstance(raw, str) and _payload_matches(raw, tok_tuple):
                 deep_filtered.append((repo_name, worker_name, j_id))
 
@@ -194,13 +189,6 @@ def _render_job_results(
 
         for (repo_name, worker_name, j_id), meta in zip(window, metas, strict=False):
             raw = meta.get("result_json")
-            if raw is None and isinstance(meta, dict) and b"result_json" in meta:
-                raw = meta.get(b"result_json")
-            if isinstance(raw, bytes | bytearray):
-                try:
-                    raw = raw.decode("utf-8", "ignore")
-                except Exception:
-                    raw = None
             if not raw:
                 continue
             try:
@@ -303,17 +291,24 @@ job_idx = r.hgetall(f"insp:{insp_id}:job_index") or {}
 st.markdown(format_inspection_header(name, insp_id, created, expected), unsafe_allow_html=True)
 st.caption(f"Status: {status}")
 
-zip_bytes = build_cboms_zip(r, insp_id)
-if not zip_bytes:
-    st.info("No completed CBOMs to download yet.")
-else:
-    st.download_button(
-        "Download CBOMs",
-        data=zip_bytes,
-        file_name=f"cboms_{insp_id[:8]}.zip",
-        mime="application/zip",
-        key=f"dl_zip_{insp_id}",
-    )
+# The ZIP is built on request only (it holds every completed CBOM) and kept for this inspection in the session, so the
+# search and filters below do not rebuild it on every rerun.
+zip_key = f"dl_zip_data_{insp_id}"
+if st.button("Prepare CBOM ZIP", key=f"dl_prepare_{insp_id}"):
+    with st.spinner("Preparing CBOMs…"):
+        st.session_state[zip_key] = build_cboms_zip(r, insp_id)
+if zip_key in st.session_state:
+    zip_bytes, zip_count = st.session_state[zip_key]
+    if not zip_count:
+        st.info("No completed CBOMs to download yet.")
+    else:
+        st.download_button(
+            f"Download {zip_count} CBOM(s)",
+            data=zip_bytes,
+            file_name=f"cboms_{insp_id[:8]}.zip",
+            mime="application/zip",
+            key=f"dl_zip_{insp_id}",
+        )
 
 st.markdown("### Job Results and CBOMs")
 _render_job_results(r, insp_id, repos, workers, job_idx)

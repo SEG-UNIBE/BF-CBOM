@@ -28,7 +28,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .normalize.conformance import SCHEMA_DIR
-from .normalize.vocab import Vocabulary, fold, load_vocabulary
+from .normalize.vocab import _MAX_WINDOW, Vocabulary, fold, load_vocabulary, tokenize
 from .snapshots import SnapshotStore
 from .tables import LIST_SEP, full_name
 
@@ -208,20 +208,20 @@ def meaningful_rows(normalized, cbom_by: dict[str, str | None]) -> list[dict]:
             comps = _flat(json.loads(Path(cbom_path).read_text(encoding="utf-8")))
         except (OSError, json.JSONDecodeError):
             comps = []
-        seen: set[int] = set()
+        per_component: dict[int, list] = defaultdict(list)  # every record of a component (one per occurrence)
         for r in n.records:
-            at = r.values.get("asset_type")
-            if at not in MEANINGFUL_FIELDS or r.component_index in seen:
-                continue
-            seen.add(r.component_index)
+            if r.values.get("asset_type") in MEANINGFUL_FIELDS:
+                per_component[r.component_index].append(r)
+        for index, recs in per_component.items():
+            at = recs[0].values.get("asset_type")
             key = (n.tool, at)
             assets[key] += 1
-            comp = comps[r.component_index] if r.component_index < len(comps) else {}
+            comp = comps[index] if index < len(comps) else {}
             for label, paths, dim in MEANINGFUL_FIELDS[at]:
                 present = _present(comp, paths)
                 standard[key][label] += present
                 if dim is not None:  # any source includes the standard field (SHA-256's "256" is no record value)
-                    any_src[key][label] += present or _record_has(r.values, dim)
+                    any_src[key][label] += present or any(_record_has(r.values, dim) for r in recs)
     rows = []
     for (tool, at), total in sorted(assets.items()):
         for label, _, dim in MEANINGFUL_FIELDS[at]:
@@ -235,8 +235,8 @@ def meaningful_rows(normalized, cbom_by: dict[str, str | None]) -> list[dict]:
                     "dimension": label,
                     "standard": s_,
                     "any": a,
-                    "standard_share": round(s_ / total, 3) if total else 0.0,
-                    "any_share": round(a / total, 3) if total and a is not None else None,
+                    "standard_share": s_ / total if total else 0.0,
+                    "any_share": a / total if total and a is not None else None,
                 }
             )
     return rows
@@ -317,9 +317,21 @@ def trace_record(rec, store: SnapshotStore, repo: str, commit: str | None, token
     if not in_range:
         return located, True, False, False
     lo, hi = max(0, int(rec.line) - 1 - window), min(len(lines), int(rec.line) + window)
-    nearby = fold(" ".join(lines[lo:hi]))
-    strong = any(tok in nearby for tok in tokens)
-    return located, True, True, strong
+    return located, True, True, holds_token(lines[lo:hi], tokens)
+
+
+def holds_token(lines: list[str], tokens: frozenset[str]) -> bool:
+    """Whether the lines name a vocabulary token as a whole word: split as the vocabulary splits names (separators,
+    camelCase, letters and digits), then every run of up to `_MAX_WINDOW` consecutive pieces, folded, is looked up.
+    `SHA-256`, `getInstance("SHA-256")`, `hashlib.sha256` and `Sha256Hasher` hold one, `includes` or `share` do
+    not (a substring would)."""
+    for line in lines:
+        pieces = tokenize(line)
+        for i in range(len(pieces)):
+            for n in range(1, min(_MAX_WINDOW, len(pieces) - i) + 1):
+                if fold("".join(pieces[i : i + n])) in tokens:
+                    return True
+    return False
 
 
 def traceability_rows(
@@ -372,10 +384,10 @@ def traceability_rows(
                     "file_exists": counts["file_exists"] if source else None,
                     "line_in_range": counts["line_in_range"] if source else None,
                     "strong": counts["strong"] if source else None,
-                    "share_located_file": round(counts["located_file"] / total, 3) if total else None,
-                    "share_located_line": round(with_line / total, 3) if total else None,
-                    "share_weak": round(counts["line_in_range"] / with_line, 3) if source and with_line else None,
-                    "share_strong": round(counts["strong"] / with_line, 3) if source and with_line else None,
+                    "share_located_file": counts["located_file"] / total if total else None,
+                    "share_located_line": with_line / total if total else None,
+                    "share_weak": counts["line_in_range"] / with_line if source and with_line else None,
+                    "share_strong": counts["strong"] / with_line if source and with_line else None,
                 }
             )
     return rows

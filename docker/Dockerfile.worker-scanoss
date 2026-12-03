@@ -43,7 +43,7 @@ RUN set -eu; \
     echo "${og_sum}  /usr/local/bin/opengrep" | sha256sum -c -; \
     chmod 0755 /usr/local/bin/opengrep; \
     crypto-finder version
-# Only the rule files and the licence are kept; the build fails if the pinned commit holds no rules
+# Only the rule files and the license are kept; the build fails if the pinned commit holds no rules
 RUN set -eu; \
     git init --quiet /tmp/rules; \
     git -C /tmp/rules fetch --quiet --depth 1 "${OPEN_RULES_REPO}" "${OPEN_RULES_COMMIT}"; \

@@ -19,6 +19,11 @@ NAME = os.path.basename(os.path.dirname(__file__))
 TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "300"))
 # How long a job waits for a backend the previous job restarted (the entrypoint allows it 120 s to answer)
 RESTART_WAIT_SEC = float(os.getenv("CBOMKIT_RESTART_WAIT_SEC", "180"))
+# After "Finished", how long the job polls `last/1` for its CBOM when the reconstructed ids find none (at most the
+# job's remaining time)
+FALLBACK_POLL_SEC = float(os.getenv("CBOMKIT_FALLBACK_POLL_SEC", "120"))
+# A backend that dies of OOM drops the WebSocket a moment before the entrypoint writes its sentinel
+OOM_SENTINEL_GRACE_SEC = 5.0
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -159,6 +164,8 @@ class CbomKitClient:
         # Set when the backend reports an ERROR progress message (e.g. "Git clone failed: Revision not found: master"
         # after its silent main -> master retry); the scan will never reach "Finished", so the job fails at once.
         self._scan_error: str | None = None
+        # What the job's run notes should say about how the CBOM was obtained (read by _produce)
+        self.notes: list[str] = []
 
     def _make_ws_url(self, client_id: str) -> str:
         u = self.ws_url_tmpl
@@ -347,6 +354,15 @@ class CbomKitClient:
             time.sleep(0.25)
         return False
 
+    def _oom_flagged_within(self, seconds: float) -> bool:
+        deadline = time.monotonic() + seconds
+        while True:
+            if self._backend_oom_flagged():
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.25)
+
     def wait_restarted(self, max_wait: float) -> None:
         """Wait until the backend answers and the entrypoint has cleared its OOM sentinel, as after a restart."""
         deadline = time.monotonic() + max_wait
@@ -486,13 +502,27 @@ class CbomKitClient:
         cands.append(f"{base}{qs}")
         return cands
 
-    # (old candidate-polling helper removed; not used in current flow)
+    def _wait_by_id(self, namespace: str, name: str, branch: str, sha7: str, until: float) -> tuple[str, str] | None:
+        """Poll the snapshot's reconstructed ids until one holds a CBOM or `until` (monotonic) passes: (raw, id), else
+        None. Used when the WebSocket is lost after the scan request went out; stops early when the backend died of
+        OOM."""
+        while time.monotonic() < until:
+            for pid in self._build_purl_candidates(namespace, name, branch, sha7):
+                st, data, text = self.get_cbom(parse.quote(pid, safe=""))
+                if st == 200 and (data is not None or text):
+                    return self._normalize_cbom_text(text if data is None else json.dumps(data)), pid
+            if self._backend_oom_flagged():
+                return None
+            time.sleep(min(5.0, max(0.0, until - time.monotonic())))
+        return None
 
     def trigger_scan_ws(self, git_url: str, branch: str, budget_sec: float) -> tuple[bool, bool, str | None]:
         """Send scan using a fresh WS session per job and wait for Finished.
 
         Returns (started, finished, error). If backend is unavailable, returns (True, False, "backend_unavailable").
-        Retries WS session on transient errors within the provided budget.
+        A WebSocket that fails before the scan request went out is set up again within the budget. Once it went out,
+        the scan runs in the backend: it is never sent a second time, and a lost WebSocket ends the wait with
+        "ws_lost:<reason>" ("backend_oom" when the backend died of it): the caller then waits for the CBOM by its id.
         """
         deadline = time.monotonic() + max(1.0, budget_sec)
         wait_budget = min(self.health_wait_sec, max(0.0, budget_sec * 0.5))
@@ -522,7 +552,7 @@ class CbomKitClient:
                 except Exception:
                     time.sleep(0.3)
                     continue
-                # Wait for Finished or WS error; if error, retry until deadline
+                # Wait for Finished; the scan is running now, so a WebSocket error ends the wait instead of a resend
                 while time.monotonic() < deadline:
                     if self._finished_evt.is_set():
                         return True, True, None
@@ -531,11 +561,12 @@ class CbomKitClient:
                     if self._backend_oom_flagged():
                         return True, False, "backend_oom"
                     if self._ws_error:
-                        break
+                        lost = self._ws_error
+                        if self._oom_flagged_within(OOM_SENTINEL_GRACE_SEC):
+                            return True, False, "backend_oom"
+                        return True, False, f"ws_lost:{lost}"
                     time.sleep(0.2)
-                if self._finished_evt.is_set():
-                    return True, True, None
-                # Otherwise fall through to retry
+                return True, self._finished_evt.is_set(), None
             finally:
                 try:
                     self._teardown_ws(wait=0.5)
@@ -581,11 +612,22 @@ class CbomKitClient:
         self, git_url, branch="main", commit: str | None = None, budget: float | None = None
     ) -> tuple[str | None, float, str | None]:
         start = time.monotonic()
+        # One budget for the scan and the fetch after it
+        budget = max(5.0, budget if budget is not None else float(max(10, TIMEOUT_SEC - 5)))
+        deadline = start + budget
+        # 0) The backend's database outlives its restarts: a CBOM of this snapshot that an earlier, killed job left
+        #    behind is deleted, so the fetch below can only find this scan's
+        ns, name = self._purl_namespace_name(git_url)
+        if ns and name and commit:
+            for pid in self._build_purl_candidates(ns, name, branch, commit[:7]):
+                try:
+                    self.delete_cbom_by_id(pid)
+                except Exception as e:
+                    logger.debug("pre-scan delete by id failed: %s", e)
         # 1) Snapshot last/1 before scan (sequential change detection)
         before = self._get_last_raw()
         # 2) Trigger via WebSocket and wait until Finished (within budget)
-        budget = max(5.0, budget if budget is not None else float(max(10, TIMEOUT_SEC - 5)))
-        ws_started, ws_finished, trig_err = self.trigger_scan_ws(git_url, branch, budget)
+        ws_started, ws_finished, trig_err = self.trigger_scan_ws(git_url, branch, deadline - time.monotonic())
 
         if not ws_started:
             return (
@@ -602,13 +644,29 @@ class CbomKitClient:
                 return None, time.monotonic() - start, "backend_oom"
             if trig_err and trig_err.startswith("scan_error:"):
                 return None, time.monotonic() - start, trig_err
+            if trig_err and trig_err.startswith("ws_lost:"):
+                # The scan request went out and the backend may still run it: wait for its CBOM by id (a resend
+                # would run a second scan of the same repository beside the first)
+                reason = trig_err[len("ws_lost:") :][:200]
+                found = self._wait_by_id(ns, name, branch, commit[:7], deadline) if ns and name and commit else None
+                if found is not None:
+                    raw, pid = found
+                    self.notes.append(f"cbomkit WebSocket lost during the scan ({reason}); CBOM fetched by its id")
+                    try:
+                        self.delete_cbom_by_id(pid)
+                    except Exception as e:
+                        logger.debug("cleanup delete by id failed: %s", e)
+                    return raw, time.monotonic() - start, None
+                if self._backend_oom_flagged():
+                    return None, time.monotonic() - start, "backend_oom"
+                waited = bool(ns and name and commit)
+                return None, time.monotonic() - start, ("ws_lost_timeout:" if waited else "ws_lost:") + reason
             return None, time.monotonic() - start, "ws_not_finished"
 
         # 3) After finishing, allow a short grace for persistence
         time.sleep(2.0)
 
         # 3a) Try exact projectIdentifier reconstruction and fetch
-        ns, name = self._purl_namespace_name(git_url)
         host, owner, repo = self._owner_repo_from_giturl(git_url)
         if ns and name and owner and repo:
             sha = commit[:7] if commit else None
@@ -617,8 +675,10 @@ class CbomKitClient:
             for pid in self._build_purl_candidates(ns, name, branch, sha):
                 rid = parse.quote(pid, safe="")
                 logger.info("Trying CBOM fetch for reconstructed id: %s", pid)
-                # Slim retry loop: 3 attempts with 1.0s backoff
+                # Slim retry loop: 3 attempts, 3 s apart, within the job's time
                 for _ in range(3):
+                    if time.monotonic() >= deadline:
+                        break
                     stp, datp, txtp = self.get_cbom(rid)
                     logger.debug("Fetch reconstructed CBOM id=%s status=%s", pid, stp)
                     if stp == 200 and (datp is not None or txtp):
@@ -640,8 +700,8 @@ class CbomKitClient:
             org_repo = host_path.split("/", 1)[1]
             needle_purl_prefix = f"pkg:github/{org_repo}@"
 
-        deadline = time.monotonic() + budget
-        while time.monotonic() < deadline:
+        poll_until = min(deadline, time.monotonic() + FALLBACK_POLL_SEC)
+        while time.monotonic() < poll_until:
             cur = self._get_last_raw()
             if cur and cur != before:
                 cur_lower = cur.lower()
@@ -662,9 +722,11 @@ class CbomKitClient:
 
 
 def stop_backend() -> None:
-    """Kill the CBOMkit backend; the entrypoint restarts it with a fresh Postgres. A job's timeout kills only the
-    worker's process group, so a scan that ran out of time would otherwise go on in the backend beside the next
-    job's scan, taking its heap and CPUs (decided 2026-10-31, after corpus-main's largest repos timed out)."""
+    """Kill the CBOMkit backend; the entrypoint restarts it and its Postgres, on the same data directory (stored CBOMs
+    outlive the restart: each job deletes its snapshot's before the scan and after the fetch). A job's timeout kills
+    only the worker's process group, so a scan that ran out of time, lost its WebSocket or reported an error would
+    otherwise go on in the backend beside the next job's scan, taking its heap and CPUs (decided 2026-10-31, after
+    corpus-main's largest repos timed out)."""
     subprocess.run(["pkill", "-KILL", "-f", "quarkus-run.jar"], check=False, capture_output=True)
 
 
@@ -681,6 +743,8 @@ def _produce(instr: JobInstruction, trace: Trace) -> str | tuple[str, float]:
         commit=instr.repo_info.commit,
         budget=TIMEOUT_SEC - 5 - (time.monotonic() - t0),
     )
+    for note in client.notes:
+        trace.add(note)
     if payload is not None:
         return payload, duration
     if err and str(err).startswith("ws_not_finished"):
@@ -691,12 +755,28 @@ def _produce(instr: JobInstruction, trace: Trace) -> str | tuple[str, float]:
         )
         stop_backend()
         raise TimeoutError(err)
+    if err and str(err).startswith(("ws_lost:", "ws_lost_timeout:")):
+        # The scan was sent and may still run in the backend: stop it rather than let it run beside the next job
+        timed_out = str(err).startswith("ws_lost_timeout:")
+        trace.add(
+            f"cbomkit WebSocket lost during the scan: repo={instr.repo_info.full_name} "
+            f"branch={instr.repo_info.branch} ({str(err).split(':', 1)[1]}); "
+            + ("no CBOM stored within the job's time; " if timed_out else "")
+            + "backend restarted"
+        )
+        stop_backend()
+        if timed_out:
+            raise TimeoutError("cbomkit_ws_lost_timeout")
+        raise RuntimeError("cbomkit_ws_lost")
     if err and str(err).startswith("scan_error:"):
-        # Deterministic backend failure (clone/checkout/scan error); no point in waiting for the timeout
+        # Deterministic backend failure (clone/checkout/scan error); no point in waiting for the timeout. The
+        # backend is restarted, so a scan that goes on after its ERROR message cannot run beside the next job's.
         message = str(err)[len("scan_error:") :].strip()
         trace.add(
             f"cbomkit backend error for repo={instr.repo_info.full_name} branch={instr.repo_info.branch}: {message}"
+            "; backend restarted"
         )
+        stop_backend()
         # the backend's first line names the cause (`Parse error at line 1 column 8`); runs.csv shows this line
         first = message.splitlines()[0].rstrip(":").strip() if message else ""
         raise RuntimeError(f"cbomkit_scan_error: {first}" if first else "cbomkit_scan_error")

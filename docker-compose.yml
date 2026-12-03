@@ -108,7 +108,9 @@ services:
     depends_on:
       - redis
     environment:
-      - AVAILABLE_WORKERS=${AVAILABLE_WORKERS:-cdxgen,cbomkit,deepseek,cryptobomforge,cryptoscan,chatgpt,claude,pqcheck,qdarpan,securin-xbom,cipherradar,xgrep,cbomkit-jar}
+      # the Makefile passes its own list (PROD_WORKERS for `make up-prod`); this default is the same list, for a plain
+      # `docker compose up`
+      - AVAILABLE_WORKERS=${AVAILABLE_WORKERS:-cbomkit,cdxgen,cryptobomforge,deepseek,cryptoscan,chatgpt,claude,pqcheck,qdarpan,securin-xbom,cipherradar,xgrep,cbomkit-jar,scanoss,qelens,cryptarium,qscan}
       - AVAILABLE_LANGUAGES=python,java,go
       - EXPERIMENT_MEMORY_BUDGET_GB=${EXPERIMENT_MEMORY_BUDGET_GB:-14}  # UI batches run in waves like the runner
       - GITHUB_CACHE_TTL_SEC=86400
@@ -130,6 +132,9 @@ services:
       retries: 5
       start_period: 1s
 
+  # Every worker waits for Redis and the git server only (it clones from the git server in experiments), not for the
+  # UI: batch runs never need it. Workers restart without a retry cap (`unless-stopped`): Docker never resets the count
+  # of `on-failure:N` during a container's life, and a worker exits on purpose when Redis stays away (common/worker.py).
   worker-skeleton:
     image: bf-cbom/worker-skeleton:${VERSION:-latest}
     build:
@@ -140,9 +145,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -150,7 +155,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=6
     env_file: docker/env/worker-skeleton.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -170,9 +175,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -182,7 +187,7 @@ services:
       - TESTING_MIN_CBOM_KB=50
       - TESTING_MAX_CBOM_KB=1000
     env_file: docker/env/worker-testing.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -201,9 +206,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:  # healthy = its certificate is in git-certs, which the entrypoint imports into CBOMkit's truststore
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -218,7 +223,7 @@ services:
     env_file: docker/env/worker-cbomkit.env
     volumes:
       - git-certs:/certs:ro  # trust the local git server's certificate (CBOMkit forces https)
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -229,6 +234,7 @@ services:
 
   worker-cdxgen:
     image: bf-cbom/worker-cdxgen:${VERSION:-latest}
+    init: true  # Docker's tini as PID 1: reaps the orphans of Gradle and Maven builds (the upstream image has no tini)
     build:
       context: .
       dockerfile: ./docker/Dockerfile.worker-cdxgen
@@ -237,9 +243,9 @@ services:
         BASE_TAG:   ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -248,7 +254,7 @@ services:
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
       - CDXGEN_DEBUG_MODE=debug
     env_file: docker/env/worker-cdxgen.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -271,9 +277,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -291,7 +297,7 @@ services:
       - LLM_MAX_OUTPUT_TOKENS=65536
       - LLM_API_TIMEOUT_SEC=900
     env_file: docker/env/worker-deepseek.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -310,9 +316,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -329,7 +335,7 @@ services:
       - LLM_API_TIMEOUT_SEC=300
       - OPENAI_MAX_TOKENS_PARAM=max_completion_tokens  # gpt-5 is a reasoning model (rejects max_tokens and temperature)
     env_file: docker/env/worker-chatgpt.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -349,9 +355,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -367,7 +373,7 @@ services:
       - LLM_MAX_OUTPUT_TOKENS=16000
       - LLM_API_TIMEOUT_SEC=300
     env_file: docker/env/worker-claude.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -387,9 +393,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -397,7 +403,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-cryptoscan.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -417,9 +423,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -427,7 +433,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-pqcheck.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -446,9 +452,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -456,7 +462,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-qdarpan.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -475,9 +481,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -485,7 +491,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-securin-xbom.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -504,9 +510,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -514,7 +520,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-cipherradar.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -536,9 +542,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -546,7 +552,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-xgrep.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -566,9 +572,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -576,7 +582,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-ciphersift.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -596,9 +602,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -606,7 +612,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-scanoss.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -626,9 +632,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -637,7 +643,7 @@ services:
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
       - CBOMKIT_HEAP=6g
     env_file: docker/env/worker-cbomkit-jar.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -656,9 +662,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -666,7 +672,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-qelens.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -685,9 +691,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -695,7 +701,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-cryptarium.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -714,9 +720,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -724,7 +730,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
     env_file: docker/env/worker-qscan.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -744,9 +750,9 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      gitserver:
         condition: service_healthy
     environment:
       - REDIS_HOST=redis
@@ -756,7 +762,7 @@ services:
       - AVAILABLE_LANGUAGES=python,c  # crypto queries exist for Python and C/C++ only
       - CODEQL_RAM_MB=4096
     env_file: docker/env/worker-cryptobomforge.env
-    restart: on-failure:3
+    restart: unless-stopped
     deploy:
       resources:
         limits:
@@ -764,34 +770,6 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     profiles: [prod, all]
-
-  misc-treesimilarity:
-    image: bf-cbom/misc-treesimilarity:${VERSION:-latest}
-    platform: linux/amd64
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile.misc-treesimilarity
-      args:
-        BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
-    depends_on:
-      coordinator:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    environment:
-      - REDIS_HOST=redis
-      - BF_CBOM_IMAGE=bf-cbom/misc-treesimilarity:${VERSION:-latest}
-      - REDIS_PORT=6379
-      - CALC_TIMEOUT_SEC=300
-    env_file: docker/env/misc-treesimilarity.env
-    restart: on-failure:3  # the worker exits after WORKER_REDIS_GIVE_UP_SEC without Redis (common/worker.py)
-    deploy:
-      resources:
-        limits:
-          memory: 2g
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    profiles: [dev]
 
   misc-pyqun:
     image: bf-cbom/misc-pyqun:${VERSION:-latest}
@@ -803,8 +781,6 @@ services:
         BASE_TAG: ${VERSION:-latest}
         BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
     depends_on:
-      coordinator:
-        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
@@ -813,7 +789,7 @@ services:
       - REDIS_PORT=6379
       - CALC_TIMEOUT_SEC=300
     env_file: docker/env/misc-pyqun.env
-    restart: on-failure:3  # the worker exits after WORKER_REDIS_GIVE_UP_SEC without Redis (common/worker.py)
+    restart: unless-stopped
     deploy:
       resources:
         limits:

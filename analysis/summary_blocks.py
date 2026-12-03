@@ -13,9 +13,11 @@ semicolons in its prose; `style_issues` checks both.
 from __future__ import annotations
 
 import csv
+import math
 import re
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 LANGUAGE_ORDER = ["java", "python", "go", "javascript", "typescript", "c", "cpp"]
@@ -192,16 +194,32 @@ def _float(v) -> float | None:
         return None
 
 
+def fixed(v, places: int) -> str:
+    """The one rounding of a number, where it is printed: `places` decimals, half up on the number's shortest decimal
+    form (0.585 -> 0.59, 0.125 -> 0.13, 154/204 -> 0.75), never `-0.00`; empty for no number. The CSVs and every value
+    computed from them keep full precision, so a printed number is rounded once (the summary, the LaTeX tables and
+    their macros all print through here)."""
+    f = _float(v)
+    if f is None or not math.isfinite(f):
+        return ""
+    q = Decimal(repr(f)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    return f"{abs(q) if q.is_zero() else q:f}"
+
+
+def signed(v, places: int) -> str:
+    """`fixed` with its sign, `+` for zero and up (a gain, a change)."""
+    s = fixed(v, places)
+    return s if not s or s.startswith("-") else "+" + s
+
+
 def _pct(v) -> str:
     """A share as a fraction with two decimals (0.43, 1.00): every share in the summary, so columns line up."""
-    f = _float(v)
-    return "" if f is None else f"{f:.2f}"
+    return fixed(v, 2)
 
 
 def _num(v) -> str:
-    """A measured number with one decimal (2 -> 2.0, 1.25 -> 1.2), so a column lines up."""
-    f = _float(v)
-    return "" if f is None else _n(f"{f:.1f}")
+    """A measured number with one decimal (2 -> 2.0, 1.25 -> 1.3), so a column lines up."""
+    return _n(fixed(v, 1))
 
 
 NUMBER = re.compile(r"-?\d+(\.\d+)?")
@@ -217,6 +235,11 @@ def _n(v) -> str:
     sign, digits = ("-", s[1:]) if s.startswith("-") else ("", s)
     head, dot, tail = digits.partition(".")
     return sign + f"{int(head):,}".replace(",", "'") + dot + tail
+
+
+def _count(n: int, word: str, plural: str | None = None) -> str:
+    """`1 run`, `2 runs`: a count with its noun in the right number."""
+    return f"{_n(n)} {word if n == 1 else plural or word + 's'}"
 
 
 def _ts(v) -> datetime | None:
@@ -237,12 +260,11 @@ def _span(seconds: float) -> str:
 
 def _gib(mb) -> str:
     f = _float(mb)
-    return "" if f is None else f"{f / 1024:.1f}"
+    return "" if f is None else fixed(f / 1024, 1)
 
 
 def _cores(v) -> str:
-    f = _float(v)
-    return "" if f is None else f"{f:.1f}"
+    return fixed(v, 1)
 
 
 def _by_tool(r: dict) -> tuple:
@@ -260,4 +282,6 @@ def _false(v) -> bool:
 
 
 def _lang_key(lang: str) -> tuple[int, str]:
-    return (LANGUAGE_ORDER.index(lang) if lang in LANGUAGE_ORDER else len(LANGUAGE_ORDER), lang)
+    """A language's place in every table: the paper's languages first, in the paper's order, whatever the case."""
+    low = (lang or "").lower()
+    return (LANGUAGE_ORDER.index(low) if low in LANGUAGE_ORDER else len(LANGUAGE_ORDER), low)

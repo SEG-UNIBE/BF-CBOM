@@ -1,8 +1,7 @@
 import datetime as dt
-import io
 import json
-import zipfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd  # local import to avoid hard dependency at module import
 import requests
@@ -10,7 +9,7 @@ import streamlit as st
 
 from common.utils import format_repo_info, repo_html_url
 from coordinator.logger_config import logger
-from coordinator.redis_io import get_insp_repos, get_insp_workers, pair_key
+from coordinator.redis_io import repo_ref
 
 # ----- Query param helpers -----
 
@@ -49,21 +48,27 @@ def set_query_insp_id(insp_id: str) -> None:
 # ----- Repo input helpers -----
 
 
+def _full_name(line: str) -> str | None:
+    """`org/repo` from a pasted line: `org/repo` itself or a GitHub URL, of which the first two path segments count
+    (`https://github.com/org/repo/tree/main` is org/repo); None for anything else."""
+    if "://" in line:
+        line = urlparse(line).path
+    parts = [p for p in line.strip("/").split("/") if p]
+    if len(parts) < 2 or parts[0].startswith("-"):
+        return None
+    repo = parts[1][: -len(".git")] if parts[1].endswith(".git") else parts[1]
+    return f"{parts[0]}/{repo}" if repo else None
+
+
 def parse_repo_urls(text: str) -> list[dict]:
+    """One repository per pasted line (`org/repo` or its GitHub URL), each once."""
     repos = []
+    seen: set[str] = set()
     for line in text.splitlines():
-        line = line.strip()
-        if not line:
+        full_name = _full_name(line.strip())
+        if not full_name or full_name in seen:
             continue
-        # Accept forms like "org/repo" or full GitHub URL
-        if line.startswith("http"):
-            parts = line.rstrip("/").split("/")
-            if len(parts) >= 2:
-                full_name = "/".join(parts[-2:])
-            else:
-                continue
-        else:
-            full_name = line
+        seen.add(full_name)
         repos.append(
             {
                 "id": None,
@@ -491,80 +496,7 @@ def enrich_repos_with_github(repos: list[dict], token: str | None = None) -> lis
     return out
 
 
-def build_cboms_zip(r, insp_id: str) -> bytes:
-    """Collect completed CBOM JSONs for an inspection and return a ZIP as bytes."""
-
-    repos = get_insp_repos(r, insp_id)
-    workers = get_insp_workers(r, insp_id)
-
-    mem = io.BytesIO()
-    with zipfile.ZipFile(mem, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        # Count total ok artifacts for progress
-        total = 0
-        for repo in repos:
-            full = repo.get("full_name")
-            for w in workers:
-                j_id = r.hget(f"insp:{insp_id}:job_index", pair_key(full, w))
-                if not j_id:
-                    continue
-                raw = r.hget(f"insp:{insp_id}:job:{j_id}", "result_json")
-                if not raw:
-                    continue
-                try:
-                    payload = json.loads(raw)
-                    if payload.get("status") == "ok":
-                        total += 1
-                except Exception:
-                    continue
-
-        done = 0
-        prog = st.progress(0.0, text="Preparing CBOMs…")
-        for repo in repos:
-            full = repo.get("full_name")
-            for w in workers:
-                j_id = r.hget(f"insp:{insp_id}:job_index", pair_key(full, w))
-                if not j_id:
-                    continue
-                raw = r.hget(f"insp:{insp_id}:job:{j_id}", "result_json")
-                if not raw:
-                    continue
-                try:
-                    payload = json.loads(raw)
-                except Exception:
-                    continue
-                if payload.get("status") != "ok":
-                    continue
-                content = payload.get("json", "{}")
-                # Beautify JSON and strip known wrappers (e.g., {"bom": {...}, extra fields})
-                try:
-                    parsed = json.loads(content)
-                    if isinstance(parsed, dict) and isinstance(parsed.get("bom"), dict):
-                        parsed = parsed["bom"]
-                    content = json.dumps(parsed, indent=2, ensure_ascii=False, sort_keys=True)
-                except Exception:
-                    pass
-                safe_repo = (full or "").replace("/", "_")
-                path = f"{insp_id}/{w}/{safe_repo}_{w}.json"
-                zf.writestr(path, content)
-                done += 1
-                if total:
-                    prog.progress(done / total, text=f"Prepared {done}/{total} CBOMs")
-        prog.empty()
-    mem.seek(0)
-    return mem.read()
-
-
 # ----- Config export helpers -----
-
-
-def _repo_minimal(d: dict) -> dict:
-    full = d.get("full_name")
-    git_url = d.get("clone_url") or d.get("git_url") or (f"https://github.com/{full}.git" if full else "")
-    out_d: dict = {"full_name": full, "git_url": git_url}
-    branch = d.get("default_branch") or d.get("branch")
-    if branch:
-        out_d["branch"] = branch
-    return out_d
 
 
 def build_minimal_config_dict(*, name: str, workers: list[str], repos: list[dict]) -> dict:
@@ -574,13 +506,13 @@ def build_minimal_config_dict(*, name: str, workers: list[str], repos: list[dict
       - schema_version
       - name
       - workers
-      - repos[{full_name, git_url, branch?}]
+      - repos[{full_name, git_url, branch?, commit?}]
     """
     return {
         "schema_version": "1",
         "name": name,
         "workers": list(workers or []),
-        "repos": [_repo_minimal(x) for x in (repos or [])],
+        "repos": [repo_ref(x) for x in (repos or [])],
     }
 
 

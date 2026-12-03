@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # docker/Dockerfile.worker-pqcheck
 # pqcheck (Apache-2.0): Python/tree-sitter scanner for Python and Go, CycloneDX 1.6 output.
-# Built from the pinned source commit (the PyPI wheels are x86_64-only). Its Go module analyser is a
+# Built from the pinned source commit (the PyPI wheels are x86_64-only). Its Go module analyzer is a
 # bundled Go binary (`crypto-analyzer`) that the wheel build hashes and pins (hatch_build.py), and it
 # needs a Go toolchain at run time (go/packages); both come from the Go build stage.
 ARG BASE_IMAGE=base

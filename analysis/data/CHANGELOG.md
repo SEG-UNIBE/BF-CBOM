@@ -54,7 +54,7 @@ Spellings the corpus-pilot-medium review found unmapped or misread, each traceab
 Four rules of the name parser, prompted by the review of corpus-pilot-medium (development set). The rules live in
 `analysis/normalize/vocab.py` and `engine.py` (not fingerprinted), their data in four new sections here; this entry is
 the record of the code change. Nothing a tool wrote is touched: every rule bounds what OUR reading of a name adds.
-- **Shapes before tokenising.** A UUID anywhere in a name carries nothing (a CryptobomForge component named by one
+- **Shapes before tokenizing.** A UUID anywhere in a name carries nothing (a CryptobomForge component named by one
   gave `EC` with key size 15); an OID is one token, read through the new `oids:` table (RFC 8017, 5480, 5758, 3279,
   8410, 3370, 5754, 8018, 3565, 5084; the registry's curve OIDs come with the curves): qelens' `OID(1.2.840.113549.1.1.1)`
   is RSA, cdxgen's `ec-1.2.840.10045.3.1.7.p12` has curve secp256r1 and no key size 840; a URI names its algorithm in
@@ -64,7 +64,7 @@ the record of the code change. Nothing a tool wrote is touched: every rule bound
   128/192/256 by FIPS 197, the RSA group 512..16384 by 8, DES 40/56/64, ...; a curve family takes a registry curve's
   size; a keyed family without an entry a multiple of 8 up to 16384), and the number must stand next to the family it
   belongs to: `ISO7816-4Padding` gives AES no key size 7816, `issue_369_rsa_pem.pub` RSA none, `Algorithm.RSA256`
-  none, `rsa signpkcs1v15` none (40 of 292 key-size disagreements on pilot-medium were such artefacts). A tool's own
+  none, `rsa signpkcs1v15` none (40 of 292 key-size disagreements on pilot-medium were such artifacts). A tool's own
   parameterSetIdentifier is never checked (CBOMkit's `AES-96` stays its finding).
 - **Parameters a primitive has.** New `admits:` per CycloneDX primitive: a value our own reading (a name parse, an
   API context, a derivation) gives a record for a parameter its primitive does not have is dropped
@@ -88,7 +88,7 @@ the record of the code change. Nothing a tool wrote is touched: every rule bound
   stale sentence (the detectionContext windows are read, as line and line_end). The shared vocabulary is unchanged.
 
 ## 2026-10-20.1 (2026-10-20) fingerprint `0feb566720a73894da61d5dfc5f8fe9d369b0c4a9cbb8d8914641acb04608a7f`
-CycloneDX versions harmonised where BF-CBOM writes the CBOM itself; the tools' own versions are untouched (a tool's
+CycloneDX versions harmonized where BF-CBOM writes the CBOM itself; the tools' own versions are untouched (a tool's
 choice of 1.6, 1.7 or IBM's draft is part of what it ships and what Content measures).
 - `_llm.yaml`: the LLM workers assemble CycloneDX 1.7 (common/llm_cbom.py ASSEMBLY_VERSION and PROMPT_VERSION
   2026-10-20.1): registry values in algorithmFamily and ellipticCurve, the model's other answers in
@@ -116,7 +116,7 @@ api, non-crypto, undefined) and only `mapped` records are algorithm items.
   invented: a library or key-management reference without algorithm (Q-DARPAN `jca`, CryptoScan's KMS/Vault
   references and `Hardcoded Key Size`, CipherRadar's `jca-*` rules), or a finding outside cryptography that a tool
   reports as an asset (securin-xbom's audit rules: SQL injection, XXE, reflection, deserialization, command injection,
-  ...). Code identifiers (`Cipher.getInstance`, `crypto/x509.ParseCertificate`, `getJavaAlgorithm`) are recognised
+  ...). Code identifiers (`Cipher.getInstance`, `crypto/x509.ParseCertificate`, `getJavaAlgorithm`) are recognized
   by shape in the engine, for every tool, never by a list of one tool's outputs (a first draft listed a tool's
   API names in its spec; withdrawn the same day: it enumerated the development set and suppressed the real conflict
   between the name `hmac.new` and the family field SHA-2). A name without family that nobody understands is
@@ -126,10 +126,10 @@ api, non-crypto, undefined) and only `mapped` records are algorithm items.
   generic audit rules are `non-crypto` by the registry's own taxonomy (`rule_crypto_segments: [cbom, crypto,
   cryptography]`: a rule whose module path has none of these segments), not by a list of ours (a first draft listed
   14 rule names; withdrawn). Its TLS configuration rules and `gcm-detection` are read as they parse.
-- All seven judgement entries (`interpretive: true`) removed: CryptoScan's Certificate Validation Bypass and Weak
+- All seven judgment entries (`interpretive: true`) removed: CryptoScan's Certificate Validation Bypass and Weak
   Cipher Suite (-> TLS), Subject Alternative Name and ACME/Let's Encrypt (-> CERT), CipherRadar's
   cipher-spec-inventory and Certificate Validation Disabled (-> TLS), the LLM workers' Entropy (-> seed). Their
-  effect on the pilot ladder was nil (2026-10-18); what a tool reports is the finding. With no judgement entry left
+  effect on the pilot ladder was nil (2026-10-18); what a tool reports is the finding. With no judgment entry left
   the ladder level L4lit equals L4 and is gone (the engine keeps the `interpretive` tag; a test fails if a spec uses
   it). Every remaining dictionary entry is a tool's own spelling or label read as it says, with its source noted.
 - Generic markers (`generic_over`): a bare `SHA` (CipherRadar `Algorithm reference: SHA`, 238 ICPC records; `HMAC-SHA`)
@@ -154,7 +154,7 @@ api, non-crypto, undefined) and only `mapped` records are algorithm items.
   shared however few tools use them (JOSE, SSH, JCA, OS and library APIs).
 - A bare `rand` / `RAND` no longer maps (C `rand()` is a PRNG, OpenSSL `RAND` a CSPRNG: ambiguous, so unmapped);
   `OpenSSL RAND` as a two-word API name stays CSPRNG.
-- `interpretive: true` on dictionary entries that are judgements rather than spellings (CryptoScan: Certificate
+- `interpretive: true` on dictionary entries that are judgments rather than spellings (CryptoScan: Certificate
   Validation Bypass, Weak Cipher Suite -> TLS; Subject Alternative Name, ACME/Let's Encrypt -> CERT; CipherRadar:
   cipher-spec-inventory, Certificate Validation Disabled -> TLS; LLM workers: Entropy -> seed). They count at L4
   only; the ladder reports L4lit (without them) next to L4.

@@ -87,6 +87,8 @@ if [ -s "$GITSERVER_CERT" ]; then
   else
     echo "[cbomkit] WARNING: could not import $GITSERVER_CERT into a truststore; https://gitserver scans will fail" >&2
   fi
+else
+  echo "[cbomkit] WARNING: no git server certificate at $GITSERVER_CERT; https://gitserver scans will fail" >&2
 fi
 
 echo "[cbomkit] Launching CBOMkit backend on port ${CBOMKIT_PORT}..."
@@ -107,6 +109,9 @@ HEALTH2="http://127.0.0.1:${CBOMKIT_PORT}/q/openapi"
 
 start_backend() {
   echo "[cbomkit] (re)starting backend..."
+  # Where this backend's log lines begin: the OOM check after it exits reads only those (the log is appended to
+  # across restarts, so an earlier OOM must not label a later exit)
+  BACKEND_LOG_OFFSET=$(wc -c <"$BACKEND_LOG" 2>/dev/null || echo 0)
   # Start Java backend
   java ${JAVA_OPTS:-} -jar "${JAVA_APP_JAR:-/deployments/quarkus-run.jar}" >>"$BACKEND_LOG" 2>&1 &
   BACKEND_PID=$!
@@ -135,7 +140,7 @@ stop_backend() {
     kill "$BACKEND_PID" 2>/dev/null || true
     wait "$BACKEND_PID" 2>/dev/null || true
   fi
-  # Restart Postgres as well to get a clean backend state
+  # Restart Postgres as well (same data directory: stored CBOMs remain; the worker deletes its own)
   pg_ctl -D "$PGDATA" -m fast stop >/dev/null 2>&1 || true
   pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
     -o "-h 127.0.0.1 -p 5432 -k /tmp -c unix_socket_directories=/tmp" \
@@ -158,7 +163,9 @@ if [ "${STREAM_BACKEND_LOGS:-1}" != "0" ]; then
   LOG_TAIL_PID=$!
 fi
 
-# Supervise backend and Python: restart backend on exit; if Python exits, stop backend and exit
+# Supervise backend and Python: restart the backend when it exits; when the Python worker exits (it gives up on an
+# unreachable Redis after WORKER_REDIS_GIVE_UP_SEC, or crashed), stop the backend and exit non-zero, so the
+# container's restart policy brings a fresh worker as for every other worker. `wait -n` returns when either exits.
 while true; do
   if ! kill -0 "$PY_PID" 2>/dev/null; then
     [ "$SHUTTING_DOWN" -eq 1 ] && exit 0
@@ -172,12 +179,15 @@ while true; do
   fi
   # Don't let a non-zero exit from the backend kill this script (set -e is active)
   set +e
-  wait "$BACKEND_PID"
+  wait -n "$BACKEND_PID" "$PY_PID"
   EXIT_CODE=$?
   set -e
   [ "$SHUTTING_DOWN" -eq 1 ] && exit 0
+  kill -0 "$PY_PID" 2>/dev/null || continue  # the worker exited: handled at the top of the loop
+  kill -0 "$BACKEND_PID" 2>/dev/null && continue  # neither exited (a signal ended the wait)
   echo "[cbomkit] Backend exited (code=$EXIT_CODE); checking for OOM and restarting..."
-  if grep -qE "OutOfMemoryError|Out of memory" "$BACKEND_LOG"; then
+  # (process substitution, not a pipe: under pipefail a grep -q that stops early would fail the condition)
+  if grep -qE "OutOfMemoryError|Out of memory" < <(tail -c +$((BACKEND_LOG_OFFSET + 1)) "$BACKEND_LOG" 2>/dev/null); then
     echo "[cbomkit] OOM detected; creating sentinel and restarting Postgres and backend."
     date +%s > "$CBOMKIT_BACKEND_OOM_FILE" || true
   fi

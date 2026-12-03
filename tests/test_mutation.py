@@ -35,6 +35,7 @@ GO_CLASH = (
 )
 HOSTS = {"java": [JAVA_BARE, JAVA_CLASH], "python": [PY_BARE, PY_DOC], "go": [GO_BARE, GO_CLASH]}
 PATHS = {"java": "app/Host.java", "python": "app.py", "go": "main.go"}
+CATALOG = Path(__file__).resolve().parents[1] / "mutation" / "catalog"
 
 
 def _context(language: str, f) -> dict:
@@ -347,3 +348,173 @@ def test_go_requirements_from_the_nearest_go_mod():
     assert not go_satisfies(root, {"go": "1.24"}) and go_satisfies(root, {"golang.org/x/crypto": ""})
     assert go_satisfies(tools, {"go": "1.24"}) and not go_satisfies(tools, {"golang.org/x/crypto": ""})
     assert go_satisfies(GoModule("go.mod", None, frozenset()), {}) and _spec_allows(">=3.4,<46", "3.1")
+
+
+# ----- names that hide or clash, generated files, deep files -----
+
+JAVA_WILDCARD_SIBLING = (
+    "package app;\n\nimport java.security.*;\n\npublic class Host {\n    void run(String in) {\n"
+    "        System.out.println(in);\n    }\n"
+    '    public static void main(String[] args) {\n        new Host().run("x");\n    }\n}\n'
+)
+JAVA_OTHER_WILDCARD = (
+    "package app;\n\nimport lib.*;\n\npublic class Host {\n    String run(String s) {\n"
+    "        return Base64.decode(s);\n    }\n"
+    '    public static void main(String[] args) {\n        new Host().run("x");\n    }\n}\n'
+)
+JAVA_LOCALS = (
+    "package app;\n\npublic class Host {\n    int run(int n) {\n        int total = n;\n"
+    '        String encoded = "" + total;\n        long crc = encoded.length();\n        return (int) crc;\n    }\n'
+    "    public static void main(String[] args) {\n        new Host().run(1);\n    }\n}\n"
+)
+
+
+def _javac(tmp_path, files: dict[str, str]) -> subprocess.CompletedProcess:
+    paths = []
+    for rel, text in files.items():
+        (tmp_path / "src" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "src" / rel).write_text(text, encoding="utf-8")
+        paths.append(str(tmp_path / "src" / rel))
+    return subprocess.run(["javac", "-d", str(tmp_path / "out"), *paths], capture_output=True, text=True)
+
+
+def test_java_a_sibling_type_wins_over_an_on_demand_import(tmp_path):
+    catalog = load_catalog("java")
+    f = source_file("java", "app/Host.java", JAVA_WILDCARD_SIBLING)
+    run = next(h for h in f.hosts(f.called()) if h.name == "run")
+    m = mutate(f, run, catalog, catalog.get("ecdsa-p256-sign"), 0, "direct", context={"siblings": {"Signature"}})
+    assert m.qualified == ["java.security.Signature"] and "java.security.Signature.getInstance(" in m.text
+    assert m.imports_added == ["import java.security.spec.ECGenParameterSpec;"]  # KeyPairGenerator: java.security.*
+    if shutil.which("javac"):  # the package's own Signature would take the call without the qualification
+        proc = _javac(tmp_path, {"app/Host.java": m.text, "app/Signature.java": "package app;\n\nclass Signature {}\n"})
+        assert proc.returncode == 0, proc.stderr[-800:]
+
+
+def test_java_a_name_used_through_another_wildcard_is_never_imported_over_it(tmp_path):
+    catalog = load_catalog("java")
+    f = source_file("java", "app/Host.java", JAVA_OTHER_WILDCARD)
+    run = next(h for h in f.hosts(f.called()) if h.name == "run")
+    m = mutate(f, run, catalog, catalog.get("base64"), 0, "direct", context={})
+    assert m.imports_added == [] and m.qualified == ["java.util.Base64"]  # `Base64.decode` stays lib.Base64
+    if shutil.which("javac"):
+        lib = "package lib;\n\npublic class Base64 {\n    public static String decode(String s) {\n"
+        lib += "        return s;\n    }\n}\n"
+        proc = _javac(tmp_path, {"app/Host.java": m.text, "lib/Base64.java": lib})
+        assert proc.returncode == 0, proc.stderr[-800:]
+
+
+def test_java_decoys_keep_their_locals_in_a_block_of_their_own(tmp_path):
+    catalog = load_catalog("java")
+    files = {}
+    for i, decoy in enumerate(catalog.decoys):
+        f = source_file("java", "app/Host.java", JAVA_LOCALS)
+        run = next(h for h in f.hosts(f.called()) if h.name == "run")
+        m = mutate(f, run, catalog, decoy, 0, "direct", context={})
+        lines = m.text.split("\n")
+        start = next(s["start"] for s in m.spans if s["kind"] == "snippet")
+        assert lines[start - 1].strip() == "{", decoy.id  # the decoy's block opens before the host's locals
+        files[f"m{i}/Host.java"] = m.text.replace("package app;", f"package m{i};", 1)
+    if shutil.which("javac"):  # `total`, `encoded`, `crc`: the decoys' locals and the host's later ones never meet
+        proc = _javac(tmp_path, files)
+        assert proc.returncode == 0, proc.stderr[-800:]
+
+
+def test_go_import_names_follow_the_package_clause_conventions():
+    from mutation.lang import go_import_names
+
+    assert go_import_names("crypto/rand") == ("rand",) and go_import_names("math/rand/v2") == ("rand",)
+    assert go_import_names("github.com/minio/sha256-simd") == ("sha256", "simd")
+    assert go_import_names("gopkg.in/yaml.v3") == ("yaml", "v3") and go_import_names("fmt") == ("fmt",)
+
+
+def test_go_a_versioned_or_dashed_import_is_not_imported_over(tmp_path):
+    catalog = load_catalog("go")
+    v2 = 'package main\n\nimport (\n\t"fmt"\n\t"math/rand/v2"\n)\n\nfunc run() {\n\tfmt.Println(rand.IntN(3))\n}\n'
+    v2 += "\nfunc main() {\n\trun()\n}\n"
+    f = source_file("go", "main.go", v2)
+    run = next(h for h in f.hosts(f.called()) if h.name == "run")
+    m = mutate(f, run, catalog, catalog.get("rsa-2048-keygen"), 0, "direct", context={})
+    assert m.imports_added == ['crand "crypto/rand"', '"crypto/rsa"'] and "rsa.GenerateKey(crand.Reader" in m.text
+    if shutil.which("go"):
+        (tmp_path / "main.go").write_text(m.text, encoding="utf-8")
+        (tmp_path / "go.mod").write_text("module example.com/m\n\ngo 1.24\n", encoding="utf-8")
+        proc = subprocess.run(["go", "build", "-o", "/dev/null", "."], cwd=tmp_path, capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr[-500:]
+    simd = 'package main\n\nimport (\n\t"github.com/minio/sha256-simd"\n)\n\nfunc run() {\n\t_ = sha256.New()\n}\n'
+    simd += "\nfunc main() {\n\trun()\n}\n"
+    f = source_file("go", "main.go", simd)
+    run = next(h for h in f.hosts(f.called()) if h.name == "run")
+    m = mutate(f, run, catalog, catalog.get("sha-256"), 0, "direct", context={})
+    assert m.imports_added == ['csha256 "crypto/sha256"'] and "csha256.Sum256(" in m.text
+
+
+def test_a_host_whose_parameter_hides_a_reused_import_is_skipped():
+    go = load_catalog("go")
+    text = 'package main\n\nimport (\n\t"crypto/rand"\n\t"io"\n)\n\nfunc run(rand io.Reader) {\n\t_ = rand\n}\n'
+    text += "\nfunc main() {\n\trun(nil)\n\t_ = rand.Reader\n}\n"
+    f = source_file("go", "main.go", text)
+    hosts = {h.name: h for h in f.hosts(f.called())}
+    with pytest.raises(SkipHost):  # `rand.Reader` inside run() would be the parameter's field
+        mutate(f, hosts["run"], go, go.get("rsa-2048-keygen"), 0, "direct", context={})
+    assert "rsa.GenerateKey(rand.Reader" in mutate(f, hosts["main"], go, go.get("rsa-2048-keygen"), 0, "direct",
+                                                   context={}).text  # fmt: skip
+    py = load_catalog("python")
+    text = (
+        "import hmac\nimport ssl\n\n\ndef connect(host, ssl=False):\n    return host, ssl\n\n\n"
+        "def sign(data):\n    out = data\n    hmac = None\n    return out, hmac\n\n\n"
+        "def main():\n    return connect(1), sign(2)\n"
+    )
+    f = source_file("python", "app.py", text)
+    hosts = {h.name: h for h in f.hosts(f.called())}
+    with pytest.raises(SkipHost):  # the parameter `ssl` hides the module
+        mutate(f, hosts["connect"], py, py.get("tls13-context"), 0, "direct", context={})
+    with pytest.raises(SkipHost):  # `hmac = None` makes `hmac` local in the whole body
+        mutate(f, hosts["sign"], py, py.get("hmac-sha256"), 0, "direct", context={})
+    m = mutate(f, hosts["main"], py, py.get("tls13-context"), 0, "direct", context={})
+    assert m.imports_added == [] and "ssl." in m.text.split("def main():", 1)[1]
+
+
+def test_generated_python_and_java_files_hold_no_host():
+    py = "def run():\n    return 1\n\n\ndef main():\n    return run()\n"
+    pb = "# -*- coding: utf-8 -*-\n# Generated by the protocol buffer compiler.  DO NOT EDIT!\n# source: a.proto\n" + py
+    assert source_file("python", "pkg/core.py", py).ok and not source_file("python", "pkg/core.py", pb).ok
+    assert not candidate_path("python", "pkg/hello_pb2.py") and not candidate_path("python", "pkg/hello_pb2_grpc.py")
+    assert source_file("python", "pkg/doc.py", '"""Keys generated by the server."""\n' + py).ok  # a docstring says so
+    java = "package a;\n\npublic class A {\n    void run() {\n        int x = 1;\n    }\n}\n"
+    assert source_file("java", "a/A.java", java).ok
+    assert not source_file(
+        "java", "a/A.java", "// Generated by the protocol buffer compiler.  DO NOT EDIT!\n" + java
+    ).ok
+    annotated = java.replace("public class A", '@javax.annotation.Generated("gen")\npublic class A')
+    assert not source_file("java", "a/A.java", annotated).ok
+    assert not source_file("java", "a/A.java", java.replace("public class A", "@Generated\npublic class A")).ok
+
+
+def test_a_python_file_too_deep_to_parse_is_skipped_not_fatal():
+    deep = "x = " + "+".join(["1"] * 60000) + "\n"
+    f = source_file("python", "data.py", deep)
+    assert not f.ok and not f.parses(deep)
+
+
+def test_java_siblings_do_not_depend_on_which_file_asked_first():
+    from mutation.mutants import RepoMutator
+
+    m = object.__new__(RepoMutator)
+    m.language, m.files, m._contexts = "java", {}, {}
+    m.tree = _FakeTree({"a/Cipher.java": "", "a/B.java": "", "a/C.java": "", "b/D.java": ""})
+    assert m.context("a/Cipher.java") == {"siblings": {"B", "C"}}
+    assert m.context("a/B.java") == {"siblings": {"Cipher", "C"}}  # the first file's own type is a sibling here
+    assert m.context("b/D.java") == {"siblings": set()}
+
+
+def test_a_catalog_key_the_loader_does_not_know_is_an_error(tmp_path):
+    from mutation.catalog import CatalogError
+
+    text = (
+        (CATALOG / "python.yaml")
+        .read_text(encoding="utf-8")
+        .replace("requires: {cryptography", "require: {cryptography", 1)
+    )
+    (tmp_path / "python.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(CatalogError, match="unknown key"):
+        load_catalog("python", tmp_path)

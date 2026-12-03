@@ -17,7 +17,7 @@ from coordinator.redis_io import (
     get_insp_workers,
     get_redis,
     list_inspections,
-    now_iso,
+    mark_completed,
     pair_key,
     reexecute_inspection,
     retry_non_completed_inspection,
@@ -144,12 +144,7 @@ with right:
 # Ingest results while running, and keep ingesting after cancellation to capture late results
 if status in ("running", "cancelled"):
     done, total = collect_results_once(r, insp_id)
-    current_status = get_insp_meta(r, insp_id).get("status", status)
-    if total and done >= total and current_status == "running":
-        r.hset(
-            f"insp:{insp_id}",
-            mapping={"status": "completed", "finished_at": now_iso()},
-        )
+    if total and done >= total and mark_completed(r, insp_id):
         status = "completed"
         st.toast("Inspection completed.")
         # Force a rerender so controls/status update immediately

@@ -300,7 +300,7 @@ def kendall_tau(a: list[str], b: list[str]) -> float | None:
             concordant += s > 0
             discordant += s < 0
     pairs = len(common) * (len(common) - 1) / 2
-    return round((concordant - discordant) / pairs, 3)
+    return (concordant - discordant) / pairs
 
 
 def spearman(a: dict[str, float], b: dict[str, float]) -> float | None:
@@ -329,7 +329,7 @@ def spearman(a: dict[str, float], b: dict[str, float]) -> float | None:
     vb = sum((rb[k] - mb) ** 2 for k in keys)
     if not va or not vb:
         return None
-    return round(cov / (va * vb) ** 0.5, 3)
+    return cov / (va * vb) ** 0.5
 
 
 def leave_one_out(obs: Observations, dim: str, *, min_repos: int = MIN_REPOS, min_items: int = MIN_ITEMS) -> list[dict]:
@@ -419,7 +419,7 @@ def bootstrap_ci(obs: Observations, dim: str, *, samples: int = 200, seed: int =
     for tool, values in means.items():
         values.sort()
         lo, hi = values[int(0.025 * (len(values) - 1))], values[int(0.975 * (len(values) - 1))]
-        out[tool] = (round(lo, 3), round(hi, 3))
+        out[tool] = (lo, hi)
     return out
 
 
@@ -520,15 +520,15 @@ def score_rows(
                 "repos": len(rates[tool]),
                 "items": n,
                 "confirmed": c,
-                "rate": round(macro(rates[tool]) or 0.0, 3),
-                "rate_pooled": round(c / n, 3),
+                "rate": macro(rates[tool]) or 0.0,
+                "rate_pooled": c / n,
                 "ci_low": ci[0],
                 "ci_high": ci[1],
                 "exclusive": e,
-                "exclusivity": round(e / n, 3),
+                "exclusivity": e / n,
                 "majority_items": sum(total for _, total in cov),
                 "majority_covered": sum(c for c, _ in cov),
-                "coverage": round(statistics.mean(c / total for c, total in cov), 3) if cov else None,
+                "coverage": statistics.mean(c / total for c, total in cov) if cov else None,
                 "rank": order.index(tool) + 1 if tool in order else None,
                 "ds_support": None,
                 "ds_sensitivity": None,
@@ -541,9 +541,9 @@ def score_rows(
                     for k in sorted(obs.tallies(s, "algorithm").get(tool, Tally()).items)
                     if (s, k) in ds["posterior"]
                 ]
-                row["ds_support"] = round(sum(mine) / len(mine), 3) if mine else None
-                row["ds_sensitivity"] = round(ds["sensitivity"].get(voter, 0.0), 3)
-                row["ds_specificity"] = round(ds["specificity"].get(voter, 0.0), 3)
+                row["ds_support"] = sum(mine) / len(mine) if mine else None
+                row["ds_sensitivity"] = ds["sensitivity"].get(voter, 0.0)
+                row["ds_specificity"] = ds["specificity"].get(voter, 0.0)
             rows.append(row)
         loo += leave_one_out(obs, dim, min_repos=min_repos, min_items=min_items)
     return rows, loo

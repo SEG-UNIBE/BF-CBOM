@@ -14,6 +14,7 @@ import tempfile
 import time
 from collections.abc import Callable
 
+from .deadline import remove_stale_workdirs
 from .llm_cbom import LLM_MAX_CHUNKS, LLMProvider, generate_cbom
 from .models import JobInstruction, Trace
 from .utils import clone_repo
@@ -45,6 +46,7 @@ def run_llm_worker(
     def _produce(instr: JobInstruction, trace: Trace) -> str:
         start = time.monotonic()
         deadline = start + max(30.0, TIMEOUT_SEC - API_TIMEOUT_SEC - 15.0)  # headroom to assemble + push
+        remove_stale_workdirs(f"{name}-")
         with tempfile.TemporaryDirectory(prefix=f"{name}-", ignore_cleanup_errors=True) as tmp:
             repo_path = clone_repo(
                 instr.repo_info.git_url, branch=instr.repo_info.branch, target_dir=tmp, commit=instr.repo_info.commit

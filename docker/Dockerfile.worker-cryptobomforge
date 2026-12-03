@@ -37,17 +37,16 @@ ENV PATH=$PATH:${JAVA_HOME}/bin
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 # Copy dependency files first to leverage Docker's build cache.
-COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY workers/cryptobomforge/requirements.txt ./workers/cryptobomforge/requirements.txt
 
-# Use uv for all Python package installations for consistency and speed.
-# Note: uv sync handles requirements from pyproject.toml.
+# The worker runs on the system Python (ENTRYPOINT below), so everything it imports comes from
+# workers/cryptobomforge/requirements.txt: the BF-CBOM modules it loads (common/worker.py and its imports) need only
+# redis, dataclasses-json and PyYAML from there; no project venv is built.
 ARG CRYPTOBOM_FORGE_VERSION=1.1.0
 # Extra deps are pinned in workers/cryptobomforge/requirements.txt (cryptobom-forge itself
 # is installed --no-deps because it needs the forked cyclonedx-python-lib).
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev \
-    && uv pip install -r workers/cryptobomforge/requirements.txt \
+    uv pip install -r workers/cryptobomforge/requirements.txt \
     && uv pip install --no-deps \
         "https://github.com/Santandersecurityresearch/cryptobom-forge/releases/download/${CRYPTOBOM_FORGE_VERSION}/cryptobom_forge-${CRYPTOBOM_FORGE_VERSION}-py3-none-any.whl"
 
@@ -91,7 +90,7 @@ COPY workers/cryptobomforge/ ./workers/cryptobomforge/
 # Reported in every JobResult.tool_version
 ENV TOOL_VERSION="cryptobom-forge ${CRYPTOBOM_FORGE_VERSION}; codeql ${CODEQL_VERSION}; codeql-java-queries ${CODEQL_JAVA_QUERIES}; codeql-python-queries ${CODEQL_PYTHON_QUERIES}; codeql-cpp-queries ${CODEQL_CPP_QUERIES}; crypto queries experimental/cryptography/inventory/new_models"
 
-ENTRYPOINT ["tini", "--", "python", "-m", "workers.cryptobomforge.main"]
+ENTRYPOINT ["tini", "-g", "--", "python", "-m", "workers.cryptobomforge.main"]
 
 # BF-CBOM commit this image was built from (compose/bake pass it; last, so it never invalidates the layers above)
 ARG BF_CBOM_COMMIT=unknown

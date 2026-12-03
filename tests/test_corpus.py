@@ -55,10 +55,29 @@ def test_exclusion_reason_in_order_of_precedence():
 
 def test_grep_pathspecs_cover_first_party_source_only():
     specs = corpus.grep_pathspecs("Java")
-    assert specs[0] == "*.java" and ":(exclude,glob)**/test/**" in specs and ":(exclude,glob)**/vendor/**" in specs
-    assert corpus.grep_pathspecs("Python")[0] == "*.py"
+    assert specs[0] == "*.java" and ":(exclude,glob,icase)**/test/**" in specs
+    assert ":(exclude,glob,icase)**/vendor/**" in specs
+    py = corpus.grep_pathspecs("Python")
+    assert py[0] == "*.py" and ":(exclude,glob,icase)**/test_*.py" in py and ":(exclude,glob,icase)**/conftest.py" in py
     go = corpus.grep_pathspecs("Go")
-    assert go[0] == "*.go" and ":(exclude,glob)**/*_test.go" in go and ":(exclude,glob)**/testdata/**" in go
+    assert go[0] == "*.go" and ":(exclude,glob,icase)**/*_test.go" in go and ":(exclude,glob,icase)**/testdata/**" in go
+
+
+def test_git_grep_reads_the_pathspecs_as_meant(tmp_path):
+    """A real `git grep` with the pathspecs: test modules and non-first-party directories (any letter case) stay out."""
+    files = ["pkg/core.py", "pkg/test_core.py", "pkg/core_test.py", "conftest.py", "Tests/helpers.py", "Docs/x.py",
+             "vendor/lib.py", "src/app.py"]  # fmt: skip
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("import hashlib\n", encoding="utf-8")
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": "/usr/bin:/bin:/usr/local/bin"}
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, env=env)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True, env=env)
+    grep = subprocess.run(
+        ["git", "-C", str(tmp_path), "grep", "-l", "-E", "hashlib", "--", *corpus.grep_pathspecs("Python")],
+        capture_output=True, text=True, env=env, check=False,
+    )  # fmt: skip
+    assert sorted(grep.stdout.split()) == ["pkg/core.py", "src/app.py"]
 
 
 def test_go_crypto_pattern_matches_crypto_imports_not_rand_alone():
@@ -71,16 +90,23 @@ def test_go_crypto_pattern_matches_crypto_imports_not_rand_alone():
 
 def test_prune_corpus_drops_repos_with_timeouts(tmp_path):
     exp = tmp_path / "e0"
+    exp.mkdir()
+    record = {"name": "e0", "tools": ["t1", "t2", "t3"],
+              "repos": [{"full_name": n, "commit": "0" * 40} for n in ("a/x", "b/y", "c/z")]}  # fmt: skip
+    (exp / "_experiment.yaml").write_text(yaml.safe_dump(record), encoding="utf-8")
     runs = [
-        ("a__x@000000000000", "t1", "timeout"),
-        ("a__x@000000000000", "t2", "ok"),
-        ("b__y@000000000000", "t1", "ok"),
-        ("c__z@000000000000", "t3", "error"),
+        ("a__x@000000000000", "original", "t1", {"status": "timeout"}),
+        ("a__x@000000000000", "original", "t2", {"status": "ok"}),
+        ("b__y@000000000000", "original", "t1", {"status": "ok"}),
+        ("b__y@000000000000", "ins-x-direct-abcdef", "t2", {"status": "timeout"}),  # a mutant: not the repo's
+        ("b__y@000000000000", "original", "gone", {"status": "timeout"}),  # a tool the record no longer names
+        ("c__z@000000000000", "original", "t3", {"status": "error"}),
+        ("c__z@000000000000", "original", "t2", {"status": "ok", "oom_kills": 1}),  # read as `oom`
     ]
-    for repo, tool, status in runs:
-        d = exp / repo / "original" / tool
+    for repo, variant, tool, meta in runs:
+        d = exp / repo / variant / tool
         d.mkdir(parents=True)
-        (d / "run1.meta.json").write_text(json.dumps({"status": status, "worker": tool}))
+        (d / "run1.meta.json").write_text(json.dumps({**meta, "worker": tool}))
     corpus_in = {"repos": [{"full_name": "a/x"}, {"full_name": "b/y"}, {"full_name": "c/z"}]}
     out = corpus.prune_corpus(corpus_in, exp)
     assert [r["full_name"] for r in out["repos"]] == ["b/y", "c/z"]
@@ -88,6 +114,8 @@ def test_prune_corpus_drops_repos_with_timeouts(tmp_path):
     assert out["pruned_from"] == "e0"
     both = corpus.prune_corpus(corpus_in, exp, statuses=("timeout", "error"))
     assert [r["full_name"] for r in both["repos"]] == ["b/y"]
+    oom = corpus.prune_corpus(corpus_in, exp, statuses=("oom",))
+    assert oom["pruned"] == [{"full_name": "c/z", "reason": "timed out in e0", "runs": ["t2:oom"]}]
 
 
 def test_repo_size_cap_is_fixed_unless_set():
@@ -118,6 +146,43 @@ def _build(monkeypatch, params, population, **kw):
     return corpus.build_corpus(
         params, None, log=lambda m: None, exclusions={"repos": {}, "patterns": []}, tailored={}, **kw
     )
+
+
+def test_a_candidate_whose_commit_does_not_resolve_is_listed_as_excluded(monkeypatch):
+    lost = {"full_name": "lost/repo", "git_url": "lost", "branch": "main", "size_kb": 500, "stars": 1}
+    kept = {"full_name": "kept/repo", "git_url": "kept", "branch": "main", "size_kb": 500, "stars": 1}
+    monkeypatch.setattr(corpus, "search_cell", lambda *a, **k: ([lost, kept], 2, 1))
+    monkeypatch.setattr(corpus, "resolve_remote_commit", lambda url, branch: None if url == "lost" else "f" * 40)
+    monkeypatch.setattr(corpus.time, "sleep", lambda s: None)
+    out = corpus.build_corpus(
+        _params(), None, log=lambda m: None, exclusions={"repos": {}, "patterns": []}, tailored={}
+    )
+    assert [r["full_name"] for r in out["repos"]] == ["kept/repo"]
+    assert out["excluded"] == [{"full_name": "lost/repo", "reason": "commit not resolved"}]
+    assert out["stats"]["unresolved"] == 1
+
+
+def test_a_clone_or_grep_past_its_time_counts_as_a_failed_clone(monkeypatch):
+    monkeypatch.setattr(corpus, "grep_reads_patterns", lambda: True)
+
+    def slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs.get("timeout"))
+
+    monkeypatch.setattr(corpus.subprocess, "run", slow)
+    assert corpus.has_crypto_usage("u", "main", "Python") is None
+
+
+def test_a_frame_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
+    path = tmp_path / "corpus-frame.yaml"
+    corpus.write_frame({"cells": [1]}, path)
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(corpus.yaml, "dump", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        corpus.write_frame({"cells": [2]}, path)
+    assert corpus.read_frame(path) == {"cells": [1]}  # the earlier frame stands
 
 
 def test_build_corpus_excludes_repos_above_the_cap(monkeypatch):

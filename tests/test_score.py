@@ -1,5 +1,7 @@
 """Scoring without ground truth (analysis/score.py) and run-to-run stability (analysis/stability.py)."""
 
+import pytest
+
 from analysis import score as sc
 from analysis.matchers import ExactMatcher
 from analysis.normalize import NormRecord
@@ -86,7 +88,7 @@ def test_tailored_pairs_neither_count_nor_confirm():
 def test_kendall_tau_and_leave_one_out():
     assert sc.kendall_tau(["a", "b", "c"], ["a", "b", "c"]) == 1.0
     assert sc.kendall_tau(["a", "b", "c"], ["c", "b", "a"]) == -1.0
-    assert sc.kendall_tau(["a", "b", "c", "d"], ["a", "c", "b", "d"]) == 0.667
+    assert sc.kendall_tau(["a", "b", "c", "d"], ["a", "c", "b", "d"]) == pytest.approx(2 / 3)
     assert sc.kendall_tau(["a"], ["a"]) is None
     rows = {r["left_out"]: r for r in sc.leave_one_out(_observations(), "algorithm", **LOW)}
     assert set(rows) == {"ga", "gb", "gc"} and all("a" not in r["ranking"] for r in [rows["ga"]])
@@ -155,7 +157,8 @@ def test_score_rows_cover_every_dimension_with_items():
     dims = {r["dimension"] for r in rows}
     assert dims == {"algorithm", "key_size", "location"} and {r["dimension"] for r in loo} == dims
     a = next(r for r in rows if r["tool"] == "a" and r["dimension"] == "algorithm")
-    assert (a["repos"], a["items"], a["rate"], a["rate_pooled"], a["exclusivity"]) == (2, 3, 0.75, 0.667, 0.333)
+    got = (a["repos"], a["items"], a["rate"], a["rate_pooled"], a["exclusivity"])
+    assert got == pytest.approx((2, 3, 0.75, 2 / 3, 1 / 3))
     assert a["rank"] is None and a["ci_low"] is None  # two repositories: below the support for a rank and a CI
     assert a["ds_support"] is not None and a["ds_sensitivity"] is not None
     assert all(r["ds_support"] is None for r in rows if r["dimension"] != "algorithm")
@@ -186,7 +189,8 @@ def test_stability_jaccard_and_consensus():
     rows, consensus = stability_rows(runs, level="L3")
     (row,) = rows
     assert row["tool"] == "t" and row["runs"] == 3 and row["records_mean"] == 2.0
-    assert row["jaccard_min"] == round(1 / 3, 3) and row["consensus"] == ["AES", "RSA"] and row["unstable"] == ["MD5"]
+    assert row["jaccard_min"] == pytest.approx(1 / 3)
+    assert row["consensus"] == ["AES", "RSA"] and row["unstable"] == ["MD5"]
     assert consensus == {("s", "original", "t"): {"AES", "RSA"}}  # a single run has no consensus row; L4 identities
 
 

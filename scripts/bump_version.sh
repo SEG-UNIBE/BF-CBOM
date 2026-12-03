@@ -34,20 +34,23 @@ else
   echo "pyproject.toml not found in repo root ($ROOT_DIR); skipping."
 fi
 
-# 2b) Update CITATION.cff version
+# 2b) Update CITATION.cff version (and its release date, when the file has one)
 if [ -f CITATION.cff ]; then
   echo "Updating CITATION.cff ..."
-  # portable (BSD/GNU sed): rewrite the existing top-level version line
-  sed -i.bak -E "s/^version: .*/version: $V/" CITATION.cff && rm -f CITATION.cff.bak
+  # portable (BSD/GNU sed): rewrite the existing top-level version and date-released lines
+  TODAY="$(date -u +%Y-%m-%d)"
+  sed -i.bak -E -e "s/^version: .*/version: $V/" -e "s/^date-released: .*/date-released: '$TODAY'/" CITATION.cff \
+    && rm -f CITATION.cff.bak
 fi
 
-# 3) Refresh uv.lock so version is consistent
-if command -v uv >/dev/null 2>&1; then
-  echo "Syncing uv.lock ..."
-  uv lock || true
-else
-  echo "uv not found; skipping lockfile refresh."
+# 3) Refresh uv.lock so its version matches; CI installs with `uv sync --locked`, which fails on a stale lock, so a
+# release without a refreshed lock stops here instead of shipping one
+if ! command -v uv >/dev/null 2>&1; then
+  echo "uv not found: it is needed to refresh uv.lock (https://docs.astral.sh/uv/)" >&2
+  exit 1
 fi
+echo "Syncing uv.lock ..."
+uv lock
 
 # # 3) Commit and tag
 # git add VERSION pyproject.toml 2>/dev/null || true

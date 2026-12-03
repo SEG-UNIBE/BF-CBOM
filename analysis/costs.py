@@ -89,7 +89,7 @@ def cost_usd(usage: dict | None, *, started_at: str | None = None, table: dict |
         + outp * float(rates.get("output", entry.get("output", 0)))
     ) / _PER
     out.update(
-        cost_usd=round(cost, 6),
+        cost_usd=cost,
         priced_model=models[0],
         price_period=period(started_at, entry),
         note=f"also answered: {models[1:]}" if len(models) > 1 else None,

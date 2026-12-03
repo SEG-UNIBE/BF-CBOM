@@ -3,7 +3,7 @@
 # Bump `version` and add entries (never edit old ones) when prices change; `valid_from` picks the entry for a run.
 # `input` = tokens not served from a prompt cache, `cached_input` = cache reads, `cache_write` = cache creation
 # (Anthropic; OpenAI and DeepSeek write for free), `output` includes reasoning tokens. DeepSeek bills by time of day:
-# `off_peak` rates apply outside `peak_hours_utc` on weekdays and all weekend (Chinese public holidays not modelled).
+# `off_peak` rates apply outside `peak_hours_utc` on weekdays and all weekend (Chinese public holidays not modeled).
 version: "2026-10-18.1"
 prices:
   - provider: deepseek

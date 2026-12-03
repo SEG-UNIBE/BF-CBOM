@@ -10,7 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_SYSTEM_PYTHON=1 \
     UV_LINK_MODE=copy
 
-# Minimal OS deps; include toolchain for native wheels when needed
+# Minimal OS deps; include toolchain for native wheels when needed. A failed apt step fails the build (only the
+# certificate refresh may fail), so no base image without git, curl or tini is ever built.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -22,7 +23,7 @@ RUN apt-get update \
     libssl-dev \
     libffi-dev \
  && rm -rf /var/lib/apt/lists/* \
- && update-ca-certificates || true
+ && (update-ca-certificates || true)
 
 # uv (Astral), pinned static binary
 COPY --from=uv /uv /uvx /usr/local/bin/

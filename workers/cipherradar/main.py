@@ -23,6 +23,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.deadline import remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -145,6 +146,7 @@ def run_cradar(repo_path: Path, out_file: Path, home: Path, trace: Trace, *, dea
 def _produce(instr: JobInstruction, trace: Trace) -> tuple[str, float]:
     start = time.monotonic()
     deadline = start + max(30.0, TIMEOUT_SEC - 20.0)
+    remove_stale_workdirs("cradar-")
     with tempfile.TemporaryDirectory(prefix="cradar-", ignore_cleanup_errors=True) as tmp:
         repo_dir = Path(tmp) / "repo"
         out_file = Path(tmp) / "cbom.json"

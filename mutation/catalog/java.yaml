@@ -1,4 +1,5 @@
-# Snippet catalog for Java insertion mutants (loader mutation/catalog.py, format in experiments/README.md).
+# Snippet catalog for Java mutants with an injected call (loader mutation/catalog.py; the format is described below,
+# and the other catalogs refer to it).
 #
 # Every snippet is JCA (java.security, javax.crypto, javax.net.ssl), which ships with the JDK, so every snippet fits every
 # Java project. The micro project experiments/corpus/micro/java is generated from this catalog (mutation/micro.py).
@@ -8,8 +9,10 @@
 # import (its simple name, or the fully qualified one on a clash) or a local (renamed on a clash); a trailing `@call`
 # marks the line naming the algorithm, `@related` the line holding it in a variable (both stripped). Four spaces are
 # one indentation level (re-indented to the file's own). `wrapper` is derived from `direct` (mutation/insert.py).
+# Inside a host a snippet sits in the try block of `wrap`, a decoy (nothing in it throws) in a bare block (`scope`), so
+# their locals never meet the host's.
 # Changing a snippet bumps `version`: every mutant records the version it was made from (mutants.json).
-version: "2026-10-29.1"
+version: "2026-12-03.1"
 language: java
 wrap: |
   try {
@@ -18,6 +21,10 @@ wrap: |
       throw new IllegalStateException($e);
   }
 wrap_imports: [java.security.GeneralSecurityException]
+scope: |
+  {
+      $body
+  }
 
 snippets:
   - id: rsa-2048-keygen

@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 
+from common.deadline import Deadline, remove_stale_workdirs
 from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
@@ -11,6 +12,10 @@ from common.worker import build_handle_instruction, run_worker
 # Worker name and timeout settings
 NAME = os.path.basename(os.path.dirname(__file__))
 TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))  # default 6s
+# Each job's work dir in the temporary directory: the checkout (repo/), the CodeQL database, its SARIF and the CBOM
+# beside it, so nothing the repository ships can be taken for the tool's input or output. A killed job's work dir is
+# removed by the next job (common/deadline.py).
+WORKDIR_PREFIX = "cryptobomforge-"
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -102,8 +107,9 @@ def _detect_language(repo_path: str) -> str | None:
 
 
 class CryptobomForgeClient:
-    def __init__(self, *, timeout_sec: int = TIMEOUT_SEC):
-        self.timeout_sec = timeout_sec
+    def __init__(self, *, timeout_sec: int = TIMEOUT_SEC, deadline: Deadline | None = None):
+        # CodeQL's create and analyze and cryptobom-forge share what is left of the job's time
+        self.deadline = deadline or Deadline(timeout_sec)
 
     def _ensure_context_region(self, sarif_path: str) -> bool:
         """
@@ -200,22 +206,15 @@ class CryptobomForgeClient:
         lang_lower = language.lower().strip()
         return CODEQL_LANGUAGE_MAP.get(lang_lower)
 
-    def run_codeql_scan(self, repo_path: str, language: str | None) -> tuple[bool, str | None]:
-        """
-        Backwards-compat wrapper: execute CodeQL steps while collecting a trace.
-        """
-        trace = Trace()
-        ok = self._run_codeql_scan(repo_path, language, trace)
-        return ok, trace.text()
-
-    # New modular entry (preferred inside this class)
-    def _run_codeql_scan(self, repo_path: str, language: str | None, trace: Trace) -> bool:
+    def _run_codeql_scan(self, repo_path: str, language: str | None, work_dir: str, trace: Trace) -> str | None:
+        """CodeQL's database and crypto queries on the checkout; the SARIF file written in `work_dir`, None on
+        failure (the reason in `trace`)."""
         logger.info("CodeQL scan requested: repo_path=%r, language=%r", repo_path, language)
 
         if not language:
             trace.add("codeql: no language specified for repository")
             logger.warning("CodeQL scan skipped: no language specified")
-            return False
+            return None
 
         # Normalize language to CodeQL identifier
         codeql_lang = self._normalize_language(language)
@@ -223,20 +222,21 @@ class CryptobomForgeClient:
             supported = ", ".join(sorted(CODEQL_SUPPORTED_LANGUAGES))
             trace.add(f"codeql: unsupported language '{language}' (supported: {supported})")
             logger.warning("CodeQL scan skipped: unsupported language '%s'", language)
-            return False
+            return None
 
         if not crypto_query_for(codeql_lang):
             trace.add(f"codeql: no crypto query for '{codeql_lang}' (upstream has Python and C/C++ only)")
             raise RuntimeError(f"unsupported_language: no crypto query for {codeql_lang}")
 
-        db_path = os.path.join(repo_path, f"codeql-db-{codeql_lang}")
+        db_path = os.path.join(work_dir, f"codeql-db-{codeql_lang}")
         if not self._codeql_create_db(repo_path, db_path, codeql_lang, trace):
-            return False
+            return None
 
         # `database create` finalizes the database itself; a second explicit finalize fails.
 
+        sarif = os.path.join(work_dir, f"codeql-{codeql_lang}-results.sarif")
         ram_flags = self._resolve_ram_flags(trace)
-        return self._codeql_analyze_db(repo_path, db_path, codeql_lang, ram_flags, trace)
+        return sarif if self._codeql_analyze_db(db_path, codeql_lang, ram_flags, sarif, trace) else None
 
     # ----- CodeQL helpers -----
     def _codeql_create_db(self, repo_path: str, db_path: str, lang: str, trace: Trace) -> bool:
@@ -255,13 +255,16 @@ class CryptobomForgeClient:
             # works for repos whose build fails or needs network, and never executes repo code.
             cmd += ["--build-mode", "none"]
         logger.info("Running CodeQL create for %s: %s", lang, " ".join(cmd))
+        timeout = self.deadline.remaining("codeql_create")  # outside the try: a TimeoutError ends the job as a timeout
         try:
             cp = subprocess.run(
                 cmd,
                 check=True,
                 capture_output=True,
-                timeout=self.timeout_sec,
+                timeout=timeout,
             )
+        except subprocess.TimeoutExpired as e:
+            raise TimeoutError(f"codeql_create_timeout for {lang}") from e
         except subprocess.CalledProcessError as e:
             stdout = e.stdout.decode("utf-8", "replace") if e.stdout else ""
             stderr = e.stderr.decode("utf-8", "replace") if e.stderr else ""
@@ -277,26 +280,6 @@ class CryptobomForgeClient:
         logger.debug("codeql create stdout: %s", cp.stdout.decode("utf-8", "replace"))
         return True
 
-    def _codeql_finalize_db(self, db_path: str, lang: str, trace: Trace) -> bool:
-        cmd = ["codeql", "database", "finalize", db_path]
-        logger.info("Running CodeQL finalize for %s: %s", lang, " ".join(cmd))
-        try:
-            subprocess.run(
-                cmd,
-                check=True,
-                capture_output=True,
-                timeout=self.timeout_sec,
-            )
-            return True
-        except subprocess.CalledProcessError as e:
-            stdout = e.stdout.decode("utf-8", "replace") if e.stdout else ""
-            stderr = e.stderr.decode("utf-8", "replace") if e.stderr else ""
-            trace.add_exc(f"codeql finalize failed for {lang}", e, stdout, stderr)
-            return False
-        except Exception as e:
-            trace.add_exc(f"codeql finalize unexpected for {lang}", e)
-            return False
-
     def _resolve_ram_flags(self, trace: Trace) -> list[str]:
         """Return safe RAM flags for CodeQL analyze.
 
@@ -304,7 +287,7 @@ class CryptobomForgeClient:
         -J/--off-heap flags and the analyze command's default total RAM
         (commonly 2048 MB). The budget can be overridden via CODEQL_RAM_MB.
 
-        Defaults to 2048 MB to play nicely with constrained runners.
+        Defaults to 4096 MB.
         """
         try:
             ram_mb = int(os.getenv("CODEQL_RAM_MB", "4096"))
@@ -318,13 +301,12 @@ class CryptobomForgeClient:
 
     def _codeql_analyze_db(
         self,
-        repo_path: str,
         db_path: str,
         lang: str,
         ram_flags: list[str],
+        out: str,
         trace: Trace,
     ) -> bool:
-        out = os.path.join(repo_path, f"codeql-{lang}-results.sarif")
         cmd = [
             "codeql",
             "database",
@@ -338,14 +320,17 @@ class CryptobomForgeClient:
             out,
         ] + list(ram_flags)
         logger.info("Running CodeQL analyze for %s: %s", lang, " ".join(cmd))
+        timeout = self.deadline.remaining("codeql_analyze")  # outside the try: a TimeoutError ends the job as a timeout
         try:
             subprocess.run(
                 cmd,
                 check=True,
                 capture_output=True,
-                timeout=self.timeout_sec,
+                timeout=timeout,
             )
             return True
+        except subprocess.TimeoutExpired as e:
+            raise TimeoutError(f"codeql_analyze_timeout for {lang}") from e
         except subprocess.CalledProcessError as e:
             stdout = e.stdout.decode("utf-8", "replace") if e.stdout else ""
             stderr = e.stderr.decode("utf-8", "replace") if e.stderr else ""
@@ -369,8 +354,9 @@ class CryptobomForgeClient:
         """
         trace = trace or Trace()
 
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
-            repo_path = clone_repo(git_url, branch=branch, target_dir=tmpdir, commit=commit)
+        remove_stale_workdirs(WORKDIR_PREFIX)
+        with tempfile.TemporaryDirectory(prefix=WORKDIR_PREFIX, ignore_cleanup_errors=True) as tmpdir:
+            repo_path = clone_repo(git_url, branch=branch, target_dir=os.path.join(tmpdir, "repo"), commit=commit)
             if not repo_path:
                 trace.add("git clone failed")
                 raise RuntimeError("git_clone_failed")
@@ -385,16 +371,15 @@ class CryptobomForgeClient:
                 trace.add("no supported language found in repository")
                 raise RuntimeError("unsupported_language")
 
-            ok = self._run_codeql_scan(repo_path, main_language, trace)
-            if not ok:
+            sarif = self._run_codeql_scan(repo_path, main_language, tmpdir, trace)
+            if sarif is None:
                 logger.warning("CodeQL scan failed for language: %s", main_language)
                 raise RuntimeError("codeql_scan_failed")
-
-            sarif_files = [os.path.join(repo_path, f) for f in os.listdir(repo_path) if f.endswith(".sarif")]
-            if not sarif_files:
-                trace.add("no SARIF files found for cryptobom input")
+            if not os.path.isfile(sarif):
+                trace.add(f"codeql analyze wrote no SARIF file at {sarif}")
                 raise RuntimeError("no_sarif_found")
-            logger.info("SARIF files found: %s", sarif_files)
+            sarif_files = [sarif]
+            logger.info("SARIF file: %s", sarif)
 
             # The count goes into the run notes so that a 0 can be checked. An empty result is not
             # short-circuited: cryptobom-forge writes its own empty draft document for it (the worker's CycloneDX
@@ -445,18 +430,20 @@ class CryptobomForgeClient:
             trace.add(f"sarif normalize failed: {e}")
 
     def _run_cryptobom(self, cryptobom_input: str, output_path: str, trace: Trace) -> bool:
-        timeout_secs = max(1, self.timeout_sec - 5)
         cmd = ["cryptobom", "generate", cryptobom_input, "--output-file", output_path]
         logger.info("Running cryptobom: %s", " ".join(cmd))
+        timeout = self.deadline.remaining("cryptobom")  # outside the try: a TimeoutError ends the job as a timeout
         try:
             result = subprocess.run(
                 cmd,
                 check=True,
                 capture_output=True,
-                timeout=timeout_secs,
+                timeout=timeout,
             )
             logger.info("cryptobom CLI stdout:\n%s", result.stdout.decode("utf-8", "replace"))
             logger.info("cryptobom CLI stderr:\n%s", result.stderr.decode("utf-8", "replace"))
+        except subprocess.TimeoutExpired as e:
+            raise TimeoutError("cryptobom_timeout") from e
         except subprocess.CalledProcessError as e:
             stdout = getattr(e, "stdout", b"").decode("utf-8", "replace") if hasattr(e, "stdout") else ""
             stderr = getattr(e, "stderr", b"").decode("utf-8", "replace") if hasattr(e, "stderr") else ""
@@ -474,7 +461,7 @@ class CryptobomForgeClient:
 
 def _produce(instr: JobInstruction, trace: Trace) -> str:
     logger.info("JobInstruction received: %s", instr.to_dict())
-    return CryptobomForgeClient(timeout_sec=TIMEOUT_SEC).generate_cbom(
+    return CryptobomForgeClient(deadline=Deadline(TIMEOUT_SEC)).generate_cbom(
         git_url=instr.repo_info.git_url,
         branch=instr.repo_info.branch,
         main_language=instr.repo_info.main_language,

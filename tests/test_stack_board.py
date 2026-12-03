@@ -151,6 +151,24 @@ def test_board_shows_each_workers_build_and_names_those_off_the_checkout(monkeyp
     assert "another commit" not in _text(stack_cmd.snapshot(r, SERVICES, probe=lambda url: True, now=NOW))
 
 
+def test_board_counts_an_inspections_failures_and_survives_redis_going_away():
+    r = fakeredis.FakeRedis(decode_responses=True)
+    r.sadd("inspects", "i1")
+    r.hset("insp:i1", mapping={"name": "ui", "status": "running", "started_at": _iso(NOW - 60)})
+    for job_id, status in (("j1", "completed"), ("j2", "failed"), ("j3", "unsupported"), ("j4", "running")):
+        r.rpush("insp:i1:jobs", job_id)
+        r.hset(f"insp:i1:job:{job_id}", "status", status)
+    (insp,) = stack_cmd.snapshot(r, SERVICES, probe=lambda url: True, now=NOW).experiments
+    assert (insp["name"], insp["done"], insp["total"], insp["failed"]) == ("inspection ui", 3, 4, 1)
+
+    class Flaky(fakeredis.FakeRedis):  # answers the ping, then goes away in the middle of the read
+        def scan_iter(self, *a, **k):
+            raise stack_cmd.redis.exceptions.ConnectionError("gone")
+
+    snap = stack_cmd.snapshot(Flaky(decode_responses=True), SERVICES, probe=lambda url: True, now=NOW)
+    assert not snap.redis_ok and snap.workers == [] and "Redis does not answer" in _text(snap)
+
+
 def test_board_once_prints_one_snapshot(monkeypatch):
     r = _world()
     monkeypatch.setattr(stack_cmd.redis, "Redis", lambda **_: r)

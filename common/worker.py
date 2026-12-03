@@ -56,6 +56,23 @@ def live_replicas(r: redis.Redis, workers: list[str]) -> dict[str, int]:
     return out
 
 
+def busy_job_ids(r: redis.Redis, workers: list[str]) -> set[str]:
+    """The job ids that live containers of `workers` say they run now (their heartbeats, shared and per replica): a
+    job in a worker's hands, though in no queue any more."""
+    keys = [heartbeat_key(w) for w in workers]
+    for w in workers:
+        keys += list(r.scan_iter(match=replica_key(w, "*"), count=500))
+    out: set[str] = set()
+    for raw in r.mget(keys) if keys else []:
+        try:
+            beat = json.loads(raw) if raw else {}
+        except (TypeError, ValueError):
+            continue
+        if isinstance(beat, dict) and beat.get("state") == "busy" and beat.get("job_id"):
+            out.add(beat["job_id"])
+    return out
+
+
 def publish_heartbeat(
     r: redis.Redis,
     worker_name: str,
@@ -102,6 +119,15 @@ def redis_error(log: logging.Logger, err: Exception, since: float | None, *, now
     return since
 
 
+class _Terminated(SystemExit):
+    """Raised in the job process by SIGTERM (the parent's kill at the deadline): it unwinds the handler, so its
+    `finally` blocks and `TemporaryDirectory` exits remove the checkout within the kill grace."""
+
+
+def _on_sigterm(signum, frame) -> None:
+    raise _Terminated(128 + signum)
+
+
 def _job_process_entry(conn: Connection, handle_instruction: Callable, instr: JobInstruction, worker_name: str) -> None:
     """Child-process body: run the handler and send the JobResult JSON back over the pipe."""
     # Own process group, so a timeout can kill grandchildren too (git, codeql, cdxgen, ...).
@@ -109,8 +135,11 @@ def _job_process_entry(conn: Connection, handle_instruction: Callable, instr: Jo
         os.setsid()
     except OSError:
         pass
+    signal.signal(signal.SIGTERM, _on_sigterm)
     try:
         payload = handle_instruction(instr).to_json()
+    except _Terminated:
+        raise  # killed at the deadline: the parent records the timeout, nothing to send
     except BaseException:
         payload = JobResult(
             job_id=instr.job_id,
@@ -125,6 +154,17 @@ def _job_process_entry(conn: Connection, handle_instruction: Callable, instr: Jo
         conn.send(payload)
     finally:
         conn.close()
+
+
+def _kill_leftovers(pid: int | None) -> None:
+    """SIGKILL whatever is left of a finished job's process group: descendants that outlived the job process (a Gradle
+    daemon, a language server) would otherwise keep running and count toward the next job's memory."""
+    if pid is None:
+        return
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def _kill_process_group(proc: multiprocessing.process.BaseProcess, log: logging.Logger) -> None:
@@ -195,9 +235,13 @@ def run_job_with_timeout(
             except Exception:
                 log.debug("on_tick failed", exc_info=True)
         if not proc.is_alive():
-            # Exited without sending; drain anything that may have arrived in between.
+            # Exited without sending; drain anything that may have arrived in between (at EOF, poll is true and recv
+            # raises: the process died without a result).
             if parent_conn.poll(0.1):
-                payload = parent_conn.recv()
+                try:
+                    payload = parent_conn.recv()
+                except EOFError:
+                    payload = None
             break
     elapsed = time.monotonic() - start
 
@@ -205,6 +249,7 @@ def run_job_with_timeout(
         proc.join(_KILL_GRACE_SEC)
         if proc.is_alive():
             _kill_process_group(proc, log)
+        _kill_leftovers(proc.pid)
         parent_conn.close()
         return _with_provenance(JobResult.from_json(payload), sampler, started_at)
 
@@ -215,6 +260,7 @@ def run_job_with_timeout(
     else:
         log.error("Job %s process exited with code %s without a result", instr.job_id, proc.exitcode)
         status, error = "error", f"job process exited with code {proc.exitcode} without returning a result"
+    _kill_leftovers(proc.pid)
     parent_conn.close()
     result = JobResult(
         job_id=instr.job_id,

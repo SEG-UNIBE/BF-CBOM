@@ -5,7 +5,8 @@ How to run BF-CBOM's batch experiments and what they produce.
 - Specs live in this folder and are mounted read-only into the `runner` container.
 - Everything a run produces stays in Docker volumes until it is exported. Exports are the only way results reach
   the host.
-- Every command runs inside the `runner` container through `make`, never through plain `docker compose`.
+- Every command that runs or builds an experiment runs inside the `runner` container through `make`, never through
+  plain `docker compose`. An exported copy can also be analyzed on the host (`uv run bf-cbom analysis ...`, below).
 
 ```
 experiments/
@@ -56,8 +57,9 @@ experiments/
 | `make experiment-cancel NAME=bar-micro` | removes its queued jobs from the worker queues |
 | `make experiment-list` | lists the experiments stored on the volume |
 | `make experiment-delete NAME=bar-micro` | removes one from the volume (asks first; `ARGS=--yes` skips the question) |
-| `make experiment-export NAME=bar-micro` | writes `experiments/results/bar-micro.zip` (runs the analysis report first) |
-| `make experiment-export-all` | exports every complete experiment (no run missing), one ZIP each, overwriting |
+| `make experiment-export NAME=bar-micro` | writes `experiments/results/bar-micro.zip` (runs the analysis report first; when the report fails, no ZIP is written and the command fails) |
+| `make experiment-export-all` | exports every complete experiment (no run missing), one ZIP each, overwriting; fails at the end when a report failed |
+| `make experiment-verify-mutants NAME=mutation-main` | makes the mutants of `mutants.json` again from the mirror and compares them with the recorded ones |
 
 ### Corpus
 
@@ -109,17 +111,16 @@ The name says the kind of spec, then what it runs on.
 | `bar-micro.yaml` | all 14 workers, once | the 3 micro projects (`experiments/corpus/micro`: Java, Python, Go) | the bar exam: the micro check against the generated ground truth (`make analysis ARGS="micro bar-micro"`), whose verdicts are written into the later specs by hand (`tools`, `tool_languages`; at least 7 of 14 in their functions in one paper language); 42 jobs |
 | `stability-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), 3 repetitions | 3 micro projects + the 10 fastest pilot repos | run-to-run variance (`stability.csv`) and consensus sets for the scores; 390 jobs at most |
 | `corpus-pilot-small.yaml` | the 10 eligible tools (cdxgen in Go only) | the 12 pilot projects in Java, Python and Go (`experiments/corpus/pilot-2026-10-08.yaml`) | first real workload: location-aware agreement on the pilot's pinned projects; large repos (Kafka, Keycloak) push CBOMkit towards its timeout |
-| `corpus-pilot-medium.yaml` | the 10 eligible tools (cdxgen in Go only), once | 60 manually selected projects, 20 each in Java, Python and Go (`experiments/corpus/pilot-2026-10-22.yaml`) | second pilot, pinned to default-branch HEADs on 2026-10-22; 900 tool/repository pairs |
+| `corpus-pilot-medium.yaml` | the 10 eligible tools (cdxgen in Go only), once | 60 manually selected projects, 20 each in Java, Python and Go (`experiments/corpus/pilot-2026-10-22.yaml`) | second pilot, pinned to default-branch HEADs on 2026-10-22; 600 tool/repository pairs |
 | `corpus-icpc.yaml` | the 10 eligible tools (cdxgen in Go only) | 23 projects of the ICPC 2026 paper (`experiments/corpus/icpc-2026.yaml`, HEAD of 2026-10-18) | a pilot set: no tool or spec was tuned on these repos, but their review of 2026-10-19 prompted a few vocabulary entries; six are marked `expect_crypto: low` (negative cases) |
 | `corpus-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | the stratified GitHub sample of 2026-10-30 (`experiments/corpus/corpus-pc6.yaml`): 54 repos each in Java, Python and Go, 6 per cell | the paper's corpus run (Content, Normalization, Agreement); 1620 tool/repository pairs, 1134 supported scans |
-| `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
+| `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants and 3 decoys each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
 | `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos of corpus-main with the smallest checkout where every supported tool ran ok, at its pinned commits (`make corpus-smallest` after corpus-main) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
 | `mutation-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), once | 9 pinned pilot-medium repos, 3 per language | mutation pilot: every catalog snippet once per repo (15 calls, 5 per style) and 15 decoys; 2790 results, 1953 of them supported scans |
 
 Notes on the table:
 
-- LLM providers are outside the current experiment scope; their implementation remains available for possible later
-  use.
+- The LLM workers (`chatgpt`, `claude`, `deepseek`) are integrated but run in no experiment of this folder.
 - Every tool votes. The micro check reports the bar exam's verdicts but does not edit `common/tools.yaml` or the
   specs.
 - Job totals include tool/repository pairs recorded as `unsupported` without scanning.
@@ -141,6 +142,27 @@ The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.
    in the file.
 5. `make corpus-export` copies the file to `experiments/results/`, and it is committed as
    `experiments/corpus/mutation-main.yaml`.
+
+### Reproducing the paper
+
+The paper's four experiments, in this order, from the release the paper names, on a host like the paper's VM (64
+CPUs, 121.5 GiB RAM; the tools' memory caps alone sum to 94 GiB, see [Parallelism and memory](#parallelism-and-memory)):
+
+```sh
+make up-prod NO_BOARD=1
+make experiment EXP=experiments/bar-micro.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"        # ~1 min
+make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7 h
+make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10 h
+make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~40 min
+make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
+make experiment-verify-mutants NAME=mutation-main
+```
+
+- mutation-main scans the committed selection `experiments/corpus/mutation-main.yaml` (below); a rerun keeps it
+  rather than selecting again from the new corpus-main.
+- The paper's tables and key numbers are `<exp>/_ANALYSIS/latex/` in each ZIP, its other numbers come from the
+  CSV tables next to `_SUMMARY.md`.
+- Tools vary a little from run to run on the same code; stability-pilot measures how much.
 
 ### After a change to one worker
 
@@ -189,9 +211,10 @@ development cohort, not a sample: it validates the harness, and Detection's numb
 - `per_repo: 15` injects every catalog snippet once per repository. The generator takes the least-used snippet per
   style, so 15 calls are 5 per style.
 - `decoys: equal` injects as many decoys.
-- With three repositories per language every (snippet, style) cell of a language is filled three times.
+- With three repositories per language every snippet of a language is injected three times, each time in one
+  style drawn per repository, so a (snippet, style) cell holds 0 to 3 mutants.
 - With the 10 eligible tools that is 9 x 31 variants x 10 tools = 2790 results, 1953 of them supported scans (Java
-  7, Python 8, Go 9 tools).
+  6, Python 7, Go 8 tools).
 - `mutation-smoke` runs first.
 
 ```sh
@@ -206,6 +229,7 @@ Each spec is one `experiments/<name>.yaml`. An example with every field:
 
 ```yaml
 name: corpus-example       # [A-Za-z0-9._-]
+description: what the experiment is for   # one line, shown by `make experiment-list` and in the summary
 tools: [cbomkit, cdxgen, cryptobomforge, cryptoscan]
 repetitions: 3             # run_index 1..n per (repo, variant, tool)
 tool_languages:            # optional: narrow a tool to these languages in this experiment, by hand (e.g. after
@@ -235,14 +259,15 @@ mutation:                  # optional: every repo also gets mutants as variants 
 
 Rerunning a spec is resumable:
 
-- Runs whose `run<i>.meta.json` exists are skipped.
+- Runs whose `run<i>.meta.json` exists are skipped; an unreadable one (an interrupted write) is run again.
 - Commits come from the experiment's `_experiment.yaml` ([the record](#the-record-which-repos-an-experiment-used)).
-- Jobs still pending from an interrupted run are collected (`--requeue-pending` reissues them).
+- Jobs still pending from an interrupted run are collected. A pending job that no queue, no busy worker and no
+  result list holds (its worker was killed mid-job) is queued again; `--requeue-pending` reissues all of them.
 
 | Option or command | What it redoes |
 |---|---|
 | `ARGS=--retry-failed` | stored runs whose status is not `ok` |
-| `ARGS="--rerun <tool>[,<tool>]"` | every stored run of those tools, whatever its status (after a worker change, e.g. `--rerun cdxgen,cryptobomforge`) |
+| `ARGS="--rerun <tool>[,<tool>]"` | every stored run of those tools, whatever its status, unsupported markers included (the language scope is decided again), and their jobs still pending from an interrupted run (after a worker change, e.g. `--rerun cdxgen,cryptobomforge`) |
 | `ARGS=--overwrite-old` | the whole spec as if it had never run |
 | `make experiment-delete NAME=<exp>` | nothing: it removes the experiment folder and cancels the experiment's jobs |
 
@@ -256,7 +281,7 @@ rerun scans the same snapshots and repeats the results.
 
 ### Mutants (`mutation:`)
 
-For every repo of a spec with a `mutation:` block the runner makes `per_repo` insertion mutants before anything is
+For every repo of a spec with a `mutation:` block the runner makes `per_repo` mutants with an injected call before anything is
 enqueued (`mutation/mutants.py`).
 
 - **What a mutant is.** One catalog snippet (`mutation/catalog/{java,python,go}.yaml`, by the repo's `language`) in
@@ -266,7 +291,8 @@ enqueued (`mutation/mutants.py`).
   and AES snippets, Go 1.24 or `golang.org/x/crypto` for Go's PBKDF2. Dependency files are never edited.
 - **Pinned like the commits.** `mutants.json` pins the mutants like `_experiment.yaml` pins the commits. A resumed
   run keeps them (a changed `mutation:` block is ignored with a note) and rebuilds missing branches with the same
-  SHA from the recorded inserts. `--overwrite-old` makes them again, the same ones.
+  SHA from the recorded inserts. `--overwrite-old` makes them again, the same ones, and
+  `make experiment-verify-mutants NAME=<exp>` checks that without touching the experiment.
 - **What is recorded per mutant.** The snippet, style, catalog version, file, host (name, line, number of callers
   by name), the line naming the algorithm (`call_line`), the related lines, the inserted spans, the line shifts, the
   inserts, the expected record and the patch.
@@ -323,7 +349,9 @@ The record `_experiment.yaml` carries `stratum`, `crypto_apis` and `topics` per 
 Next to the corpus file, `<corpus>-frame.yaml` holds the populations themselves (every enumerated repo of every
 cell, its query and the search date) and the crypto checks by commit.
 
-- The draw can be verified offline: frame + seed -> sample.
+- The draw follows from frame and seed alone: frame + seed -> sample. The build itself makes one GitHub API check
+  before it starts; the offline replay of the committed corpus is a test,
+  `uv run pytest tests/test_corpus.py -k committed_corpus`.
 - A rebuild with `--frame` draws another `--per-cell` or `--seed` from the same population without a search
   request. On one frame the smaller quota's sample is inside the larger one's.
 - A check is reused while the repo's default branch is at the same commit.
@@ -340,7 +368,7 @@ cell, its query and the search date) and the crypto checks by commit.
 
 **A frozen redraw** (`--frame <frame> --as-of <moment>`, 2026-11-18) repeats a draw instead of moving it.
 
-- Every repository the frame holds a check for keeps that commit and that result, with no request at all.
+- Every repository the frame holds a check for keeps that commit and that result, with no request for it.
 - A candidate the first draw never reached is pinned at the last commit of its default branch at or before the
   moment (by committer date) and checked at that commit.
 - Frame, seed and exclusions then give the same corpus on any day, which a test checks for the paper's
@@ -443,8 +471,8 @@ Joining and leaving a run:
   `make experiment-collect` resumes it.
 - `--no-wait` enqueues only the first wave; after `make experiment-collect NAME=<exp>` rerun `run` for the next
   one.
-- Jobs left pending by an interrupted run are already in the queues and are collected in wave 1 regardless of the
-  budget.
+- Jobs left pending by an interrupted run are collected in wave 1 regardless of the budget; those that no queue or
+  worker holds any more are queued again first.
 
 ### The stack board
 
@@ -508,7 +536,9 @@ The laptop prepares code and analyzes copied exports; the VM runs the batches wi
   and the git server (`GITSERVER_MEMORY`, 16g, which leaves room for the concurrent full clones of CBOMkit
   replicas).
 - On the VM the caps of every container an experiment feeds, replicas included, plus those of the services stay
-  within its RAM (corpus-main, without replicas: 121 of 121.5 GiB). Every job can then reach its cap at the same
+  within its RAM (corpus-main, without replicas: the ten tools' 94 GiB plus the git server 16, the runner 8, the
+  coordinator 2 and Redis 1 make 121 of 121.5 GiB; the UI's similarity matcher `misc-pyqun`, 4 GiB, comes on top
+  and idles during a batch run). Every job can then reach its cap at the same
   time, a tool's reported peak is its own and not our limit's, and the kernel never has to pick Redis or the git
   server for an OOM kill.
 - CBOMkit's limit is set by its Java heap (`JAVA_OPTS` `-Xmx`, 4 GiB below the container's limit). A full heap ends
@@ -589,11 +619,11 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 
 **The summary, `_SUMMARY.md`**
 
-- Markdown tables for a first look: runs per tool, the micro inclusion matrix and recall at two levels, who finds
+- Markdown tables for a first look: runs per tool, the bar exam's verdicts and recall at two levels, who finds
   each micro asset, fill rates and spec issues, the L0-L4 ladder, how many tools report each algorithm per
   repository, the list of files. LLM token counts and costs appear only where an LLM worker ran.
-- Its Preamble ends with the repositories the record names, each linked to GitHub at its pinned commit, folded into
-  one column per language, or flat with the size when the corpus builder recorded one.
+- Its Preamble ends with the repositories the record names: their counts per language and size stratum, then a
+  folded list of every repository, linked to GitHub at its pinned commit, with its files and sizes.
 - It is rendered from the CSV files and the record, so it never shows anything they don't hold.
   `python -m analysis.summary <exp>/_ANALYSIS/` rebuilds it from an export.
 - Its numbers carry `'` between thousands (13'043); the CSVs keep plain numbers.
@@ -611,7 +641,8 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 **The key numbers as macros, `val_<experiment>.tex`**
 
 Written next to the tables: the paper's key numbers as LaTeX macros, named by the first part of the experiment's
-name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`).
+name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). The file name has underscores for the hyphens
+(`val_corpus_main.tex`), and every macro ends in `\xspace`, so the paper loads `xspace` besides `siunitx`.
 
 | Macro | Prints | Use |
 |---|---|---|
@@ -649,7 +680,6 @@ tool's adapter spec, as described in
 | `_ANALYSIS/coverage-run<i>.csv` | fill rates per tool and dimension |
 | `_ANALYSIS/units-run<i>.csv`, `units-repo-run<i>.csv` | how a tool packages its findings: assets, records, items |
 | `_ANALYSIS/sources-run<i>.csv` | where each value came from |
-| `_ANALYSIS/registry-run<i>.csv` | the delta to the CycloneDX registry |
 | `_ANALYSIS/conformance-run<i>.csv` | spec issues per tool and kind |
 
 Their columns: [Table reference](#table-reference).
@@ -679,9 +709,9 @@ Their columns: [Table reference](#table-reference).
   | Asset type | Its own fields |
   |---|---|
   | algorithm | primitive, parameter (parameter set or curve), mode, padding, functions, OID, security levels |
-  | key | type, size, algorithm, format |
+  | related-crypto-material | type, size, algorithm, format, secured by |
   | certificate | subject, issuer, validity, signature algorithm, public key, format |
-  | protocol | type, version, cipher suites |
+  | protocol | type, version, cipher suites, crypto refs |
 
 - Algorithm assets have no dedicated key-size field.
 - The share is given for the standard fields and, where the normalizer reads such a value, for any source. Any
@@ -709,13 +739,14 @@ Their columns: [Table reference](#table-reference).
 `levels <exp>` computes the normalization ladder (L0-L4, see
 [the ladder](../analysis/README.md#normalization-from-a-cbom-to-records)): per repository the items each tool
 reports (`analysis/README.md` "Units"), and the share that another tool also reports. Tools that share their
-detection logic count as one (`voter_group` in `common/tools.yaml`). It prints a tools x levels table and writes two
+detection logic count as one (`voter_group` in `common/tools.yaml`). It prints a tools x levels table and writes three
 files.
 
 | File | Content |
 |---|---|
 | `_ANALYSIS/levels-run<i>.csv` | the confirmed share per tool and level |
 | `_ANALYSIS/items-run<i>.csv` | one row per (snapshot, variant, tool, item): the basis for UpSet plots and the tools-per-item distribution. It is location-free, so every tool takes part |
+| `_ANALYSIS/registry-run<i>.csv` | the delta to the CycloneDX registry (Normalization) |
 
 | Option | Effect |
 |---|---|
@@ -926,7 +957,7 @@ The commands write to the experiment's folder on the volume. `run1` is repetitio
 │
 ├── runs.csv                     # tables: one row per stored run (all repetitions)
 ├── runtime.csv                  # tables: per tool and language, how long its scans take (Content)
-├── tools.csv                    # tables: per tool that ran, vendor, project page, how it is shipped, engine and approach, version and its page
+├── tools.csv                    # tables: per tool that ran, its name, vendor, project page, how it is shipped, approach, version and its page, languages, citation key
 │
 ├── records-run1.csv             # tables: one row per normalized record
 ├── normalize.json               # normalize: diagnostics per tool over every run (sources, spec issues, conflicts)
@@ -935,12 +966,12 @@ The commands write to the experiment's folder on the volume. `run1` is repetitio
 ├── units-run1.csv               # tables: per tool assets, records, items and how they relate (packaging)
 ├── units-repo-run1.csv          # tables: per (tool, repo) assets, records, items
 ├── sources-run1.csv             # tables: per tool and dimension, where the value came from
-├── registry-run1.csv            # tables: the delta to the CycloneDX registry (Normalization)
+├── registry-run1.csv            # levels: the delta to the CycloneDX registry (Normalization)
 │
 ├── schema-run1.csv              # schema (Content): one row per CBOM: declared version, valid, errors, error kinds
 ├── conformance-run1.csv         # tables: spec issues per tool and kind
-├── meaningful-run1.csv          # schema (Content): per tool and dimension, assets with a value from standard fields / any
-├── traceability-run1.csv        # schema (Content): per (snapshot, tool): located, existing, in range, strong
+├── meaningful-run1.csv          # schema (Content): per tool, asset type and dimension, assets with a value from standard fields / any
+├── traceability-run1.csv        # schema (Content): per (snapshot, tool, asset type): located, existing, in range, strong
 │
 ├── levels-run1.csv              # levels: confirmed share per tool at normalization levels L0-L4
 ├── items-run1.csv               # levels: which items each tool reports per repository, with the tools matching at each level
@@ -957,15 +988,16 @@ The commands write to the experiment's folder on the volume. `run1` is repetitio
 ├── micro-items-run1.csv         # tables: one row per (micro project, tool, expected item)
 ├── micro-run1.json              # micro (the standalone command): per (project, tool), status, verdict, recalls, precision, F1, hits, misses, false sites and decoys
 │
-├── mutants.csv                  # tables: one row per mutant; only with a mutation: block
-├── mutation.csv                 # tables: one row per (mutant, tool)
-├── mutation-rates.csv           # tables: detection rates per tool, language, style and dimension
-├── mutation-scores.csv          # tables: recall, precision and F1 per tool, language and style
-├── bridge-run1.csv              # tables: Detection against Agreement
+├── mutants.csv                  # report, only with a mutation: block: one row per mutant
+├── mutation.csv                 # report: one row per (mutant, tool)
+├── mutation-rates.csv           # report: detection rates per tool, language, style and dimension
+├── mutation-scores.csv          # report: recall, precision and F1 per tool, language and style
+├── bridge-run1.csv              # report: Detection against Agreement
 │
 ├── groups-raqun-run1.csv        # tables, only with --raqun: RaQuN's groups (with members-/agreement-raqun-run1.csv)
 ├── matchlevels-raqun-run1.csv   # tables, only with --raqun: RaQuN per level, the columns of matchlevels-run1.csv
-└── matchers-raqun-run1.csv      # tables, only with --raqun: exact vs RaQuN per repository (co-membership pair Jaccard)
+├── matchers-raqun-run1.csv      # tables, only with --raqun: exact vs RaQuN per repository (co-membership pair Jaccard)
+└── raqun-L0-run1.csv …          # tables, only with --raqun: RaQuN's groups per level, raqun-L0-run1.csv to raqun-L4-run1.csv
 ```
 
 ### Table reference
@@ -987,7 +1019,7 @@ file.
 | `registry-run<i>.csv` | per tool, from the records | addition of `algorithms.yaml`, unit under no family, table of the identifier layer |
 | `conformance-run<i>.csv` | per tool, from the records | (tool, scope, issue kind) |
 | `schema-run<i>.csv` | Content, see [`schema`](#schema) | CBOM |
-| `meaningful-run<i>.csv` | Content, see [`schema`](#schema) | (tool, asset type, field) |
+| `meaningful-run<i>.csv` | Content, see [`schema`](#schema) | (tool, asset type, dimension) |
 | `traceability-run<i>.csv` | Content, see [`schema`](#schema) | (snapshot, tool, asset type) |
 | `levels-run<i>.csv` | the ladder | (dimension, level, tool) |
 | `items-run<i>.csv` | the ladder | (snapshot, variant, tool, item) |
@@ -1007,7 +1039,7 @@ file.
 | `mutation.csv` | Detection | (mutant, tool) |
 | `mutation-rates.csv` | Detection | (tool, language, style or `all`, dimension) |
 | `mutation-scores.csv` | Detection | (tool, language, style or `all`) |
-| `bridge-run<i>.csv` | Detection against Agreement | (language, tool) cells and per language `all` |
+| `bridge-run<i>.csv` | Detection against Agreement | per language its (language, tool) cells and a `tool=all` row, then every cell again under `language=all` and the pooled row (filter `tool != 'all'` and drop duplicates for the cells) |
 
 The tables of run i (`-run<i>`) read the original variants of that repetition, unless noted.
 
@@ -1073,13 +1105,15 @@ preamble's "Memory limits", with every run that may have failed for memory liste
 <details>
 <summary><code>tools.csv</code></summary>
 
-- vendor, url.
+- tool, name (as the paper writes it), vendor, url.
 - **shipped:** CLI, server with an API, GitHub Action, HTTP API.
 - **approach:** a third-party engine named first, else `own engine`, then how it detects. The summary's "Tools".
 - **version:** the version the paper reports, the tool's own: its release, or 7 characters of the pinned commit
   without one.
 - **version_url:** the page that shows it: the release, else the tag, the commit or the package version; the
   paper's citation. Linked in the summary's "Tool versions", which also checks every run recorded it.
+- **languages:** the languages it declares (`common/tools.yaml`), `;`-joined.
+- **cite:** the paper's citation key.
 
 </details>
 
@@ -1088,7 +1122,10 @@ preamble's "Memory limits", with every run that may have failed for memory liste
 <details>
 <summary><code>records-run&lt;i&gt;.csv</code></summary>
 
-- snapshot, variant, tool, run.
+- repo, snapshot, commit, variant, language, tool, run.
+- component, name: the asset's index and name in the CBOM.
+- file, line, line_end: the location; in_scope, file_exists: first-party code, and present in the snapshot.
+- context, ambiguous: the API context the name was read with, and whether the name lists several algorithms.
 - **location_kind:** `line`, `window`, `import`, `file`, `none`, `unread`.
 - **record_id:** `<tool>:<component>:<occurrence>`.
 - **site_id:** `<tool>:<file>:<line>` when located.
@@ -1198,7 +1235,7 @@ The delta to the CycloneDX registry (Normalization). Three kinds of rows:
 - **confirmed_strict:** confirmed without the attached generic reports.
 - **multi_unit_clusters:** clusters whose members span several L4 identities.
 - Tool `all` pools every tool.
-- `dimension` is `algorithm` or a parameter: key_size, mode, padding, curve, digest, which exist from L2 on.
+- `dimension` is `algorithm` or a parameter: key_size, mode, padding and curve exist from L2 on, digest from L3 on.
 
 `items-run<i>.csv`:
 
@@ -1230,6 +1267,7 @@ records at one call site.
 - **units, n_units:** L4 identities of the members.
 - **Repo scope:** located_voters, colocated_voters.
 - **Site scope:** file, line_min, line_max, parent.
+- n_elements, similarity: RaQuN's columns, empty for the exact matcher.
 
 </details>
 
@@ -1264,8 +1302,8 @@ records at one call site.
 - share_k2plus.
 - **`<dim>_groups` and `<dim>_agree`** for key_size, mode, padding, curve, digest: groups with 2+ tools reporting a
   value admitted at the level, and the share where all agree.
-- **location_groups, location_agree:** groups with 2+ tools that give a location, and the share with 2+ at one call
-  site.
+- **location_groups, location_agree:** groups with 2+ tools that give a location, and the share where all of them
+  point at one call site (the same file, each line within the window of the next), as all agree for a parameter.
 
 </details>
 
@@ -1438,7 +1476,7 @@ groups.query("scope == 'repo'")["voter_groups"].value_counts()   # tools per ite
 groups["tools"].str.split(";")          # list cells
 
 micro = pd.read_csv("_ANALYSIS/micro-run1.csv")
-micro.pivot(index="tool", columns="language", values="lenient")      # the inclusion matrix
+micro.pivot(index="tool", columns="language", values="lenient")      # the bar exam per tool and language
 items = pd.read_csv("_ANALYSIS/items-run1.csv")
 items.drop_duplicates(["snapshot", "variant", "unit"])["k_L4"].value_counts()   # tools per item at L4
 ```

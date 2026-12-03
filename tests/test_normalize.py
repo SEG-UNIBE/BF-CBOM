@@ -194,6 +194,9 @@ def test_relative_location():
     assert relative_location("./src/a.py") == "src/a.py"
     assert relative_location("/tmp/x/repo/src/a.py") == "src/a.py"
     assert relative_location("/abs/elsewhere/a.py") == "/abs/elsewhere/a.py"
+    # a repository's own `repo` directory is no clone marker (sigstore/scaffolding's tools/tuf/pkg/repo/repo.go)
+    assert relative_location("tools/tuf/pkg/repo/repo.go") == "tools/tuf/pkg/repo/repo.go"
+    assert relative_location("/tmp/cradar-1/repo/tools/tuf/pkg/repo/repo.go") == "tools/tuf/pkg/repo/repo.go"
 
 
 # ----- tool specs on real outputs -----
@@ -708,7 +711,7 @@ def test_coverage_and_units_count_assets_records_and_items():
     assert (rows["mode"]["reported"], rows["location"]["reported"]) == (1, 1)  # once per asset, not five times
     (u,) = unit_rows([n])
     assert (u["assets"], u["records"], u["items"], u["records_per_asset_max"]) == (3, 7, 2, 5)  # AES, RSA; the API none
-    assert (u["multi_occurrence_share"], u["unlocated_share"]) == (round(1 / 3, 3), round(2 / 3, 3))
+    assert (u["multi_occurrence_share"], u["unlocated_share"]) == pytest.approx((1 / 3, 2 / 3))
     (v,) = unit_rows([normalize_cbom(_bom(*one_per_place), "cipherradar")])
     assert (v["assets"], v["records"], v["items"], v["assets_per_item"]) == (2, 2, 1, 2.0)  # two components, one item
     m = normalize_cbom(_bom(*one_per_place), "cbomkit")  # the same tool on a second repository

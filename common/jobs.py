@@ -59,7 +59,6 @@ def tool_supports(
     if only is not None and lang and lang not in {normalize_language(str(x)) for x in only}:
         return False
     languages = entry.get("languages")
-    lang = normalize_language(language)
     if not languages or not lang:
         return True
     return lang in {normalize_language(str(x)) for x in languages}

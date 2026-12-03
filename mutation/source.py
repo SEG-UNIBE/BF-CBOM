@@ -8,6 +8,7 @@ dependency file above it (pyproject.toml, requirements*.txt, setup.py, setup.cfg
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -23,7 +24,8 @@ class SourceError(RuntimeError):
 
 
 def _git(bare: Path, *args: str, data: bytes | None = None) -> bytes:
-    proc = subprocess.run(["git", "-C", str(bare), *args], input=data, capture_output=True)
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}  # as mutants.git_env
+    proc = subprocess.run(["git", "-C", str(bare), *args], input=data, capture_output=True, env=env)
     if proc.returncode != 0:
         raise SourceError(f"git {' '.join(args[:2])} failed: {proc.stderr.decode(errors='replace').strip()[-300:]}")
     return proc.stdout

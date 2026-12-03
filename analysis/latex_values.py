@@ -31,7 +31,7 @@ import yaml
 from common.experiment import spec_path
 
 from .summary import PAPER_LANGUAGES
-from .summary_blocks import LEVEL_ORDER, _float, _int, _true, read_csv
+from .summary_blocks import LEVEL_ORDER, _float, _int, _true, fixed, read_csv
 
 FILE_PREFIX = "val_"
 _LANGUAGES = {lang.lower(): lang for lang in PAPER_LANGUAGES}
@@ -60,8 +60,8 @@ def _lang(row: dict) -> str:
 
 
 def _share(part: float, whole: float) -> str:
-    """A share as a fraction with two decimals, as in the tables."""
-    return f"{part / whole:.2f}"
+    """A share as a fraction with two decimals, rounded once from the counts, as in the tables."""
+    return fixed(part / whole, 2)
 
 
 def _from(source: str):
@@ -184,8 +184,8 @@ def detection(mutants: list[dict], scores: list[dict]) -> list[Value]:
     f1 = [f for s in scores if s.get("style") == "all" and _lang(s) and (f := _float(s.get("f1"))) is not None]
     if f1:
         v = _from("mutation-scores.csv")
-        out += [v("FscoreMin", f"{min(f1):.2f}", "lowest F1 of a tool in a language"),
-                v("FscoreMax", f"{max(f1):.2f}", "highest F1 of a tool in a language")]  # fmt: skip
+        out += [v("FscoreMin", fixed(min(f1), 2), "lowest F1 of a tool in a language"),
+                v("FscoreMax", fixed(max(f1), 2), "highest F1 of a tool in a language")]  # fmt: skip
     return out
 
 

@@ -228,7 +228,7 @@ def test_delete_removes_the_folder_and_what_redis_holds_for_the_experiment(world
     assert not r.exists(experiment_cmd._status_key("e-fake"), experiment_cmd._pending_key("e-fake"))
 
 
-def test_mutation_block_runs_originals_and_mutants_and_regenerates_them_identically(world, tmp_path):
+def test_mutation_block_runs_originals_and_mutants_and_regenerates_them_identically(world, tmp_path, monkeypatch):
     src = tmp_path / "upstream" / "mutable"
     (src / "pkg").mkdir(parents=True)
     (src / "pkg" / "core.py").write_text(
@@ -267,6 +267,16 @@ def test_mutation_block_runs_originals_and_mutants_and_regenerates_them_identica
     assert again.exit_code == 0, again.output
     assert ex.load_mutants(exp)["repos"] == manifest["repos"]  # regenerated from scratch: deterministic
     assert len(world["workers"].seen) == 20
+
+    # verify-mutants makes them again in a copy of the mirror and compares
+    monkeypatch.setattr(experiment_cmd, "GIT_MIRROR_DIR", tmp_path / "mirrors")
+    verified = _run(["verify-mutants", "mutation-fake"])
+    assert verified.exit_code == 0 and "all 4 mutants of 1 repositories made again, identical" in verified.output
+    edited = ex.load_mutants(exp)
+    edited["repos"]["o/mutable"]["mutants"][1]["commit"] = "0" * 40
+    ex.save_mutants(exp, edited)
+    differs = CliRunner().invoke(experiment_cmd.experiment_app, ["verify-mutants", "mutation-fake"])
+    assert differs.exit_code == 1 and "commit" in differs.output
 
 
 def test_live_replicas_count_each_workers_containers_from_their_heartbeats():
@@ -316,3 +326,89 @@ def test_board_names_the_running_job_its_time_what_waits_and_what_failed(monkeyp
     item = {t.description.strip(): t.fields["item"] for t in progress._live.tasks}
     assert item["t1"].startswith("o/big · run1 · 1:02:0") and item["t1"].endswith(" · 1 queued · 1 error")
     assert item["t2"] == "wave 2" and item["results"] == "wave 1/2 · 1 error"
+
+
+def _stale(world, job_id: str, tool: str = "t1"):
+    """A pending descriptor of an earlier session for o/first, as `experiment run` leaves it in Redis."""
+    exp = world["results"] / "e-fake"
+    snap = next(s for s in experiment_cmd.resolve_snapshots(ex.load_spec(world["spec"]), exp)
+                if s.full_name == "o/first")  # fmt: skip
+    job = ex.PlannedJob(job_id=job_id, snapshot=snap, tool=tool, run_index=1)
+    world["redis"].hset(experiment_cmd._pending_key("e-fake"), job_id, experiment_cmd._descriptor(job))
+    world["redis"].hset(experiment_cmd.JOB_ROUTING_KEY, job_id, experiment_cmd._route_key("e-fake"))
+    return job
+
+
+def test_a_resumed_run_queues_again_a_job_no_worker_holds(world, monkeypatch):
+    spec, results, r = world["spec"], world["results"], world["redis"]
+    monkeypatch.setattr(experiment_cmd, "LOST_SETTLE_SEC", 0.1)
+    assert _run(["run", str(spec), "--idle-timeout", "20"]).exit_code == 0
+    exp = results / "e-fake"
+    cbom, meta = _stale(world, "lost-job").paths(exp)  # the worker container was killed while it ran the job
+    meta.unlink()
+    cbom.unlink()
+    out = _run(["run", str(spec), "--idle-timeout", "20"])
+    assert out.exit_code == 0, out.output
+    assert "1 pending job(s) were in no queue and with no live worker" in out.output
+    assert "1 still pending from an earlier run, 0 to enqueue" in out.output
+    assert meta.exists() and json.loads(meta.read_text())["job_id"] == "lost-job" and len(world["workers"].seen) == 5
+    assert not r.hexists(experiment_cmd._pending_key("e-fake"), "lost-job")
+
+
+def test_a_job_in_a_queue_or_in_a_live_workers_hands_is_not_lost(monkeypatch):
+    monkeypatch.setattr(experiment_cmd, "LOST_SETTLE_SEC", 0.0)
+    r = fakeredis.FakeRedis(decode_responses=True)
+    snap = ex.Snapshot(full_name="o/r", source_url="u", branch="main", commit="c", variant="original",
+                       variant_commit="c", scan_url="s", scan_branch="b")  # fmt: skip
+    jobs = {jid: ex.PlannedJob(job_id=jid, snapshot=snap, tool="t1", run_index=1) for jid in ("queued", "busy", "gone")}
+    r.rpush("jobs:t1", jobs["queued"].instruction().to_json())
+    publish_heartbeat(r, "t1", "busy", "busy")
+    assert list(experiment_cmd._lost_jobs(r, "e", jobs)) == ["gone"]
+    r.rpush("results:exp:e", JobResult(job_id="gone", status="ok", repo_info=snap.repo_info(), json="{}").to_json())
+    assert experiment_cmd._lost_jobs(r, "e", jobs) == {}  # its result is on the way
+
+
+def test_rerun_cancels_the_tools_jobs_of_an_earlier_session(world):
+    spec, r = world["spec"], world["redis"]
+    assert _run(["run", str(spec), "--idle-timeout", "20"]).exit_code == 0
+    _stale(world, "old-image-job")  # queued before the worker was rebuilt
+    out = _run(["run", str(spec), "--idle-timeout", "20", "--rerun", "t1"])
+    assert out.exit_code == 0, out.output
+    assert "--rerun: removed 2 stored run(s) of t1" in out.output and "0 still pending" in out.output
+    assert not r.hexists(experiment_cmd._pending_key("e-fake"), "old-image-job")
+    assert [t for t, _ in world["workers"].seen[4:]] == ["t1", "t1"]
+
+
+def test_an_ok_run_with_oom_kills_is_shown_and_counted_as_oom(tmp_path):
+    r = fakeredis.FakeRedis(decode_responses=True)
+    snap = ex.Snapshot(full_name="o/r", source_url="u", branch="main", commit="c" * 40, variant="original",
+                       variant_commit="c" * 40, scan_url="s", scan_branch="b")  # fmt: skip
+    job = ex.PlannedJob(job_id="j", snapshot=snap, tool="cdxgen", run_index=1)
+    raw = JobResult(job_id="j", status="ok", repo_info=snap.repo_info(), json="{}", oom_kills=1).to_json()
+    done = experiment_cmd._store(r, "e", tmp_path, {"j": job}, raw, 0, 1, None, None)
+    assert done == 1 and r.hget(experiment_cmd._status_key("e"), "failed_jobs") == "1"
+
+
+def test_export_writes_no_zip_when_the_report_fails(world, tmp_path, monkeypatch):
+    from misc.cli import analysis_cmd
+
+    spec, results = world["spec"], world["results"]
+    assert _run(["run", str(spec), "--idle-timeout", "20"]).exit_code == 0
+    dest = tmp_path / "out"
+    assert _run(["export", "e-fake", "--dest", str(dest), "--no-report"]).exit_code == 0
+    good = (dest / "e-fake.zip").read_bytes()
+    (results / "e-fake" / "_ANALYSIS.tmp").mkdir()  # a report under construction
+    (results / "e-fake" / "_ANALYSIS.tmp" / "x.csv").write_text("a\n")
+
+    def fail(exp_dir, **kw):
+        raise RuntimeError("worker process killed")
+
+    monkeypatch.setattr(analysis_cmd, "run_report", fail)
+    failed = CliRunner().invoke(experiment_cmd.experiment_app, ["export", "e-fake", "--dest", str(dest)])
+    assert failed.exit_code == 1 and "no ZIP written" in failed.output
+    assert (dest / "e-fake.zip").read_bytes() == good  # the earlier ZIP stays
+    every = CliRunner().invoke(experiment_cmd.experiment_app, ["export", "--all", "--dest", str(dest)])
+    assert every.exit_code == 1 and "their report failed: e-fake" in every.output
+    assert _run(["export", "e-fake", "--dest", str(dest), "--no-report"]).exit_code == 0
+    names = zipfile.ZipFile(dest / "e-fake.zip").namelist()
+    assert not any(".tmp" in n for n in names) and not list(dest.glob("*.tmp"))

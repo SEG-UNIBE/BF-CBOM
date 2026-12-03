@@ -41,7 +41,7 @@ def _in_one(member_of_a: dict[str, str], member_of_b: dict[str, str], records: s
     by_group: dict[str, set[str]] = defaultdict(set)
     for rid in records:
         by_group[member_of_a[rid]].add(member_of_b[rid])
-    return round(sum(len(bs) == 1 for bs in by_group.values()) / len(by_group), 3) if by_group else None
+    return sum(len(bs) == 1 for bs in by_group.values()) / len(by_group) if by_group else None
 
 
 def compare(groups_a: list[MatchGroup], groups_b: list[MatchGroup], name_a: str, name_b: str) -> dict:
@@ -59,7 +59,7 @@ def compare(groups_a: list[MatchGroup], groups_b: list[MatchGroup], name_a: str,
         "pairs_a": pairs_a,
         "pairs_b": pairs_b,
         "pairs_both": both,
-        "pair_jaccard": round(both / union, 3) if union else None,
+        "pair_jaccard": both / union if union else None,
         "a_in_one_b": _in_one(a, b, common),
         "b_in_one_a": _in_one(b, a, common),
     }

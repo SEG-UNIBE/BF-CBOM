@@ -4,7 +4,7 @@ Online, xbom adds the semgrep.dev rule sets `r/java.lang.security` and `r/python
 `r/python.lang.security.audit.insecure-hash-algorithms`, has no rules in semgrep-rules). Those rule sets are
 directories of the semgrep-rules repository. This script takes them whole from a pinned checkout, as xbom
 would get them (`java.lang.security` also holds XSS/SQL/cookie rules, which xbom then reports as crypto
-assets: that is the tool's behaviour, kept on purpose), and gives every rule its registry id
+assets: that is the tool's behavior, kept on purpose), and gives every rule its registry id
 (`<dir.dotted>.<file>.<id>`).
 
 Usage: python freeze_rules.py <semgrep-rules checkout> <out dir>

@@ -37,7 +37,7 @@ from mutation.catalog import load_catalog
 from . import latex_values
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
-from .summary_blocks import LEVEL_ORDER, _float, _int, _true, read_csv
+from .summary_blocks import LEVEL_ORDER, _float, _int, _true, fixed, read_csv, signed
 from .summary_rqs import GAP_TEXT, MATCH_DIMS
 from .tables import LOCATION_KINDS
 
@@ -149,7 +149,7 @@ def _count(v) -> Tex:
 
 def _number(v, digits: int = 1) -> Tex:
     f = _float(v)
-    return DASH if f is None else _num(f"{f:.{digits}f}")
+    return DASH if f is None else _num(fixed(f, digits))
 
 
 def _seconds(column: list) -> list[Tex]:
@@ -160,9 +160,9 @@ def _seconds(column: list) -> list[Tex]:
 
 
 def _share(v) -> Tex | str:
-    """A share as a fraction with two decimals, as everywhere in the summary."""
+    """A share as a fraction with two decimals, rounded once (`fixed`), as everywhere in the summary."""
     f = _float(v)
-    return DASH if f is None else f"{f:.2f}"
+    return DASH if f is None else fixed(f, 2)
 
 
 def _ratio(part, whole) -> Tex | str:
@@ -174,7 +174,7 @@ def _interval(v, low, high) -> Tex | str:
     f, lo, hi = _float(v), _float(low), _float(high)
     if f is None:
         return DASH
-    return f"{f:.2f} [{lo:.2f}, {hi:.2f}]" if lo is not None and hi is not None else f"{f:.2f}"
+    return f"{fixed(f, 2)} [{fixed(lo, 2)}, {fixed(hi, 2)}]" if lo is not None and hi is not None else fixed(f, 2)
 
 
 def _median(values: list[float]) -> float | None:
@@ -525,7 +525,7 @@ def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: 
 def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
     """What a scan costs (runtime.csv): the median wall time per language, then over every repository the p90 time,
     the timeouts, the median and largest peak memory and the median cores kept busy."""
-    every = {r["tool"]: r for r in runtime if r["language"] == "all" and r.get("median_sec")}
+    every = {r["tool"]: r for r in runtime if r["language"] == "all"}  # a tool without an ok run keeps its time-outs
     if not every:
         return None
     by = {(r["tool"], _language(r["language"])): r for r in runtime}
@@ -656,7 +656,7 @@ def ladder(levels: list[dict], names: dict[str, str]) -> Table | None:
 
     def row(label, tool: str) -> list:
         shares = [_float(by.get((tool, lv), {}).get("share")) for lv in lvls]
-        gain = f"{shares[-1] - shares[0]:+.2f}" if shares[0] is not None and shares[-1] is not None else DASH
+        gain = signed(shares[-1] - shares[0], 2) if shares[0] is not None and shares[-1] is not None else DASH
         return [label, _count(by.get((tool, lvls[0]), {}).get("items")), *(_share(s) for s in shares), gain]
 
     tools = _order({r["tool"] for r in rows_in if r["tool"] != "all"}, names)
@@ -717,8 +717,7 @@ def _dimension_cells(row: dict, d: str) -> list:
 
 def dimensions(match: list[dict]) -> Table | None:
     """Agreement per dimension at the top level (matchlevels-run<i>.csv): the groups where at least two voter groups
-    give the value, and the share where all of them give the same (for the location: two point at the same call
-    site)."""
+    give the value, and the share where all of them give the same (for the location: all point at one call site)."""
     row = _top(match)
     if row is None:
         return None

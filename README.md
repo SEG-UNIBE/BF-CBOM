@@ -53,7 +53,7 @@ It also offers **benchmarking capabilities** to orchestrate batch CBOM generatio
 
 BF-CBOM integrates 13 CBOM generator tools for side-by-side comparisons (14 workers: CBOMkit in both of its official distributions).
 Each generator brings a unique methodology for detecting and cataloging cryptographic assets.
-Every tool runs at a pinned version, the latest stable release of 30 October 2026 ([`docs/tool-versions.md`](docs/tool-versions.md)).
+Every tool runs at a pinned version: the latest stable release published by 30 October 2026, or the default branch's commit of that day for a tool without releases ([`docs/tool-versions.md`](docs/tool-versions.md)).
 A bar exam on generated micro projects decides which tools take part in the experiments: Cryptarium, qelens and qScan stay below its bar and run on the micro projects only, and cdxgen passes it in Go only ([`experiments/README.md`](experiments/README.md)).
 
 - **[`CBOMKit`](https://github.com/cbomkit/cbomkit)**:
@@ -73,7 +73,7 @@ Santander Security Research's CLI tool that turns CodeQL SARIF output into a CBO
 CyberSecurity NonProfit's pattern-based scanner (Apache-2.0) with a catalog of 90+ crypto patterns across 15+ languages; emits CycloneDX 1.6 CBOMs with code locations. Run with `--include-quantum-safe`, since it otherwise leaves out AES, SHA-2, HMAC and PBKDF2.
 
 - **[`pqcheck`](https://github.com/Rafael-Ryu/pqcheck)**:
-tree-sitter scanner for Python and Go (Apache-2.0) with a bundled go/types analyser; native CycloneDX 1.6 with file and line per asset.
+tree-sitter scanner for Python and Go (Apache-2.0) with a bundled go/types analyzer; native CycloneDX 1.6 with file and line per asset.
 
 - **[`Q-DARPAN`](https://github.com/RohanExploit/q-darpan)**:
 tree-sitter scanner for Java, Go and C/C++ (Apache-2.0), CycloneDX 1.7. Its locations live in custom properties; the worker copies them into `evidence.occurrences`.
@@ -172,7 +172,7 @@ At minimum set `GITHUB_TOKEN` inside `docker/env/coordinator.env`. In case you d
 
 **🚩 4. Start with Prebuilt Images (recommended)**
 
-Pull the published release images from GHCR and start the stack, without building anything locally:
+Pull the published release images from GHCR (tagged with the local names the stack uses) and start the stack, without building anything locally:
 
 ```bash
 make up-prod-pull
@@ -329,7 +329,7 @@ uv run misc/cli/cli.py
 
 The command prints the CLI's commands and options in the terminal.
 The host CLI reaches the running stack through Redis on `127.0.0.1:6379`.
-Batch experiments, corpus building and analysis are different: they need the Docker volumes and the internal git server, so always start them with `make experiment`, `make corpus` and `make analysis`, which run the same CLI inside the `runner` container.
+Batch experiments and corpus building are different: they need the Docker volumes and the internal git server, so always start them with `make experiment` and `make corpus`, which run the same CLI inside the `runner` container. The analysis of a stored experiment runs there too (`make analysis`); an exported copy can also be analyzed on the host ([experiment guide](experiments/README.md#analysis)).
 
 ### Disk Space
 
@@ -412,7 +412,7 @@ make up-prod NO_CACHE=1  # rebuild every layer from the Dockerfiles and start
 `make clean-docker` keeps the volumes: `redis-data` with your stored inspections, `results-data` with the
 experiments and `git-data` with the git mirrors.
 Run `docker compose down -v` to delete them as well.
-Upstream base images are pinned by digest, so they resolve to the same content even when re-downloaded.
+The services' upstream base images are pinned by digest, so they resolve to the same content even when re-downloaded (the optional builder image of Option 1 by its version tag).
 Verify with `docker images 'bf-cbom/*'` (all freshly created) and `docker history <image>` (one layer per Dockerfile step).
 
 If a build fails with `No space left on device`, run `make clean-cache`: it frees Docker's build cache and dangling images without touching volumes or tagged images.
@@ -421,7 +421,7 @@ If a build fails with `No space left on device`, run `make clean-cache`: it free
 
 The images pulled by `make up-prod-pull` are built by `.github/workflows/images.yml` from `docker-bake.hcl`.
 Run `make release VERSION=<x.y.z>`, commit, then push a matching `v<x.y.z>` tag; the workflow refuses tags that do not match the `VERSION` file.
-Base images, uv and third-party sources are pinned (by digest or commit) inside the Dockerfiles; bump them deliberately.
+Base images, uv and the tools are pinned inside the Dockerfiles (by digest, commit, checksum or registry version, as [`docs/tool-versions.md`](docs/tool-versions.md) lists per tool); bump them deliberately.
 
 ### Formatting, Linting and Tests
 

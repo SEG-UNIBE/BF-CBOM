@@ -154,3 +154,44 @@ def test_no_worker_fails_a_scan_over_its_own_temp_dir_cleanup():
         if "TemporaryDirectory(" in line and "ignore_cleanup_errors=True" not in line
     ]
     assert not bare, bare
+
+
+def _die_unsent(instr: JobInstruction) -> JobResult:
+    time.sleep(1.5)  # past the first 1 s poll, so the parent is inside its slow on_tick when this process dies
+    os._exit(9)
+
+
+def test_job_process_dying_during_a_tick_becomes_error_result():
+    # At EOF the pipe's poll is true and recv raises EOFError: the worker must record an error, not crash
+    res = run_job_with_timeout(_die_unsent, INSTR, 10, worker_name="t", on_tick=lambda: time.sleep(1.0))
+    assert res.status == "error"
+    assert "exited with code 9" in (res.error or "")
+
+
+def _ok_leaving_a_daemon(instr: JobInstruction) -> JobResult:
+    subprocess.Popen(["sleep", "120"])  # a build daemon the tool leaves behind
+    return _ok(instr)
+
+
+def test_descendants_left_by_a_finished_job_are_killed():
+    before = _sleeping_grandchildren()
+    res = run_job_with_timeout(_ok_leaving_a_daemon, INSTR, 5, worker_name="t")
+    assert res.status == "ok"
+    time.sleep(0.5)
+    assert _sleeping_grandchildren() <= before
+
+
+def test_the_kill_at_the_deadline_runs_the_jobs_cleanup(tmp_path):
+    marker = tmp_path / "checkout"
+
+    def _hang_in_a_checkout(instr: JobInstruction) -> JobResult:
+        marker.mkdir()
+        try:
+            time.sleep(120)
+        finally:
+            marker.rmdir()  # what TemporaryDirectory's exit does with a clone
+        return _ok(instr)
+
+    res = run_job_with_timeout(_hang_in_a_checkout, INSTR, 1.5, worker_name="t")
+    assert res.status == "timeout"
+    assert not marker.exists()

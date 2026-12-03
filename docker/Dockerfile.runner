@@ -6,7 +6,7 @@ ARG BASE_IMAGE=base
 ARG BASE_TAG=latest
 FROM ${BASE_IMAGE}:${BASE_TAG}
 USER root
-# Volume mount points, owned by appuser so the first mount initialises the volumes writable
+# Volume mount points, owned by appuser so the first mount initializes the volumes writable
 RUN mkdir -p /data/results /srv/git && chown -R appuser:appuser /data /srv/git
 USER appuser
 WORKDIR /app
