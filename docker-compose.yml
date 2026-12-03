@@ -796,7 +796,35 @@ services:
           memory: 4g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    profiles: [dev, prod, all]
+    profiles: [parked, all]  # parked: the UI no longer sends matching jobs; only with EXTRA_PROFILES=parked
+
+  # Parked, like misc-pyqun: a component matcher by tree edit distance (C++ with OR-Tools, amd64 only); no code sends it
+  # jobs. Built and started only with `make up-prod EXTRA_PROFILES=parked`.
+  misc-treesimilarity:
+    image: bf-cbom/misc-treesimilarity:${VERSION:-latest}
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile.misc-treesimilarity
+      args:
+        BF_CBOM_COMMIT: ${BF_CBOM_COMMIT:-unknown}
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      - REDIS_HOST=redis
+      - BF_CBOM_IMAGE=bf-cbom/misc-treesimilarity:${VERSION:-latest}
+      - REDIS_PORT=6379
+      - CALC_TIMEOUT_SEC=300
+    env_file: docker/env/misc-treesimilarity.env
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    profiles: [parked, all]
 
 volumes:
   redis-data:

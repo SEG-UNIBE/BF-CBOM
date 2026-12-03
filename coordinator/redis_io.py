@@ -10,12 +10,9 @@ import redis
 import requests
 import streamlit as st
 
-from common.cbom_analysis import (
-    create_component_match_instruction,
-)
 from common.config import EXPERIMENT_MEMORY_BUDGET_GB, GITHUB_CACHE_TTL_SEC, GITHUB_TOKEN
 from common.jobs import EXPERIMENT_ROUTE_PREFIX, JOB_ROUTING_KEY, tool_supports  # noqa: F401  re-exported
-from common.models import ComponentMatchJobInstruction, Inspection
+from common.models import Inspection
 from common.tools_registry import load_tools, plan_waves, tool_memory_gb
 from common.utils import repo_dict_to_info, resolve_remote_commit
 from coordinator.logger_config import logger
@@ -36,66 +33,6 @@ def create_job_instruction(repo: dict, worker: str, job_id: str):
         job_instr.repo_info.full_name,
     )
     return job_instr
-
-
-def collect_repo_cboms(
-    r: redis.Redis,
-    insp_id: str,
-    repo_full_name: str,
-    workers: list[str],
-) -> dict[str, str]:
-    job_idx = r.hgetall(f"insp:{insp_id}:job_index") or {}
-    cboms: dict[str, str] = {}
-
-    for worker in workers:
-        job_id = job_idx.get(pair_key(repo_full_name, worker))
-        if not job_id:
-            continue
-        job_meta = r.hgetall(f"insp:{insp_id}:job:{job_id}") or {}
-        if job_meta.get("status") != "completed":
-            continue
-        raw = job_meta.get("result_json")
-        if not raw:
-            continue
-        try:
-            payload = json.loads(raw)
-        except Exception:
-            continue
-        cbom_text = payload.get("json")
-        if not cbom_text:
-            continue
-        cboms[worker] = cbom_text
-
-    return cboms
-
-
-def prepare_component_match_instruction(
-    r: redis.Redis,
-    insp_id: str,
-    repo: dict,
-    exclude_types: bool = True,
-) -> ComponentMatchJobInstruction | None:
-    workers = get_insp_workers(r, insp_id)
-    full_name = (repo.get("full_name") or "").strip()
-    if not full_name:
-        return None
-    cbom_map = collect_repo_cboms(r, insp_id, full_name, workers)
-    return create_component_match_instruction(
-        repo,
-        insp_id,
-        cbom_map,
-        exclude_types=exclude_types,
-    )
-
-
-def enqueue_component_match_instruction(
-    r: redis.Redis,
-    instruction: ComponentMatchJobInstruction,
-    queue_name: str,
-) -> None:
-    """Push a component match instruction onto the worker queue."""
-    logger.info(f"enqueue, job id: {instruction.job_id} to {queue_name}")
-    r.rpush(queue_name, instruction.to_json())
 
 
 # ----- GitHub enrichment helpers (module-level, cache-aware) -----
@@ -986,42 +923,7 @@ def delete_inspection(r: redis.Redis, insp_id: str) -> int:
     pipe.delete(f"insp:{insp_id}:jobs")
     pipe.delete(f"insp:{insp_id}:job_index")
     pipe.delete(f"insp:{insp_id}:repos")
-    pipe.delete(f"insp:{insp_id}:match_results")
     pipe.delete(f"insp:{insp_id}")
     pipe.srem("inspects", insp_id)
     pipe.execute()
-
-    _purge_component_match_data(r, insp_id)
     return deleted_jobs
-
-
-# Matcher workers that consume ComponentMatchJobInstruction payloads.
-COMPONENT_MATCH_WORKERS = ("pyqun",)
-
-
-def _purge_component_match_data(r: redis.Redis, insp_id: str) -> None:
-    """Remove queued/finished component-match payloads that belong to an inspection."""
-
-    def _filter_list(key: str):
-        items = r.lrange(key, 0, -1) or []
-        if not items:
-            return
-        filtered: list[str] = []
-        for item in items:
-            try:
-                payload = json.loads(item)
-            except Exception:
-                filtered.append(item)
-                continue
-            if payload.get("inspection_id") != insp_id:
-                filtered.append(item)
-        if len(filtered) != len(items):
-            pipe = r.pipeline()
-            pipe.delete(key)
-            if filtered:
-                pipe.rpush(key, *filtered)
-            pipe.execute()
-
-    for worker in COMPONENT_MATCH_WORKERS:
-        _filter_list(f"jobs:{worker}")
-        _filter_list(f"results:{worker}")

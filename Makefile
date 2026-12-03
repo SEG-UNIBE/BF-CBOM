@@ -100,7 +100,8 @@ up-dev: build-all
 # closes it, the stack keeps running: `make logs` for the raw logs, `make down` stops it; NO_BOARD=1 skips it, so a
 # command can follow in one line). Opt-in groups via EXTRA_PROFILES, e.g.
 #   make up-prod EXTRA_PROFILES=llm      (chatgpt + claude workers; need API keys in docker/env/)
-#   make up-prod EXTRA_PROFILES=parked   (the parked workers, PARKED_WORKERS)
+#   make up-prod EXTRA_PROFILES=parked   (the parked workers, PARKED_WORKERS, and the parked matchers misc-pyqun
+#                                         and misc-treesimilarity)
 # A service that is not up within the wait shows on the board (as down), so make goes on.
 up_detached = docker compose up -d --wait --wait-timeout 300 $(1) \
 	|| echo "some services are not up yet; the board shows which"

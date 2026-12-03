@@ -537,8 +537,7 @@ The laptop prepares code and analyzes copied exports; the VM runs the batches wi
   replicas).
 - On the VM the caps of every container an experiment feeds, replicas included, plus those of the services stay
   within its RAM (corpus-main, without replicas: the ten tools' 94 GiB plus the git server 16, the runner 8, the
-  coordinator 2 and Redis 1 make 121 of 121.5 GiB; the UI's similarity matcher `misc-pyqun`, 4 GiB, comes on top
-  and idles during a batch run). Every job can then reach its cap at the same
+  coordinator 2 and Redis 1 make 121 of 121.5 GiB). Every job can then reach its cap at the same
   time, a tool's reported peak is its own and not our limit's, and the kernel never has to pick Redis or the git
   server for an OOM kill.
 - CBOMkit's limit is set by its Java heap (`JAVA_OPTS` `-Xmx`, 4 GiB below the container's limit). A full heap ends

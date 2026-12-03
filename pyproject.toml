@@ -55,10 +55,10 @@ quote-style = "double"
 indent-style = "space"
 
 [project.optional-dependencies]
-# RaQuN (analysis/matchers/raqun.py in the runner, and the UI's similarity worker misc/pyqun): the PyQuN package from
+# RaQuN (analysis/matchers/raqun.py in the runner, and the parked matcher misc/pyqun): the PyQuN package from
 # our fork, pinned by its tag in [tool.uv.sources] (uv.lock records the commit).
 raqun = ["pyqun"]
-# The UI's "Find Similar Components" (misc/pyqun): MiniLM embeddings; only the misc-pyqun image installs it (torch).
+# The parked matcher misc/pyqun: MiniLM embeddings; only the misc-pyqun image installs it (torch).
 similarity = ["sentence-transformers>=6.2.0"]
 
 [tool.uv]

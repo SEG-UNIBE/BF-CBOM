@@ -1,33 +1,19 @@
 import json
-import os
-import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import altair as alt
 import pandas as pd
-import redis
 import streamlit as st
 
 from common.cbom_analysis import (
     analyze_cbom_json,
-    component_counts_for_repo,
-    load_components,
-    render_similarity_matches,
     summarize_component_types,
-    summarize_runtime_estimate,
 )
 from common.cbom_filters import (
-    INCLUDE_COMPONENT_TYPE_ONLY,
-    filter_cbom_components_include_only,
     is_included_component_type,
 )
 from common.utils import get_status_emoji, get_status_keys_order, status_text
-from coordinator.logger_config import logger
 from coordinator.redis_io import (
-    collect_repo_cboms,
-    dead_workers,
-    enqueue_component_match_instruction,
     get_insp_meta,
     get_insp_repos,
     get_insp_workers,
@@ -35,11 +21,9 @@ from coordinator.redis_io import (
     job_status_key,
     list_inspections,
     pair_key,
-    prepare_component_match_instruction,
 )
 from coordinator.utils import (
     build_repo_info_url_map,
-    estimate_similarity_runtime,
     format_inspection_header,
     get_favicon_path,
     get_query_insp_id,
@@ -56,64 +40,6 @@ st.set_page_config(
 
 r = get_redis()
 st.title("Analysis")
-
-if "component_similarity_jobs" not in st.session_state:
-    st.session_state["component_similarity_jobs"] = {}
-
-PYQUN_WORKER = "pyqun"
-PYQUN_QUEUE = f"jobs:{PYQUN_WORKER}"
-PYQUN_RESULTS_LIST = f"results:{PYQUN_WORKER}"
-
-
-# Upper bound for waiting on a component-match job. The matcher workers abort at
-# CALC_TIMEOUT_SEC (300s in docker-compose.yml); the margin covers queueing and model load.
-COMPONENT_MATCH_WAIT_SEC = int(os.getenv("COMPONENT_MATCH_WAIT_SEC", "420"))
-
-
-def _latest_similarity_result(
-    redis_conn: redis.Redis,
-    repo_full_name: str,
-    *,
-    insp_id: str,
-    target_job_id: str | None = None,
-    result_list=PYQUN_RESULTS_LIST,
-) -> dict | None:
-    """Return the similarity result for (insp, repo), preferring the given job id.
-
-    Results are moved out of the worker's list into `insp:<id>:match_results` the first
-    time they are seen, so the list never grows and reloads find the result again.
-    """
-    store_key = f"insp:{insp_id}:match_results"
-    target_repo = (repo_full_name or "").strip()
-
-    if target_job_id:
-        stored = redis_conn.hget(store_key, target_job_id)
-        if stored:
-            try:
-                return json.loads(stored)
-            except json.JSONDecodeError:
-                pass
-
-    for entry_text in redis_conn.lrange(result_list, 0, -1):
-        try:
-            entry_payload = json.loads(entry_text)
-        except json.JSONDecodeError:
-            redis_conn.lrem(result_list, 1, entry_text)
-            continue
-        job_id = entry_payload.get("job_id")
-        if entry_payload.get("inspection_id") == insp_id and job_id:
-            # Claim every result of this inspection, not only the one we are waiting for.
-            pipe = redis_conn.pipeline()
-            pipe.hset(store_key, job_id, entry_text)
-            pipe.lrem(result_list, 1, entry_text)
-            pipe.execute()
-        if target_job_id and job_id != target_job_id:
-            continue
-        if (entry_payload.get("repo_full_name") or "").strip() != target_repo:
-            continue
-        return entry_payload
-    return None
-
 
 insp_id_hint = get_query_insp_id() or st.session_state.get("created_insp_id")
 inspections = list_inspections(r)
@@ -423,10 +349,6 @@ if comp_rows:
     if not component_tables:
         st.caption("No component type information available yet.")
     else:
-        insp_jobs_state = st.session_state["component_similarity_jobs"].setdefault(insp_id, {})
-        if any(key in insp_jobs_state for key in ("job_ids", "repo_map", "total")):
-            insp_jobs_state.clear()
-        repos_by_name = {(repo.get("full_name") or "").strip(): repo for repo in repos or []}
         for repo_name in sorted(component_tables.keys()):
             with st.expander(f"{repo_name}"):
                 rows = component_tables.get(repo_name) or []
@@ -434,11 +356,8 @@ if comp_rows:
                     st.caption("No component type information available yet.")
                     continue
                 df_counts = pd.DataFrame(rows)
-                # Read toggle state before rendering the table so it updates immediately on toggle
-                repo_state_pre = insp_jobs_state.setdefault(repo_name, {})
-                toggle_key = f"exclude_libs_{insp_id}_{repo_name}"
-                exclude_non_crypto = bool(
-                    st.session_state.get(toggle_key, repo_state_pre.get("exclude_libraries", False))
+                exclude_non_crypto = st.toggle(
+                    "Include cryptographic-assets only", key=f"exclude_libs_{insp_id}_{repo_name}"
                 )
                 if exclude_non_crypto and "component.type" in df_counts.columns:
                     df_counts = df_counts[df_counts["component.type"].apply(is_included_component_type)]
@@ -449,326 +368,17 @@ if comp_rows:
                     "asset.type": "Asset type",
                 }
                 ordered_cols = ["component.type", "name", "asset.type"]
-                # Compute per-worker totals after filtering so headers reflect current view
+                # Per-worker totals after filtering, so the headers count what the table shows
                 worker_totals: dict[str, int] = {}
                 for w in workers:
                     if w in df_counts.columns:
-                        try:
-                            col_values = pd.to_numeric(df_counts[w], errors="coerce").fillna(0).astype(int)
-                            worker_totals[w] = int(col_values.sum())
-                        except Exception:
-                            # Fallback: best-effort integer coercion
-                            total = 0
-                            for v in list(df_counts[w] or []):
-                                try:
-                                    total += int(v)
-                                except Exception:
-                                    continue
-                            worker_totals[w] = total
+                        worker_totals[w] = int(pd.to_numeric(df_counts[w], errors="coerce").fillna(0).astype(int).sum())
                     else:
                         worker_totals[w] = 0
                 for w in workers:
-                    status_key = status_map.get(w, "queued")
-                    emoji = get_status_emoji(status_key)
+                    emoji = get_status_emoji(status_map.get(w, "queued"))
                     total = worker_totals.get(w, 0)
                     rename_map[w] = f"{emoji} {w} ({total})" if emoji else f"{w} ({total})"
                     ordered_cols.append(w)
                 df_counts = df_counts[ordered_cols]
-                view_types = df_counts.rename(columns=rename_map)
-                st.dataframe(
-                    view_types,
-                    hide_index=True,
-                    width="stretch",
-                )
-
-                repo_state = insp_jobs_state.setdefault(repo_name, {})
-                repo_obj = repos_by_name.get(repo_name) or {}
-
-                job_id = repo_state.get("job_id")
-                result_payload = repo_state.get("result")
-                # Ensure a stable default for waiting flag per repo
-                if "waiting_for_similarity" not in repo_state:
-                    repo_state["waiting_for_similarity"] = False
-
-                if toggle_key not in st.session_state:
-                    st.session_state[toggle_key] = bool(repo_state.get("exclude_libraries", False))
-
-                # Controls row: [Find button] [Info label] [Toggle]
-                button_col, info_col, toggle_col = st.columns([3, 3, 2])
-                with toggle_col:
-                    # More thorough: focus analysis on cryptographic assets only
-                    label = "Include cryptographic-assets only"
-                    exclude_libraries = st.toggle(label, key=toggle_key)
-
-                repo_state["exclude_libraries"] = exclude_libraries
-                # For estimates, when enabled, exclude all types except cryptographic-asset
-                if exclude_libraries:
-                    observed_types: set[str] = set()
-                    for row in comp_rows or []:
-                        if row.get("repo") == repo_name and isinstance(row.get("types"), dict):
-                            observed_types.update(str(t).lower() for t in row.get("types").keys())
-                    excluded_types = {t for t in observed_types if not is_included_component_type(t)}
-                else:
-                    excluded_types = None
-
-                component_counts = component_counts_for_repo(
-                    comp_rows,
-                    repo_name,
-                    workers,
-                    excluded_types=excluded_types,
-                )
-                estimate_seconds = estimate_similarity_runtime(component_counts)
-                if component_counts and any(component_counts.values()) and estimate_seconds and not result_payload:
-                    toggle_col.caption(f"Estimated runtime: {summarize_runtime_estimate(estimate_seconds)}")
-
-                # Do not eagerly fetch results on reruns (e.g., toggle changes).
-                # Result fetching is driven only when a job is actively waiting.
-
-                match_queue = PYQUN_QUEUE
-                result_list = PYQUN_RESULTS_LIST
-                waiting_for_result = (
-                    bool(repo_state.get("waiting_for_similarity")) and bool(job_id) and not result_payload
-                )
-                button_disabled = waiting_for_result
-                with info_col:
-                    st.caption(
-                        "<div style='padding-top: 10px;'>N-Way Matching using RaQuN</div>",
-                        unsafe_allow_html=True,
-                    )
-                matcher_down = bool(dead_workers(r, [PYQUN_WORKER]))
-                if matcher_down and not result_payload:
-                    info_col.caption(f"⚠️ `{PYQUN_WORKER}` matcher not running")
-                with button_col:
-                    if st.button(
-                        "Find similar components across tools",
-                        key=f"treesimilarity_{insp_id}_{repo_name}",
-                        disabled=button_disabled or matcher_down,
-                        help="n-way matching of the tools' components with RaQuN",
-                    ):
-                        instruction = prepare_component_match_instruction(
-                            r, insp_id, repo_obj, exclude_types=exclude_libraries
-                        )
-                        if not instruction:
-                            st.info("Need at least two completed CBOMs for this repository.")
-                        else:
-                            # Aggregate tool names and component counts from all CbomJsons, per tool
-                            tool_stats = [(cbom.tool, len(cbom.components_as_json)) for cbom in instruction.CbomJsons]
-                            num_components = sum(count for _, count in tool_stats)
-                            stats_str = ", ".join(f"({tool}, {count})" for tool, count in tool_stats)
-                            logger.info(
-                                "Sending match instruction for repo «%s», "
-                                "comparing %d cbomjsons: %s; total_components=%d",
-                                instruction.repo_info.full_name,
-                                len(instruction.CbomJsons),
-                                stats_str,
-                                num_components,
-                            )
-                            # Persist issued tool order and counts for later verification
-                            repo_state["issued_tools"] = [t for t, _ in tool_stats]
-                            repo_state["issued_counts"] = [c for _, c in tool_stats]
-                            # Persist the full filtered component dicts used for this run to render real data later
-                            # Build from the raw CBOMs so indices match the minimized list exactly
-                            cbom_map_raw_at_issue = collect_repo_cboms(r, insp_id, repo_name, workers) or {}
-                            issued_full_components = {}
-                            issued_min_docs = {}
-                            for cbom in instruction.CbomJsons:
-                                raw_json = cbom_map_raw_at_issue.get(cbom.tool)
-                                full_list = load_components(raw_json) if raw_json else []
-                                if exclude_libraries:
-                                    full_list = [
-                                        c
-                                        for c in full_list
-                                        if isinstance(c, dict) and is_included_component_type(c.get("type"))
-                                    ]
-                                issued_full_components[cbom.tool] = full_list
-                                issued_min_docs[cbom.tool] = list(cbom.components_as_json or [])
-                            repo_state["issued_full_components"] = issued_full_components
-                            repo_state["issued_minimized_documents"] = issued_min_docs
-                            enqueue_component_match_instruction(r, instruction, match_queue)
-                            repo_state["job_id"] = instruction.job_id
-                            repo_state.pop("result", None)
-                            repo_state.pop("result_exclude_libraries", None)
-                            repo_state.pop("cboms", None)
-                            repo_state.pop("filtered_cboms", None)
-                            repo_state["job_exclude_libraries"] = exclude_libraries
-                            # Enter active waiting only on explicit user action
-                            repo_state["waiting_for_similarity"] = True
-                            st.session_state["component_similarity_jobs"][insp_id] = insp_jobs_state
-                            st.rerun()
-
-                if waiting_for_result and not result_payload:
-                    result_payload = _latest_similarity_result(
-                        r, repo_name, insp_id=insp_id, target_job_id=job_id, result_list=result_list
-                    )
-                    if result_payload:
-                        repo_state["result"] = result_payload
-                        # Clear waiting state now that we have a result
-                        repo_state["waiting_for_similarity"] = False
-                        st.session_state["component_similarity_jobs"][insp_id] = insp_jobs_state
-
-                if waiting_for_result and not repo_state.get("result"):
-                    poll_interval = 2.0
-                    wait_deadline = time.monotonic() + COMPONENT_MATCH_WAIT_SEC
-                    with st.spinner("Waiting for similarity result…", show_time=True):
-                        while not repo_state.get("result") and time.monotonic() < wait_deadline:
-                            result_payload = _latest_similarity_result(
-                                r,
-                                repo_name,
-                                insp_id=insp_id,
-                                target_job_id=repo_state.get("job_id"),
-                                result_list=result_list,
-                            )
-                            if result_payload:
-                                repo_state["result"] = result_payload
-                                result_exclude_flag = repo_state.get(
-                                    "job_exclude_libraries",
-                                    repo_state.get("result_exclude_libraries", False),
-                                )
-                                repo_state["result_exclude_libraries"] = bool(result_exclude_flag)
-                                repo_state["waiting_for_similarity"] = False
-                                st.session_state["component_similarity_jobs"][insp_id] = insp_jobs_state
-                                break
-                            time.sleep(poll_interval)
-                    if not repo_state.get("result"):
-                        repo_state["waiting_for_similarity"] = False
-                        repo_state.pop("job_id", None)
-                        st.session_state["component_similarity_jobs"][insp_id] = insp_jobs_state
-                        if dead_workers(r, [PYQUN_WORKER]):
-                            st.error(
-                                f"The `{PYQUN_WORKER}` matcher is not running (no heartbeat). "
-                                "Start it (`make ps`, `make logs misc-pyqun`) and retry."
-                            )
-                        else:
-                            st.error(
-                                f"No similarity result after {COMPONENT_MATCH_WAIT_SEC}s although the matcher is "
-                                "alive; the job probably exceeded CALC_TIMEOUT_SEC. Retry with fewer components "
-                                "(toggle 'cryptographic-assets only')."
-                            )
-
-                if repo_state.get("result"):
-                    result_payload = repo_state["result"]
-                    match_count = result_payload.get("match_count", 0)
-                    tools = result_payload.get("tools") or []
-                    duration = result_payload.get("duration_sec")
-                    status_label = result_payload.get("status", "ok")
-                    header = f"Status: {status_label}"
-                    if duration is not None:
-                        header += f" · {duration:.2f}s"
-                    header += f" · Matches: {match_count}"
-                    if tools:
-                        header += f" · Tools: {', '.join(sorted(tools))}"
-                    st.caption(header)
-                    if status_label != "ok":
-                        st.error(result_payload.get("error") or "Unknown error")
-                    else:
-                        matches = result_payload.get("matches") or []
-                        if not matches:
-                            st.info("No component matches were returned.")
-                        else:
-                            result_filter_enabled = bool(repo_state.get("result_exclude_libraries", False))
-                            if result_filter_enabled:
-                                st.caption("Non ‘cryptographic-asset’ components were excluded for this run.")
-                            elif exclude_libraries:
-                                st.caption(
-                                    "Toggle is set to exclude non ‘cryptographic-asset’. Re-run similarity to apply."
-                                )
-
-                            cbom_map_raw = repo_state.get("cboms")
-                            if cbom_map_raw is None:
-                                cbom_map_raw = collect_repo_cboms(r, insp_id, repo_name, workers) or {}
-                                repo_state.pop("filtered_cboms", None)
-                                repo_state["cboms"] = cbom_map_raw
-                            else:
-                                cbom_map_raw = cbom_map_raw or {}
-
-                            filtered_cache = repo_state.setdefault("filtered_cboms", {})
-                            issued_tools = repo_state.get("issued_tools") or []
-                            tools_for_render = tools or issued_tools
-                            use_issued_full = bool(repo_state.get("issued_full_components")) and bool(tools_for_render)
-                            use_issued_min = bool(repo_state.get("issued_minimized_documents")) and bool(
-                                tools_for_render
-                            )
-                            if use_issued_full:
-                                # Build synthetic CBOMs from the stored full components to ensure exact index mapping
-                                issued_full = repo_state.get("issued_full_components") or {}
-                                cbom_map_full = {}
-                                for t in tools_for_render:
-                                    comp_list = issued_full.get(t) or []
-                                    cbom_map_full[t] = json.dumps({"components": comp_list}, ensure_ascii=False)
-                                # Optionally build minimized map (used by the view switch)
-                                cbom_map_min = None
-                                if use_issued_min:
-                                    issued_min = repo_state.get("issued_minimized_documents") or {}
-                                    cbom_map_min = {}
-                                    for t in tools_for_render:
-                                        doc_list = issued_min.get(t) or []
-                                        comps = []
-                                        for s in doc_list:
-                                            try:
-                                                comps.append(json.loads(s))
-                                            except json.JSONDecodeError:
-                                                continue
-                                        cbom_map_min[t] = json.dumps({"components": comps}, ensure_ascii=False)
-                                # View mode selector (default Real)
-                                view_key = f"view_mode_{insp_id}_{repo_name}"
-                                options = ["Real (full)"] + (["Minimized (matched)"] if cbom_map_min else [])
-                                choice = st.radio("View", options=options, index=0, key=view_key, horizontal=True)
-                                cbom_map_for_render = (
-                                    cbom_map_min if (cbom_map_min and choice.startswith("Minimized")) else cbom_map_full
-                                )
-                            else:
-                                if result_filter_enabled:
-                                    cbom_map_for_render = filtered_cache.get(True)
-                                    if cbom_map_for_render is None:
-                                        cbom_map_for_render = {
-                                            tool: filter_cbom_components_include_only(
-                                                payload, set(INCLUDE_COMPONENT_TYPE_ONLY)
-                                            )
-                                            for tool, payload in cbom_map_raw.items()
-                                        }
-                                        filtered_cache[True] = cbom_map_for_render
-                                else:
-                                    cbom_map_for_render = filtered_cache.get(False)
-                                    if cbom_map_for_render is None:
-                                        filtered_cache[False] = cbom_map_raw
-                                        cbom_map_for_render = cbom_map_raw
-
-                            renderer = SimpleNamespace(
-                                info=st.info,
-                                json=st.json,
-                                caption=st.caption,
-                                expander=st.expander,
-                                columns=st.columns,
-                            )
-
-                            # Optional sanity check: issued counts vs reconstructed counts
-                            issued_tools = repo_state.get("issued_tools") or []
-                            issued_counts = repo_state.get("issued_counts") or []
-                            effective_tools = tools_for_render
-                            if (
-                                effective_tools
-                                and issued_tools
-                                and issued_counts
-                                and len(issued_tools) == len(issued_counts)
-                            ):
-                                # Build current counts based on the CBOMs used for rendering
-                                current_counts = []
-                                for t in effective_tools:
-                                    raw_json = cbom_map_for_render.get(t)
-                                    comps = load_components(raw_json) if raw_json else []
-                                    current_counts.append(len(comps))
-                                if current_counts != issued_counts:
-                                    st.warning(
-                                        "Component counts differ between issued job and current view. "
-                                        "Indices may not align perfectly."
-                                    )
-
-                            render_similarity_matches(
-                                matches=matches,
-                                tools=tools_for_render,
-                                cboms_by_tool=cbom_map_for_render,
-                                renderer=renderer,
-                                safe_int_func=safe_int,
-                            )
-
-                            st.session_state["component_similarity_jobs"][insp_id] = insp_jobs_state
+                st.dataframe(df_counts.rename(columns=rename_map), hide_index=True, width="stretch")

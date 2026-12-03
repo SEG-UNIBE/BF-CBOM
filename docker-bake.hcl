@@ -42,7 +42,6 @@ group "default" {
     "worker-qelens",
     "worker-cryptarium",
     "worker-qscan",
-    "misc-pyqun",
     "gitserver",
     "runner",
   ]
@@ -158,6 +157,13 @@ target "worker-cdxgen" {
   dockerfile = "docker/Dockerfile.worker-cdxgen"
   platforms  = MULTI_ARCH
   tags       = ["${REGISTRY}-worker-cdxgen:${VERSION}"]
+}
+
+target "misc-treesimilarity" {
+  inherits   = ["_common"]
+  dockerfile = "docker/Dockerfile.misc-treesimilarity"
+  platforms  = ["linux/amd64"]
+  tags       = ["${REGISTRY}-misc-treesimilarity:${VERSION}"]
 }
 
 target "misc-pyqun" {

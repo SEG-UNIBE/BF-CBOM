@@ -60,6 +60,7 @@ ACTIVE = ("running", "stalled")
 RECENT_SEC = 600  # a finished experiment stays on the board this long
 FOOTER = "Ctrl-C closes the board · the stack keeps running · make board · make logs · make down"
 LONGEST_CLOCK = clock(99 * 3600)  # the widest clock the experiments table makes room for (`running`, `left`)
+HEARTBEAT_NAMES = {"misc-treesimilarity": "treesimilartiy"}  # its worker names itself after its folder
 
 
 @dataclass
@@ -80,7 +81,7 @@ class Snapshot:
 
 def worker_names(services: list[str]) -> list[str]:
     """The worker names (heartbeat and queue) of the stack's services: `worker-<name>`, `misc-<name>`."""
-    return [s.split("-", 1)[1] for s in services if s.startswith(("worker-", "misc-"))]
+    return [HEARTBEAT_NAMES.get(s, s.split("-", 1)[1]) for s in services if s.startswith(("worker-", "misc-"))]
 
 
 def parse_builds(raw: str) -> dict[str, list[str]]:

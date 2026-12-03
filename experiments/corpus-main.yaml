@@ -5,9 +5,8 @@
 #   make up-prod
 #   make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"
 # The caps of these tools (94 GiB, cdxgen 24, CBOMkit 20 and CipherRadar 16 among them) and of the services (git
-# server 16, runner 8, coordinator 2, Redis 1) sum to 121 GiB of the VM's 121.5 (the UI's misc-pyqun, 4 GiB, idles on
-# top), since CipherRadar and CryptoScan were raised (2026-11-01, both at their limit in the first attempt, which
-# peaked at 42 GiB).
+# server 16, runner 8, coordinator 2, Redis 1) sum to 121 GiB of the VM's 121.5, since CipherRadar and CryptoScan were
+# raised (2026-11-01, both at their limit in the first attempt, which peaked at 42 GiB).
 #   make experiment-export NAME=corpus-main BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
 name: corpus-main
 description: stratified GitHub sample of 2026-10-30, 54 repos each in Java, Python and Go

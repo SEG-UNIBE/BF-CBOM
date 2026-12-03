@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # docker/Dockerfile.misc-pyqun
-# The UI's "Find Similar Components" worker: PyQuN's RaQuN over MiniLM embeddings (misc/pyqun/main.py); PyQuN and
+# The parked component matcher (EXTRA_PROFILES=parked): PyQuN's RaQuN over MiniLM embeddings (misc/pyqun/main.py); PyQuN and
 # sentence-transformers come from uv.lock (the `raqun` and `similarity` extras).
 ARG BASE_IMAGE=base
 ARG BASE_TAG=latest
