@@ -1,0 +1,19 @@
+# The Python dependencies of Q-DARPAN, frozen from bf-cbom/worker-qdarpan:2.0.0-rc.1 (`uv pip freeze`);
+# docker/Dockerfile.worker-qdarpan installs the pinned source commit with these as constraints (`uv pip install -c`).
+boolean-py==5.0
+cffi==2.1.1
+cryptography==50.0.2
+cyclonedx-python-lib==11.12.0
+defusedxml==0.7.1
+license-expression==30.4.4
+packageurl-python==0.17.6
+py-serializable==2.1.0
+pycparser==3.12
+pyelftools==0.33
+sortedcontainers==2.4.0
+tree-sitter==0.25.2
+tree-sitter-c==0.24.2
+tree-sitter-cpp==0.23.4
+tree-sitter-go==0.25.0
+tree-sitter-java==0.23.5
+typing-extensions==4.16.0

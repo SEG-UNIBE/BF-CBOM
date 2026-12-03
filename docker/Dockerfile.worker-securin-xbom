@@ -16,12 +16,14 @@ ARG SEMGREP_RULES_REPO=https://github.com/semgrep/semgrep-rules
 ARG SEMGREP_RULES_COMMIT=16b9e6d45f10649f6a531ec4838ed9924372c3bc
 
 USER root
+COPY workers/securin-xbom/constraints.txt /opt/xbom-constraints.txt
 RUN set -eu; \
     git clone --quiet "${XBOM_REPO}" /opt/xbom-src \
  && git -C /opt/xbom-src checkout --quiet "${XBOM_COMMIT}" \
  && uv venv --quiet /opt/xbom \
- && uv pip install --quiet --python /opt/xbom/bin/python /opt/xbom-src "semgrep==${SEMGREP_VERSION}" \
- && rm -rf /opt/xbom-src \
+ && uv pip install --quiet --python /opt/xbom/bin/python -c /opt/xbom-constraints.txt \
+      /opt/xbom-src "semgrep==${SEMGREP_VERSION}" \
+ && rm -rf /opt/xbom-src /opt/xbom-constraints.txt \
  && /opt/xbom/bin/python -c "import xbom, importlib.metadata as m; print('xbom', m.version('xbom'), 'semgrep', m.version('semgrep'))"
 COPY workers/securin-xbom/freeze_rules.py /opt/xbom-freeze_rules.py
 RUN set -eu; \

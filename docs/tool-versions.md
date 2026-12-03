@@ -8,8 +8,9 @@ Checked on 2026-10-30 against GitHub (tags and releases), npm, PyPI, crates.io a
 release version with the checksum its publisher lists, an image digest, a full commit SHA, or a registry version (npm,
 PyPI, crates.io) or Go module tag, as the table says per tool. The Python dependencies of the tools installed from
 source (pqcheck, Q-DARPAN, securin-xbom) are constrained to the versions of the images that made the paper's runs
-(`workers/<tool>/constraints.txt`). The pins live in `docker/Dockerfile.worker-<tool>`. Every run records what actually ran (`tool_version`, `image_ref`,
-`bfcbom_commit` in `runs.csv`). Moving to a newer version means moving the cutoff date for every tool, and then
+(`workers/<tool>/constraints.txt`). qScan pins its only two dependencies (`@quantakrypto/core`, `@quantakrypto/agent`)
+to its own version, so its npm version fixes the whole package. The pins live in `docker/Dockerfile.worker-<tool>`.
+Every run records what actually ran (`tool_version`, `image_ref`, `bfcbom_commit` in `runs.csv`). Moving to a newer version means moving the cutoff date for every tool, and then
 rerunning bar-micro.
 
 | Tool | Version or commit | Published | How it is pinned | Source |

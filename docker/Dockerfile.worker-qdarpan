@@ -12,13 +12,14 @@ ARG QDARPAN_COMMIT=72a4eddfcc8c115d168be4ec26107fb539020675
 ARG QDARPAN_VERSION=0.1.0
 
 USER root
+COPY workers/qdarpan/constraints.txt /opt/qdarpan-constraints.txt
 RUN set -eu; \
     git clone --quiet "${QDARPAN_REPO}" /opt/qdarpan-src \
  && git -C /opt/qdarpan-src checkout --quiet "${QDARPAN_COMMIT}" \
  && uv venv --quiet /opt/qdarpan \
- && uv pip install --quiet --python /opt/qdarpan/bin/python /opt/qdarpan-src \
+ && uv pip install --quiet --python /opt/qdarpan/bin/python -c /opt/qdarpan-constraints.txt /opt/qdarpan-src \
  && ln -s /opt/qdarpan/bin/qdarpan /usr/local/bin/qdarpan \
- && rm -rf /opt/qdarpan-src \
+ && rm -rf /opt/qdarpan-src /opt/qdarpan-constraints.txt \
  && qdarpan --version
 ENV TOOL_VERSION="qdarpan ${QDARPAN_VERSION} (${QDARPAN_COMMIT})"
 

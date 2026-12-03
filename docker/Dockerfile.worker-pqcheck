@@ -29,12 +29,13 @@ ARG PQCHECK_VERSION=0.1.0
 USER root
 COPY --from=gobuild /usr/local/go /usr/local/go
 COPY --from=gobuild /src /opt/pqcheck-src
+COPY workers/pqcheck/constraints.txt /opt/pqcheck-constraints.txt
 ENV PATH="/usr/local/go/bin:${PATH}"
 RUN set -eu; \
     uv venv --quiet /opt/pqcheck \
- && uv pip install --quiet --python /opt/pqcheck/bin/python /opt/pqcheck-src \
+ && uv pip install --quiet --python /opt/pqcheck/bin/python -c /opt/pqcheck-constraints.txt /opt/pqcheck-src \
  && ln -s /opt/pqcheck/bin/pqcheck /usr/local/bin/pqcheck \
- && rm -rf /opt/pqcheck-src \
+ && rm -rf /opt/pqcheck-src /opt/pqcheck-constraints.txt \
  && pqcheck version \
  && go version
 ENV TOOL_VERSION="pqcheck ${PQCHECK_VERSION} (${PQCHECK_COMMIT})" \
