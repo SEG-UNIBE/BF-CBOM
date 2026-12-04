@@ -227,10 +227,10 @@ corpus: ensure-env
 corpus-prune:
 	docker compose run --rm runner experiment corpus prune $(ARGS)
 
-# make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"  -> per language the 30
-# smallest repos (checkout size) where every supported tool's run was ok, at their pinned commits, and the projected
-# length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/); a second --from
-# takes over the languages that experiment holds
+# make corpus-smallest ARGS="--from corpus-main --from corpus-pyca --out /data/results/corpus/mutation-main.yaml"  ->
+# per language the 30 smallest repos (checkout size) where every supported tool's run was ok, at their pinned commits,
+# and the projected length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/); a
+# later --from takes over the languages that experiment holds
 corpus-smallest:
 	docker compose run --rm runner experiment corpus smallest $(ARGS)
 

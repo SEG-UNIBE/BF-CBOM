@@ -82,8 +82,8 @@ make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as
 # drop the repos a tool timed out on
 make corpus-prune ARGS="--in /data/results/corpus/corpus.yaml --from stability-pilot"
 
-# mutation-main's corpus: the 30 smallest clean repos per language, pinned
-make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"
+# mutation-main's corpus: the 30 smallest clean repos per language, pinned (Python's from corpus-pyca)
+make corpus-smallest ARGS="--from corpus-main --from corpus-pyca --out /data/results/corpus/mutation-main.yaml"
 
 # copy the corpus YAMLs (sample and frame) to experiments/results/
 make corpus-export
@@ -122,7 +122,7 @@ The name says the kind of spec, then what it runs on.
 | `corpus-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | the stratified GitHub sample of 2026-10-30 (`experiments/corpus/corpus-pc6.yaml`): 54 repos each in Java, Python and Go, 6 per cell | the paper's corpus run (Content, Normalization, Agreement); 1620 tool/repository pairs, 1134 supported scans |
 | `corpus-pyca.yaml` | the 10 eligible tools (cdxgen in Go only), once | the second draw of 2026-12-04 from the corpus's frame (`experiments/corpus/corpus-pc6-pyca.yaml`): 54 Python repos that declare pyca `cryptography`, 6 per cell | the corpus run of Python's hosts: clean runs and checkout sizes for `make corpus-smallest`; 540 tool/repository pairs, 378 supported scans |
 | `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants and 3 decoys each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
-| `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos of corpus-main with the smallest checkout where every supported tool ran ok, at its pinned commits (`make corpus-smallest` after corpus-main) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
+| `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos with the smallest checkout where every supported tool ran ok, at their pinned commits: Java's and Go's of corpus-main, Python's of corpus-pyca (`make corpus-smallest` after both) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
 | `mutation-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), once | 9 pinned pilot-medium repos, 3 per language | mutation pilot: every catalog snippet once per repo (15 calls, 5 per style) and 15 decoys; 2790 results, 1953 of them supported scans |
 
 Notes on the table:
@@ -136,10 +136,19 @@ Notes on the table:
 ### From the corpus run to the mutation run
 
 The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.yaml`). The mutation run,
-`mutation-main.yaml`, takes its corpus from corpus-main's record:
+`mutation-main.yaml`, takes its hosts from the records of two runs: Java's and Go's from corpus-main, Python's from
+`corpus-pyca.yaml`.
 
-1. After corpus-main, run
-   `make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"`.
+Python's hosts have a run of their own because a snippet goes only into a project that declares its library
+([Mutants](#mutants-mutation)). 8 of Python's 15 snippets call pyca `cryptography`, and 8 of corpus-main's 54 Python
+repositories declare it, so hosts from corpus-main would take the seven standard-library snippets far more often than
+the others. `corpus-pyca.yaml` runs the second draw from the corpus's frame
+(`experiments/corpus/corpus-pc6-pyca.yaml`, [Corpus sampling](#corpus-sampling)): the same frame, seed, order and
+checks, and one more criterion, that the repository declares the snippets' libraries. Java's snippets need no
+library, and Go's hosts of corpus-main take every snippet in 29 of 30 repositories.
+
+1. After corpus-main and corpus-pyca, run
+   `make corpus-smallest ARGS="--from corpus-main --from corpus-pyca --out /data/results/corpus/mutation-main.yaml"`.
 2. It writes, per language, the 30 repositories with the smallest checkout among those where every supported tool's
    run on the original was ok. The checkout is all files at the pinned commit, which every tool scans, so it is
    what the run costs.
@@ -147,29 +156,33 @@ The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.
    repository and over the selection (31 runs per repository, one container per tool).
 4. A language with fewer than 30 clean repositories keeps all of them, with a warning and its count under `short`
    in the file.
-5. `--from` may be given again: a later experiment takes over the languages it holds, and the file's `selected_from`
-   names the experiment per language.
+5. A later `--from` takes over the languages its experiment holds (corpus-pyca holds Python only), and the file's
+   `selected_from` names the experiment per language.
 6. `make corpus-export` copies the file to `experiments/results/`, and it is committed as
    `experiments/corpus/mutation-main.yaml`.
 
 ### Reproducing the paper
 
-The paper's three experiments and `stability-pilot`, which backs its statement on repeated scans, in this order, from
-the release the paper names, on a host like the VM (the tools' memory caps alone sum to 94 GiB, see
+The paper's three experiments, `corpus-pyca`, which gives the mutation run its Python hosts, and `stability-pilot`,
+which backs the paper's statement on repeated scans, in this order, from the release the paper names, on a host like
+the VM (the tools' memory caps alone sum to 94 GiB, see
 [Parallelism and memory](#parallelism-and-memory)):
 
 ```sh
 make up-prod NO_BOARD=1
 make experiment EXP=experiments/bar-micro.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"        # ~1 min
 make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7 h
+make experiment EXP=experiments/corpus-pyca.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~50 min
 make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10 h
 make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~40 min
 make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g   # ~50 min, 4 GB unzipped
 make experiment-verify-mutants NAME=mutation-main
 ```
 
-- mutation-main scans the committed selection `experiments/corpus/mutation-main.yaml` (below); a rerun keeps it
-  rather than selecting again from the new corpus-main.
+- corpus-pyca is the corpus run of Python's hosts in the mutation run; it backs their selection and none of the
+  paper's corpus numbers.
+- mutation-main scans the committed selection `experiments/corpus/mutation-main.yaml` (above); a rerun keeps it
+  rather than selecting again from the new corpus runs.
 - The paper's tables and key numbers are `<exp>/_ANALYSIS/latex/` in each ZIP, its other numbers come from the
   CSV tables next to `_SUMMARY.md`.
 - What the paper's runs showed, to compare with: [`docs/findings.md`](../docs/findings.md). Every scan has one hour, so

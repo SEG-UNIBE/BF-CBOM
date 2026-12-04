@@ -39,7 +39,8 @@ this file does not report them. Those repositories are excluded from the corpus
 - **A debug rerun diagnoses and never replaces.** A rerun with debug output explains an empty or a failed result.
   Only an error in our setup leads to a new run of that tool on every repository, recorded as such.
 - **A failed run keeps a repository out of the mutation run** for every tool: `mutation-main` takes per language the
-  30 repositories of `corpus-main` with the smallest checkout among those where every supported tool's run was ok.
+  30 repositories with the smallest checkout among those where every supported tool's run was ok, Java's and Go's
+  from `corpus-main` and Python's from `corpus-pyca`.
 
 ## Bar exam (bar-micro, 2026-12-03)
 - **Run.** 14 workers (13 tools, CBOMkit in both of its distributions) on the three micro projects, build
@@ -132,7 +133,15 @@ this file does not report them. Those repositories are excluded from the corpus
 - **cdxgen in Go.** It reports no cryptography in 5 repositories where six or seven other tools do
   ([below](#cdxgen-reads-one-go-module)).
 - **The mutation run's selection.** 13 repositories have a failed scan (6 Python, 5 Java, 2 Go), which leaves 48,
-  49 and 52 clean ones. The 30 smallest checkouts per language are `experiments/corpus/mutation-main.yaml`.
+  49 and 52 clean ones. Java's and Go's 30 smallest checkouts are hosts of the mutation run.
+- **Python's hosts come from a second draw.** 8 of Python's 15 snippets call pyca `cryptography`, a snippet goes
+  only into a project that declares its library, and 8 of the 54 Python repositories here declare it. The second
+  draw of 2026-12-04 takes the same frame, seed, order and checks and keeps only the repositories that declare it:
+  54 of 858 candidates checked, 6 per cell, with those 8 among them. Its corpus run, `corpus-pyca`, took 49 min: of
+  378 scans 376 gave a CBOM, and CBOMkit ended with a parse error on 2 repositories (HazyResearch/minions,
+  PancrePal-xiaoyibao/PancrePal-xiaoyibao), which leaves 52 clean ones. The 30 smallest checkouts are Python's
+  hosts, 4 of them also in `corpus-main`. The selection of all three languages is
+  `experiments/corpus/mutation-main.yaml`.
 
 ## Mutation run (mutation-main, 2026-12-03)
 - **Run.** 90 repositories, 30 per language, each in 31 variants: the original, 15 with an injected call and 15
