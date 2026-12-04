@@ -12,7 +12,7 @@ Files are read through one long-lived `git cat-file --batch` process per bare re
 its stdin, no fork): a `git show` per file costs ~16 ms of process start against ~0.4 ms this way, and a report reads
 every located record's file twice (the traceability check and the records' places). A file is read as a checkout
 shows it, which is what the tools scanned: a symlink inside the repository as its target (`--follow-symlinks`; read
-as the link's one-line text, Aegis's linked test vectors had their tools' lines past the end, 2026-10-31), and its
+as the link's one-line text, Aegis's linked test vectors would have the tools' lines past their end), and its
 lines numbered at `\\n` only, as git and the tools number them (`split_lines`).
 """
 
@@ -26,8 +26,8 @@ from pathlib import Path
 from common.experiment import GIT_MIRROR_DIR, RepoSpec, mirror_path, publish_fixture
 
 SNAPSHOT_CACHE_DIR = Path(os.getenv("SNAPSHOT_CACHE_DIR", str(Path.home() / ".cache" / "bf-cbom" / "snapshots")))
-_CACHE_BYTES = 64 * 2**20  # split lines kept in memory, summed over files: a bound by count let 512 bundled
-# megabyte files of one repository (MaxKey's front-end) exceed the runner's 2 GB on 2026-10-23
+_CACHE_BYTES = 64 * 2**20  # split lines kept in memory, summed over files: bounded by count, 512 bundled
+# megabyte files of one repository (MaxKey's front-end) would exceed the runner's memory
 
 
 _LINK_REPLIES = (b"symlink", b"dangling", b"loop", b"notdir")  # --follow-symlinks: a link it cannot resolve in the tree

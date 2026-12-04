@@ -22,19 +22,19 @@ PARKED_WORKERS := ciphersift
 # Laptop default 14 (Docker Desktop VM ~20 GiB); on a big VM set 0 (no limit) or e.g. 64.
 # Override per call: make experiment EXP=... EXPERIMENT_MEMORY_BUDGET_GB=0
 EXPERIMENT_MEMORY_BUDGET_GB ?= 14
-# Memory cap of the git server (compose limit). A full clone runs git pack-objects inside this cgroup; 256m killed it
-# on keycloak and ansible (CBOMkit's JGit clone, 2026-10-19). 16g (6g until 2026-10-30) leaves room for the concurrent
-# full clones of CBOMkit replicas; a limit is a cap, not a reservation.
+# Memory cap of the git server (compose limit). A full clone runs git pack-objects inside this cgroup; 256m is too
+# little for keycloak and ansible (CBOMkit's JGit clone). 16g leaves room for the concurrent full clones of CBOMkit
+# replicas; a limit is a cap, not a reservation.
 GITSERVER_MEMORY ?= 16g
-# Largest packed repo size `make corpus` samples; empty: 1536 MB (common/corpus.py DEFAULT_MAX_REPO_SIZE_MB, a quarter
-# of the git server's memory when the paper's corpus was built).
+# Largest packed repo size `make corpus` samples; empty: 1536 MB (common/corpus.py DEFAULT_MAX_REPO_SIZE_MB), the cap
+# of the paper's corpus.
 CORPUS_MAX_REPO_SIZE_MB ?=
 # Memory cap of the runner (compose limit). `analysis report` holds every normalized CBOM of an experiment and runs
 # up to 8 worker processes (--jobs, misc/cli/parallel.py), each with one parsed CBOM or one repository's records
-# plus numpy and scikit-learn; 2g was killed on corpus-pilot-medium (exit 137, 2026-10-23).
+# plus numpy and scikit-learn; 2g is too little for corpus-pilot-medium (exit 137).
 RUNNER_MEMORY ?= 8g
-# Worker processes of `analysis report` (--jobs; 0 = auto: min(CPUs, 8) for a step with 16+ items). On the VM (64 CPUs,
-# 122 GiB), with no experiment running: make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
+# Worker processes of `analysis report` (--jobs; 0 = auto: min(CPUs, 8) for a step with 16+ items). On the paper's VM
+# (64 CPUs, 122 GiB), with no experiment running: make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
 # (or export both in the VM's shell profile: `?=` lets the environment win)
 BF_CBOM_JOBS ?= 0
 # Export everything defined above to downstream commands for cross-shell support
@@ -77,8 +77,8 @@ release:
 # SERIAL_BUILD=1 (default) builds one service at a time to avoid OOM in the Docker VM;
 # use SERIAL_BUILD=0 for a faster parallel build on machines with plenty of RAM.
 # The profiles built: the target's (COMPOSE_PROFILES, e.g. prod) plus the runner's (tools) and the LLM workers'. Given
-# as --profile flags they would replace COMPOSE_PROFILES: the parallel build then left out every prod worker, and
-# `make up-prod` recreated the workers from their old images (fixed 2026-10-31; `make board` shows each build).
+# as --profile flags they would replace COMPOSE_PROFILES: the parallel build would leave out every prod worker, and
+# `make up-prod` would recreate the workers from their old images (`make board` shows each build).
 SERIAL_BUILD ?= 1
 BUILD_PROFILES = $(if $(COMPOSE_PROFILES),$(COMPOSE_PROFILES)$(comma))tools,llm
 build-all: ensure-env build-base

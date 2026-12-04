@@ -377,38 +377,15 @@ def summarize_component_types(
     return result
 
 
-def load_components(raw_json: str) -> list[dict]:
-    """Return a best-effort list of component dicts from a CBOM JSON payload."""
-
-    obj = _safe_json_loads(raw_json or "")
-    if obj is None:
-        return []
-
-    components = _extract_components(obj)
-    normalized: list[dict] = []
-
-    for comp in components:
-        if isinstance(comp, dict):
-            normalized.append(comp)
-        else:
-            normalized.append({"value": comp})
-
-    return normalized
-
-
 def harmonize_value(value: Any) -> Any:
     """Recursively harmonize a value for similarity matching."""
     if isinstance(value, str):
-        # Harmonize string values
         harmonized = value.lower()
         harmonized = re.sub(r"@.*", "", harmonized)
         harmonized = re.sub(r"[^a-z0-9]", "", harmonized)
         return harmonized
     if isinstance(value, dict):
-        # Recursively harmonize dictionary values
         return {k: harmonize_value(v) for k, v in value.items()}
     if isinstance(value, list):
-        # Recursively harmonize list elements
         return [harmonize_value(v) for v in value]
-    # Return other types as is (e.g., int, bool)
     return value

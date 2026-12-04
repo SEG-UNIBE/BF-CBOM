@@ -174,7 +174,6 @@ def test_a_git_call_that_stalls_is_an_experiment_error_naming_the_command(monkey
         "git clone https://example.invalid/o/r /srv/git/o/r.git gave no answer within 900 s "
         "(a stalled network or a very large repository)"
     )
-    assert ex.snapshot_files("o/r", "a" * 40, mirror_dir=Path("/nonexistent")) is None
 
 
 def test_mirror_pin_plan_and_write(upstream, tmp_path: Path):
@@ -487,7 +486,7 @@ def test_source_files_counts_the_languages_code_and_everything_without_a_languag
 
 
 def test_smallest_clean_corpus_takes_the_smallest_repos_where_every_supported_tool_ran_ok(tmp_path: Path):
-    # mutation-main's corpus (decided 2026-10-31): per language the smallest repos (checkout size, 2026-11-01) among
+    # mutation-main's corpus: per language the smallest repos (checkout size) among
     # those where every supported tool's run on the original is ok; one failure of any kind excludes the repo for
     # every tool. a1 is mostly data: the least code, the largest checkout, so it is not taken
     def repo(name, lang, checkout, source=1):

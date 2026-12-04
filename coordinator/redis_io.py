@@ -573,7 +573,7 @@ def _route_result(r: redis.Redis, polling_insp_id: str, job_id: str) -> str | No
     insp = r.hget(JOB_ROUTING_KEY, job_id)
     if insp:
         return insp
-    # Jobs issued before the routing index existed: accept if the poller owns it.
+    # No routing entry: accept the job if the poller owns its record.
     if r.exists(f"insp:{polling_insp_id}:job:{job_id}"):
         return polling_insp_id
     return None
@@ -832,12 +832,10 @@ def reset_inspection_jobs(r: redis.Redis, insp_id: str) -> int:
     Returns the number of removed job records.
     """
     jobs = r.lrange(f"insp:{insp_id}:jobs", 0, -1) or []
-    # Delete per-job hashes
     pipe = r.pipeline()
     for job_id in jobs:
         pipe.delete(f"insp:{insp_id}:job:{job_id}")
         pipe.hdel(JOB_ROUTING_KEY, job_id)
-    # Clear job list and index
     pipe.delete(f"insp:{insp_id}:jobs")
     pipe.delete(f"insp:{insp_id}:job_index")
     # Reset meta status back to created (keep name/repos/workers)
@@ -909,17 +907,14 @@ def delete_inspection(r: redis.Redis, insp_id: str) -> int:
 
     Returns count of deleted per-job hashes (for reference).
     """
-    # Gather job ids
     jobs = r.lrange(f"insp:{insp_id}:jobs", 0, -1) or []
     _unqueue(r, get_insp_workers(r, insp_id), set(jobs))
     deleted_jobs = 0
     pipe = r.pipeline()
-    # Delete per-job hashes
     for job_id in jobs:
         pipe.delete(f"insp:{insp_id}:job:{job_id}")
         pipe.hdel(JOB_ROUTING_KEY, job_id)
         deleted_jobs += 1
-    # Delete containers
     pipe.delete(f"insp:{insp_id}:jobs")
     pipe.delete(f"insp:{insp_id}:job_index")
     pipe.delete(f"insp:{insp_id}:repos")

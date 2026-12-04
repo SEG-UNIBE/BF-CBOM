@@ -139,9 +139,6 @@ def _handle_instruction(raw_payload: str) -> None:
     match_results = None
 
     try:
-        # match_results = _run_match_with_timeout(
-        #     _match_components, documents, timeout_seconds=TIMEOUT_SEC
-        # )
         match_results = _run_match_with_timeout(_match_components, documents, timeout_seconds=TIMEOUT_SEC)
     except TimeoutError as err:
         status = "timeout"

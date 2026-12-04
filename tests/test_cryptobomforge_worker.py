@@ -55,7 +55,7 @@ def test_an_empty_codeql_result_is_converted_by_cryptobom_forge_not_replaced(tmp
 
 def test_files_the_repository_ships_are_never_the_tools_input_or_output(tmp_path, monkeypatch):
     """A repository that commits a `*.sarif` or a `cbom.json` at its root: cryptobom-forge converts CodeQL's own SARIF,
-    and when it writes nothing the job fails instead of returning the repository's file (review of 2026-12-03)."""
+    and when it writes nothing the job fails instead of returning the repository's file."""
     driver = {"name": "CodeQL", "organization": "GitHub", "semanticVersion": "2.23.0"}
     sarif_of = {"version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": []}]}
     inputs = []

@@ -3,10 +3,8 @@
 FROM ghcr.io/astral-sh/uv:0.12.5@sha256:e85be844203885286c60ffad8a858d48afb6c5a5c237ca0e67f12e74b8f174b1 AS uv
 FROM --platform=linux/amd64 python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
 
-# Set working directory inside the container
 WORKDIR /app
 
-# Set environment variables for Python and uv
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -86,7 +84,6 @@ RUN /usr/local/bin/codeql pack download \
 COPY common/ ./common/
 COPY workers/cryptobomforge/ ./workers/cryptobomforge/
 
-# Define the entrypoint for the application.
 # Reported in every JobResult.tool_version
 ENV TOOL_VERSION="cryptobom-forge ${CRYPTOBOM_FORGE_VERSION}; codeql ${CODEQL_VERSION}; codeql-java-queries ${CODEQL_JAVA_QUERIES}; codeql-python-queries ${CODEQL_PYTHON_QUERIES}; codeql-cpp-queries ${CODEQL_CPP_QUERIES}; crypto queries experimental/cryptography/inventory/new_models"
 

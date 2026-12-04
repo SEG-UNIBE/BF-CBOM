@@ -437,7 +437,7 @@ PACKAGING_TERMS = [
     ("per family", "one coarse family, the specific algorithm only at the place",
      "`assets per item` below 1, many places per component"),
     ("no places", "an algorithm without any evidence", "`no location` 1.00"),
-    ("unknown", "nobody has read the tool's output yet", ""),
+    ("unknown", "the tool's output is not classified", ""),
 ]  # fmt: skip
 
 
@@ -585,7 +585,7 @@ def _runtime(rows: list[dict]) -> list[str]:
         lo, hi = _float(r.get(low)), _float(r.get(high))
         return "" if lo is None or hi is None else f"{fmt(lo)} - {fmt(hi)}"
 
-    # the memory and CPU columns always show; `–` where runs.csv has no value (an image from before the measurement)
+    # the memory and CPU columns always show; `–` where runs.csv has no value
     header = ["tool", "repos", "median s", "95 % CI s", "p90 s", "timeouts", "median GiB", "95 % CI GiB", "p90 GiB",
               "max GiB", "median CPU s", "95 % CI CPU s", "median cores", "max cores"]  # fmt: skip
     table = []

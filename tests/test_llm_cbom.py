@@ -145,7 +145,7 @@ def test_generate_cbom_assembles_cyclonedx_and_verifies_locations(repo: Path):
 
 def test_an_answer_that_stays_unusable_fails_the_job(repo: Path):
     # every answer is garbage: the first chunk is retried as two halves, its first half is garbage again, and the job
-    # fails; a CBOM without the chunk's assets would look like a tool that found less (review of 2026-12-03)
+    # fails; a CBOM without the chunk's assets would look like a tool that found less
     files = llm.select_files(repo, "python").files
     chunk = llm.render_chunks(repo, files, max_chars=10_000)[0]
     assert len(llm.split_chunk(chunk)) == 2

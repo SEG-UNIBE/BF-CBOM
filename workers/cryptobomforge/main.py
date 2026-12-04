@@ -9,7 +9,6 @@ from common.models import JobInstruction, Trace
 from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
 
-# Worker name and timeout settings
 NAME = os.path.basename(os.path.dirname(__file__))
 TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))  # default 6s
 # Each job's work dir in the temporary directory: the checkout (repo/), the CodeQL database, its SARIF and the CBOM
@@ -17,7 +16,6 @@ TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))  # default 6s
 # removed by the next job (common/deadline.py).
 WORKDIR_PREFIX = "cryptobomforge-"
 
-# Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(NAME)
 
@@ -72,8 +70,8 @@ def crypto_query_for(lang: str) -> str | None:
     return os.getenv(f"CRYPTOBOMFORGE_QUERIES_{lang.upper()}") or CRYPTO_QUERIES.get(lang)
 
 
-# Compiled languages that CodeQL 2.23 can extract without building (Python/JS/Ruby need no build). Without it,
-# C/C++ falls back to autobuild, which fails on sources without a build system (micro-c, 2026-10-17).
+# Compiled languages that CodeQL can extract without building (Python/JS/Ruby need no build). Without it, C/C++ falls
+# back to autobuild, which fails on sources without a build system.
 _BUILD_MODE_NONE_LANGUAGES = {"java", "csharp", "cpp"}
 
 # File extensions per CodeQL language, used when repo metadata carries no language.
@@ -382,8 +380,8 @@ class CryptobomForgeClient:
             logger.info("SARIF file: %s", sarif)
 
             # The count goes into the run notes so that a 0 can be checked. An empty result is not
-            # short-circuited: cryptobom-forge writes its own empty draft document for it (the worker's CycloneDX
-            # placeholder for that case went on 2026-10-20; every stored CBOM is the tool's).
+            # short-circuited: cryptobom-forge writes its own empty draft document for it, so every stored CBOM is
+            # the tool's.
             results_count = self._sarif_results_count(sarif_files[0], trace)
             trace.add(f"codeql results: {results_count if results_count is not None else 'unreadable'}")
 

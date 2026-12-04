@@ -117,7 +117,7 @@ CLOSURE_OPT = typer.Option(
 RAQUN_OPT = typer.Option(
     False,
     "--raqun",
-    help="Also run RaQuN (matcher (c), analysis/matchers/raqun.py), an external n-way matcher, as a cross-check of "
+    help="Also run RaQuN (analysis/matchers/raqun.py), an external n-way matcher, as a cross-check of "
     "the exact matcher: its tables carry `raqun` in their names and the summary gets a section of its own; off by "
     "default (needs the PyQuN package: uv sync --extra raqun)",
 )
@@ -331,9 +331,9 @@ SIZE_FIELDS = SnapshotSize._fields  # the record's size fields, runs.csv's `repo
 
 def _sizes(exp_dir: Path, store: SnapshotStore, languages: dict[str, str | None]) -> dict[str, dict[str, int]]:
     """{snapshot: {files, source_files, checkout_bytes, source_bytes}} at the pinned commit, for runs.csv and the
-    run-time table's size columns: from the record when the runner counted them (every run since 2026-10-24, so an
-    export carries them), else the two counts from the snapshot store; a snapshot neither holds (an older record on
-    a copied export without `--fetch`) is left out."""
+    run-time table's size columns: from the record when the runner counted them (so an
+    export carries them), else the two counts from the snapshot store; a snapshot neither holds (a record without
+    them on a copied export without `--fetch`) is left out."""
     recorded = {
         r["full_name"]: {k: int(r[k]) for k in SIZE_FIELDS if r.get(k) is not None}
         for r in _spec(exp_dir).get("repos") or []

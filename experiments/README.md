@@ -7,6 +7,7 @@ How to run BF-CBOM's batch experiments and what they produce.
   the host.
 - Every command that runs or builds an experiment runs inside the `runner` container through `make`, never through
   plain `docker compose`. An exported copy can also be analyzed on the host (`uv run bf-cbom analysis ...`, below).
+- *The VM* is the host of the paper's runs, with 64 CPUs and 121.5 GiB of RAM.
 
 ```
 experiments/
@@ -26,6 +27,7 @@ experiments/
 
 - [Commands](#commands)
 - [Specs in this folder](#specs-in-this-folder)
+  - [Reproducing the paper](#reproducing-the-paper)
 - [Spec format](#spec-format)
   - [Rerunning a spec](#rerunning-a-spec)
   - [Mutants](#mutants-mutation)
@@ -110,9 +112,9 @@ The name says the kind of spec, then what it runs on.
 |---|---|---|---|
 | `bar-micro.yaml` | all 14 workers, once | the 3 micro projects (`experiments/corpus/micro`: Java, Python, Go) | the bar exam: the micro check against the generated ground truth (`make analysis ARGS="micro bar-micro"`), whose verdicts are written into the later specs by hand (`tools`, `tool_languages`; at least 7 of 14 in their functions in one paper language); 42 jobs |
 | `stability-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), 3 repetitions | 3 micro projects + the 10 fastest pilot repos | run-to-run variance (`stability.csv`) and consensus sets for the scores; 390 jobs at most |
-| `corpus-pilot-small.yaml` | the 10 eligible tools (cdxgen in Go only) | the 12 pilot projects in Java, Python and Go (`experiments/corpus/pilot-2026-10-08.yaml`) | first real workload: location-aware agreement on the pilot's pinned projects; large repos (Kafka, Keycloak) push CBOMkit towards its timeout |
+| `corpus-pilot-small.yaml` | the 10 eligible tools (cdxgen in Go only) | the 12 pilot projects in Java, Python and Go (`experiments/corpus/pilot-2026-10-08.yaml`) | first pilot: location-aware agreement on its pinned projects; large repos (Kafka, Keycloak) push CBOMkit towards its timeout |
 | `corpus-pilot-medium.yaml` | the 10 eligible tools (cdxgen in Go only), once | 60 manually selected projects, 20 each in Java, Python and Go (`experiments/corpus/pilot-2026-10-22.yaml`) | second pilot, pinned to default-branch HEADs on 2026-10-22; 600 tool/repository pairs |
-| `corpus-icpc.yaml` | the 10 eligible tools (cdxgen in Go only) | 23 projects of the ICPC 2026 paper (`experiments/corpus/icpc-2026.yaml`, HEAD of 2026-10-18) | a pilot set: no tool or spec was tuned on these repos, but their review of 2026-10-19 prompted a few vocabulary entries; six are marked `expect_crypto: low` (negative cases) |
+| `corpus-icpc.yaml` | the 10 eligible tools (cdxgen in Go only) | 23 projects of the ICPC 2026 paper (`experiments/corpus/icpc-2026.yaml`, HEAD of 2026-10-18) | a pilot set: no tool or spec was tuned on these repos, but their review prompted a few vocabulary entries; six are marked `expect_crypto: low` (negative cases) |
 | `corpus-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | the stratified GitHub sample of 2026-10-30 (`experiments/corpus/corpus-pc6.yaml`): 54 repos each in Java, Python and Go, 6 per cell | the paper's corpus run (Content, Normalization, Agreement); 1620 tool/repository pairs, 1134 supported scans |
 | `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants and 3 decoys each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
 | `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos of corpus-main with the smallest checkout where every supported tool ran ok, at its pinned commits (`make corpus-smallest` after corpus-main) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
@@ -145,8 +147,9 @@ The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.
 
 ### Reproducing the paper
 
-The paper's four experiments, in this order, from the release the paper names, on a host like the paper's VM (64
-CPUs, 121.5 GiB RAM; the tools' memory caps alone sum to 94 GiB, see [Parallelism and memory](#parallelism-and-memory)):
+The paper's three experiments and `stability-pilot`, which backs its statement on repeated scans, in this order, from
+the release the paper names, on a host like the VM (the tools' memory caps alone sum to 94 GiB, see
+[Parallelism and memory](#parallelism-and-memory)):
 
 ```sh
 make up-prod NO_BOARD=1
@@ -154,7 +157,7 @@ make experiment EXP=experiments/bar-micro.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARG
 make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7 h
 make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10 h
 make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~40 min
-make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
+make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g   # ~50 min, 4 GB unzipped
 make experiment-verify-mutants NAME=mutation-main
 ```
 
@@ -162,7 +165,8 @@ make experiment-verify-mutants NAME=mutation-main
   rather than selecting again from the new corpus-main.
 - The paper's tables and key numbers are `<exp>/_ANALYSIS/latex/` in each ZIP, its other numbers come from the
   CSV tables next to `_SUMMARY.md`.
-- Tools vary a little from run to run on the same code; stability-pilot measures how much.
+- What the paper's runs showed, to compare with: [`docs/findings.md`](../docs/findings.md). Every scan has one hour, so
+  on a slower host more of the long scans time out.
 
 ### After a change to one worker
 
@@ -254,7 +258,6 @@ mutation:                  # optional: every repo also gets mutants as variants 
   decoys: equal            # injected decoys per repo: `equal` (as many as calls, default), an integer, 0
 ```
 
-
 ### Rerunning a spec
 
 Rerunning a spec is resumable:
@@ -272,8 +275,8 @@ Rerunning a spec is resumable:
 | `make experiment-delete NAME=<exp>` | nothing: it removes the experiment folder and cancels the experiment's jobs |
 
 `--overwrite-old` first cancels the jobs an earlier run left and removes the experiment folder with everything in
-it: the stored runs, the record, `_run-log.json`, `mutants.json`, `_ANALYSIS/` and files of older layouts. Then it
-resolves the spec afresh, and the new session records `runs_overwritten`.
+it: the stored runs, the record, `_run-log.json`, `mutants.json` and `_ANALYSIS/`. Then it resolves the spec afresh,
+and the new session records `runs_overwritten`.
 
 Results are never kept for their own sake. The spec pins every repo's commit (the corpus files and the corpus
 builder pin them; a spec without a commit gets the branch head of the day) and the mutants are deterministic, so a
@@ -300,7 +303,7 @@ enqueued (`mutation/mutants.py`).
 
 ### Corpus sampling
 
-`make corpus` (`common/corpus.py`; design of 2026-10-29) builds the main corpus as a stratified sample of GitHub.
+`make corpus` (`common/corpus.py`) builds the main corpus as a stratified sample of GitHub.
 
 **The design**
 
@@ -366,7 +369,7 @@ cell, its query and the search date) and the crypto checks by commit.
 - It writes `--out` (default `corpus.yaml`, which it replaces) with a copy of the frame next to it,
   `<out>-frame.yaml`.
 
-**A frozen redraw** (`--frame <frame> --as-of <moment>`, 2026-11-18) repeats a draw instead of moving it.
+**A frozen redraw** (`--frame <frame> --as-of <moment>`) repeats a draw instead of moving it.
 
 - Every repository the frame holds a check for keeps that commit and that result, with no request for it.
 - A candidate the first draw never reached is pinned at the last commit of its default branch at or before the
@@ -374,8 +377,8 @@ cell, its query and the search date) and the crypto checks by commit.
 - Frame, seed and exclusions then give the same corpus on any day, which a test checks for the paper's
   (`tests/test_corpus.py`).
 - A changed exclusion list replaces only what it excludes, by the next candidate of the cell.
-- The paper's corpus was redrawn this way when the pilot sets joined the exclusions. `--as-of` is the
-  `generated_at` of the first draw, and the corpus file records it (`params.as_of`).
+- The paper's corpus is such a redraw, with the pilot sets excluded. `--as-of` is the `generated_at` of the first
+  draw, and the corpus file records it (`params.as_of`).
 
 **Where to run it.** The builder belongs in the runner for one more reason: the pre-filter's Python patterns use
 `\s` and `\b`, which git's grep reads on Linux and not on a Mac, where they match nothing. There the check stops
@@ -507,8 +510,7 @@ experiment.
 
 ### Parallelism and memory
 
-The laptop prepares code and analyzes copied exports; the VM runs the batches with
-`EXPERIMENT_MEMORY_BUDGET_GB=0`.
+The defaults fit a laptop. The paper's runs used the VM with `EXPERIMENT_MEMORY_BUDGET_GB=0`.
 
 **One job per worker container**
 
@@ -633,8 +635,8 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
   `design_corpus` and the questions by their titles (`content_`, `normalization_`, `agreement_` and `detection_`),
   so a renumbering renames no file.
 - They are written from the same files and the registry.
-- Each file is the content of a table only, as the paper's `assets/` hold it (booktabs rules, bold column titles,
-  the paper's tool badges, sized to the text width of its single-column format), so a file is copied there as it is.
+- Each file is the content of a table only (booktabs rules, bold column titles, the paper's tool badges, sized to the
+  text width of its single-column format). The `table` environment, its caption and its label are the paper's.
 - `python -m analysis.latex <exp>/_ANALYSIS/` rebuilds them.
 
 **The key numbers as macros, `val_<experiment>.tex`**
@@ -836,7 +838,7 @@ exam" table.
 ### `tables` and the exact matcher
 
 `tables <exp>` writes flat, long-format CSV files (UTF-8, comma-separated, lists inside a cell joined with `;`) and
-runs the **exact matcher** (`analysis/matchers/exact.py`, matcher (b)) at every ladder level.
+runs the **exact matcher** (`analysis/matchers/exact.py`) at every ladder level.
 
 **How the exact matcher groups**
 
@@ -866,7 +868,7 @@ these. Every file and its columns: [Table reference](#table-reference).
 
 ### RaQuN (opt-in)
 
-RaQuN (matcher (c), `analysis/matchers/raqun.py`) is not part of the paper's analysis. It runs next to the exact
+RaQuN (`analysis/matchers/raqun.py`) is not part of the paper's analysis. It runs next to the exact
 matcher as a cross-check.
 
 - **How to run it.** `report --raqun`, also `tables --raqun` and `experiment export --raqun`, so
@@ -885,8 +887,7 @@ matcher as a cross-check.
 - Elements carry `<dimension>=<value>` attributes: the identity at the level and the standard's dimensions, not our
   `group`. RaQuN's Jaccard on them is the per-field agreement.
 - Only `algorithm=<identity at the level>` varies across levels. `family`, `primitive`, `mode`, `padding`, `curve`,
-  `key_size` and `digest` use their full normalized values from L0 onward, with missing values omitted (controlled
-  comparison, 2026-10-23).
+  `key_size` and `digest` use their full normalized values from L0 onward, with missing values omitted.
 - Each level is matched independently; groups can rearrange and their count need not decrease.
 - The parameter-agreement columns still use the ladder's source-admission rules; these describe the resulting
   groups, not the attributes fed into RaQuN.
@@ -918,7 +919,7 @@ process pool does not change the sums.
 ### Analyzing a copied export on the host
 
 The analysis only reads files, so an export unzipped or copied into `experiments/results/` can be analyzed without
-Docker. The VM runs the experiments; the laptop re-runs the analysis with other options.
+Docker, for example with other options.
 
 1. Install the analysis dependencies with `uv sync` (`--extra raqun` for a report with `--raqun`).
 2. Run `RESULTS_DIR=experiments/results uv run bf-cbom analysis report <exp> --fetch`.
@@ -938,7 +939,7 @@ process pool, one CBOM or one repository per task.
 - **The results do not depend on it.** Every table, the summary and the normalized CBOMs are byte-identical to
   `--jobs 1` (the matchers' timing columns aside).
 - **Both are Makefile variables** (`?=`), so exporting them in the VM's shell profile makes them the default there.
-  On the VM (64 CPUs and 122 GiB since 2026-10-29), with no experiment running:
+  On the VM, with no experiment running:
   `make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g`.
 - **A worker the cap kills ends the report**, so lower the jobs or raise the cap.
 - **Beyond some 16 workers the matching step gains little**: it has one task per repository, and the largest
@@ -1049,8 +1050,7 @@ The tables of run i (`-run<i>`) read the original variants of that repetition, u
 
 - **The run:** repo, snapshot, commit, variant, variant_commit, language, tool, run.
 - **The repository's size:** repo_files, repo_source_files, repo_bytes and repo_source_bytes. The snapshot's files
-  and bytes, all and those of its language, at the pinned commit: from the record, else the two counts from the
-  snapshot files. Empty only for an older record on a copied export without `--fetch`.
+  and bytes, all and those of its language, at the pinned commit, from the record.
 - **tailored:** the tool was tuned on this repo.
 - **status:** `ok`, `error`, `timeout`, `unsupported`, `oom` (stored ok but the container was OOM-killed meanwhile,
   so the analysis reads no CBOM from it).

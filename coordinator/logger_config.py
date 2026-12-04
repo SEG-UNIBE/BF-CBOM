@@ -12,7 +12,6 @@ import streamlit as st
 
 def _init_logging():
     """Initialize and configure the coordinator logger."""
-    # Configure root logger for container logs
     level = os.getenv("LOG_LEVEL", "INFO").upper()
     logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(message)s")
     logger = logging.getLogger("coordinator")
@@ -20,7 +19,6 @@ def _init_logging():
     return logger
 
 
-# Initialize the logger once at module level
 logger = _init_logging()
 
 # Log startup information in the main process only, to the log (stderr), never to stdout, where the CLI's output goes

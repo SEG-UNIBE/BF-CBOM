@@ -54,7 +54,7 @@ def test_a_new_record_at_the_call_line_is_detected_and_a_moved_one_is_not():
 
 
 def test_a_record_without_identity_is_matched_by_name_so_a_moved_marker_is_not_new():
-    # CipherRadar's library-import markers carry no algorithm; on jjwt 1'700 of them counted as new on every mutant
+    # CipherRadar's library-import markers carry no algorithm; jjwt has 1'700 of them, none new on a mutant
     def marker(line):
         return NormRecord(record_id=f"t:lib:{line}", tool="t", component_index=0, occurrence_index=0, name="jca-import",
                           values={"asset_type": "library"}, file="a/App.java", line=line)  # fmt: skip

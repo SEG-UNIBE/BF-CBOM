@@ -196,7 +196,7 @@ def test_overwrite_old_leaves_nothing_of_the_former_run(world):
     norm.write_text("{}")
     (exp / ex.ANALYSIS_DIR).mkdir(exist_ok=True)
     (exp / ex.ANALYSIS_DIR / "_SUMMARY.md").write_text("old")
-    (exp / "lock.json").write_text("{}")  # a file of an older layout
+    (exp / "lock.json").write_text("{}")  # a file no command reads
     # a job an earlier run left pending whose result never comes: without the flag the run would wait for it
     snap = experiment_cmd.resolve_snapshots(ex.load_spec(spec), exp)[0]
     stale_job = ex.PlannedJob(job_id="stale-job", snapshot=snap, tool="t1", run_index=1)
@@ -284,11 +284,11 @@ def test_live_replicas_count_each_workers_containers_from_their_heartbeats():
     for host in ("a1", "b2", "c3"):
         r.set(replica_key("cbomkit", host), "{}")
     r.set(heartbeat_key("cbomkit"), "{}")
-    r.set(heartbeat_key("xgrep"), "{}")  # an image from before the replica keys: one container
+    r.set(heartbeat_key("xgrep"), "{}")  # the shared key alone: one container
     assert live_replicas(r, ["cbomkit", "xgrep", "qdarpan"]) == {"cbomkit": 3, "xgrep": 1, "qdarpan": 0}
 
 
-def test_list_shows_experiments_and_folders_in_an_older_layout(tmp_path, monkeypatch):
+def test_list_shows_experiments_and_folders_without_a_spec(tmp_path, monkeypatch):
     results = tmp_path / "results"
     (results / "e-new").mkdir(parents=True)
     (results / "e-new" / ex.SPEC_FILE).write_text("name: e-new\n")

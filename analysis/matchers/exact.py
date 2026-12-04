@@ -1,4 +1,4 @@
-"""Matcher (b): exact matching on the canonical algorithm identity, at a ladder level.
+"""Exact matching on the canonical algorithm identity, at a ladder level.
 Repository level: the groups are the clusters of `analysis/levels.py:level_matches`, one per key at the level: the
 records whose identity at that level or below is the key (at L0 only verbatim identical names, at L3 parsed names, at
 L4 everything the tool specs know), plus the records attached by vocabulary knowledge (a generic report such as SHA-2
@@ -10,7 +10,7 @@ flagged `matched`; attached records are flagged `attached` (and `implied` when t
 without locations take part; records without an L4 identity (`undefined`, `api`, `non-crypto`) are not matched.
 Call-site level: inside a repo group, the located records are chained by file and line: sorted by line, a record
 joins the current site group when it starts within `window` lines of the group's last line (a window record spans
-`line` .. `line_end`). The location rule of the retired call-site matcher survives here.
+`line` .. `line_end`).
 Group ids: `E00007` per repo group (clusters sorted by key), sites `E00007.001`. The ladder (`levels.ladder`), the
 tools-per-algorithm distribution and the scores read the same clusters. One difference in counting tools: an item's
 `k_L<n>` in `items-run<i>.csv` also credits the voters of the specific clusters its generic record is attached to

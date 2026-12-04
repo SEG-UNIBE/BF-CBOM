@@ -2,7 +2,7 @@
 `style_issues`. summary.py renders the summary, summary_rqs.py the sections of the research questions, both from these
 blocks, and this module imports neither.
 
-One layout everywhere (2026-10-31): a subsection is its heading,
+One layout everywhere: a subsection is its heading,
 one to three sentences, the table, its visible checks (`_check` with `OK`, `FAIL` or `CAVEAT`), then collapsibles in
 a fixed order: Columns (`_columns`, one bullet per column), Example (`_example`), a background topic (`_background`)
 and a list (`_run_list`), each caption starting with its mark (`COLUMNS`, `EXAMPLE`, `BACKGROUND`, `LIST`). The marks

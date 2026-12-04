@@ -24,8 +24,8 @@ def test_command_with_and_without_project_type():
 
 
 def test_each_job_gets_its_own_writable_go_module_cache(monkeypatch, tmp_path):
-    # the image's GOPATH cannot be created under cap_drop ALL: `go list` failed and golem found nothing in any Go
-    # module with a dependency (bar-micro, 2026-10-22)
+    # the image's GOPATH cannot be created under cap_drop ALL: `go list` fails and golem finds nothing in any Go
+    # module with a dependency
     seen = {}
 
     def fake_run(cmd, *, env, **kwargs):
@@ -74,7 +74,7 @@ def test_skipped_or_failed_analysis_becomes_a_tool_warning(monkeypatch, tmp_path
 
 def test_a_bom_json_the_repository_ships_is_never_cdxgens_output(monkeypatch, tmp_path):
     """cdxgen exits 0 and writes no -o file: the job runs the documented fallback without --evidence and fails when
-    that writes nothing either; a bom.json committed at the repository root is never taken (review of 2026-12-03)."""
+    that writes nothing either; a bom.json committed at the repository root is never taken."""
     calls = []
 
     def clone(git_url, branch, target_dir, commit=None):

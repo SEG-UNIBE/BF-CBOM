@@ -4,7 +4,7 @@ Produces the `repos:` list consumed by `common.experiment.load_spec` via `corpus
 Runs inside the `runner` container; needs network access to GitHub (a token raises the
 search rate limit from 10 to 30 requests per minute).
 
-Sampling design (2026-10-29): the cells are language x star bin x size bin, every cell gets the same quota
+Sampling design: the cells are language x star bin x size bin, every cell gets the same quota
 (`per_cell`), so the sample covers the design space evenly (a comparison of tools across strata, not an estimate of
 the GitHub population). Every cell's population is enumerated completely before the draw: the search is paginated
 to the API's limit of 1000 results, and a cell above it is split by creation date until every part fits, so the draw
@@ -18,13 +18,13 @@ targeting: the crypto-use pre-filter is the one content criterion.
 Exclusions: name patterns (CBOM tooling, benchmarks), the reviewed list
 `experiments/corpus/exclusions.yaml` (the generators' own repos and test suites, with a reason each, and the pilot
 sets: every repository scanned in a pilot run before the corpus was drawn, so the corpus is held out from what the
-instrument was developed on; since 2026-11-18), and the repos a tool was tuned on (`tailored_on` in
+instrument was developed on), and the repos a tool was tuned on (`tailored_on` in
 common/tools.yaml). The crypto pre-filter greps first-party source only (no test, vendor, example or
 documentation paths, in any letter case, and no test modules: Go's `_test.go`, Python's `test_*.py`, `*_test.py`,
 `conftest.py`). Every exclusion is recorded with its reason, a candidate whose commit cannot be resolved too.
 `prune_corpus` drops repos where a tool timed out in an earlier experiment (the stability run), with the reason.
 
-Frozen redraw (`as_of`, 2026-11-18): a rebuild from a frame normally pins every drawn repo at its current commit.
+Frozen redraw (`as_of`): a rebuild from a frame normally pins every drawn repo at its current commit.
 With `as_of`, the moment of the first draw, the frame is the record instead: a candidate with a recorded check
 keeps that commit and that result, with nothing resolved or cloned, and a candidate the first draw never reached
 is pinned at the last commit of its default branch at or before `as_of` and checked there. So a draw is repeated
@@ -126,10 +126,9 @@ EXTRA_EXCLUDES = {
 }
 # Repos that are themselves CBOM tooling or benchmarks would bias the comparison.
 DEFAULT_EXCLUDE_PATTERNS = [r"cbom", r"benchmark", r"sonar-cryptography", r"cryptobom", r"crypto-finder", r"cryptoscan"]
-# The largest packed repo size the corpus samples: a quarter of the git server's memory (6 GB) when the paper's corpus
-# was built on 2026-10-30, so that a full clone through it always fit (CBOMkit's JGit clone; pack-objects holds the
-# object list plus bounded delta windows, Dockerfile.gitserver). The git server has 16 GB since, for the concurrent
-# clones of CBOMkit replicas; the cap stays, so every corpus has the same definition.
+# The largest packed repo size the corpus samples, so that a full clone always fits the git server's memory (CBOMkit's
+# JGit clone; pack-objects holds the object list plus bounded delta windows, Dockerfile.gitserver). The paper's corpus
+# was drawn with this cap.
 DEFAULT_MAX_REPO_SIZE_MB = 1536
 
 
@@ -179,7 +178,7 @@ def bin_text(lo: int, hi: int | None) -> str:
 
 @dataclass
 class CorpusParams:
-    languages: list[str] = field(default_factory=lambda: ["Java", "Python", "Go"])  # the paper's (2026-10-20)
+    languages: list[str] = field(default_factory=lambda: ["Java", "Python", "Go"])  # the paper's
     per_cell: int = 2  # repos drawn per (language, stars, size) cell; 3 x 3 cells x 2 = 18 per language
     star_bins: list[Bin] = field(default_factory=lambda: [(50, 300), (300, 2000), (2000, None)])
     size_bins_kb: list[Bin] = field(default_factory=lambda: [(300, 3000), (3000, 30000), (30000, None)])

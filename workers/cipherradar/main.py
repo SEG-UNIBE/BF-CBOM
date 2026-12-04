@@ -1,12 +1,11 @@
 """CipherRadar (cradar) worker: opengrep rules + tree-sitter scanner, CycloneDX 1.7 output.
 
 Its Java pass crashes (nil pointer in constant propagation) on `new ECGenParameterSpec(<identifier>)` (jjwt,
-Keycloak, santuario). The tool is run as released (no source patch), and a crash is its result: the run fails
-(decided 2026-10-31 for the corpus and mutation runs). CRADAR_EXCLUDE_CRASHERS=1 switches on the former workaround:
-before the first run the worker lists every `*.java` file containing the crash trigger (`new
-ECGenParameterSpec(<identifier>)`) in `.cradarignore` (the crash output names no file, so reading the culprit from
-the output cannot work), and a crash is retried without the file the output names, as a last fallback. Excluded
-files are recorded in the result notes.
+Keycloak, santuario). The tool is run as released (no source patch), and a crash is its result: the run fails.
+CRADAR_EXCLUDE_CRASHERS=1 switches on a workaround: before the first run the worker lists every `*.java` file
+containing the crash trigger (`new ECGenParameterSpec(<identifier>)`) in `.cradarignore` (the crash output names no
+file, so reading the culprit from the output cannot work), and a crash is retried without the file the output names,
+as a last fallback. Excluded files are recorded in the result notes.
 Command:
 `cradar --verbose scan <repo> -o out.json --validate --no-baseline --passes 1,2`.
 
@@ -127,7 +126,7 @@ def run_cradar(repo_path: Path, out_file: Path, home: Path, trace: Trace, *, dea
             raise RuntimeError("cradar_not_found") from exc
         output = (proc.stderr or "") + (proc.stdout or "")
         if out_file.exists() and out_file.stat().st_size > 0:
-            # rc 3 = CBOM written but schema validation failed (pilot: Keycloak); keep the output, note it
+            # rc 3 = CBOM written but schema validation failed (Keycloak); keep the output, note it
             if proc.returncode != 0:
                 tail = "\n".join(output.strip().splitlines()[-5:])
                 trace.add(f"cradar exit code {proc.returncode} (output written): {tail[:300]}")

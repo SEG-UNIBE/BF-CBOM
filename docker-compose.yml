@@ -37,7 +37,7 @@ services:
       resources:
         limits:
           # GITSERVER_MEMORY (Makefile): git pack-objects for a full clone of a large repo runs in this cgroup;
-          # 256m was OOM-killed on keycloak and ansible (CBOMkit's JGit clone, 2026-10-19); 16g for CBOMkit replicas
+          # 256m is too little for keycloak and ansible (CBOMkit's JGit clone); 16g for CBOMkit replicas
           memory: ${GITSERVER_MEMORY:-16g}
     cap_drop: [ALL]
     cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE, DAC_OVERRIDE]
@@ -114,7 +114,6 @@ services:
       - AVAILABLE_LANGUAGES=python,java,go
       - EXPERIMENT_MEMORY_BUDGET_GB=${EXPERIMENT_MEMORY_BUDGET_GB:-14}  # UI batches run in waves like the runner
       - GITHUB_CACHE_TTL_SEC=86400
-      - COMPONENT_MATCH_WAIT_SEC=420
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     env_file: docker/env/coordinator.env
@@ -214,11 +213,11 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cbomkit:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
       - CBOMKIT_HEALTH_WAIT_SEC=20
       # Leave 4 GiB of the container limit for native JVM memory and the worker/backend processes. The heap is the
-      # binding limit (a full heap ends the job as a failure, not an OOM kill), so -Xmx rises with the limit: 12g in
-      # 16g until 2026-10-30, when the trials' highest peak (12.8 GiB, scapy) sat at that heap.
+      # binding limit (a full heap ends the job as a failure, not an OOM kill), so -Xmx rises with the limit; scapy
+      # fills a heap of 12g.
       - JAVA_OPTS=-Xms1g -Xmx16g -XX:+ExitOnOutOfMemoryError
     env_file: docker/env/worker-cbomkit.env
     volumes:
@@ -251,16 +250,14 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cdxgen:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
       - CDXGEN_DEBUG_MODE=debug
     env_file: docker/env/worker-cdxgen.env
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          # 4g OOM-killed its Gradle runs on bisq/bisq2 (rc=-9, corpus-icpc); 8g was still OOM-killed on
-          # Chat2DB, bisq, bisq2 and kafka with the runs stored ok (2026-10-19); 16g on 8 of the 60 corpus-pilot-medium
-          # repos, 5 of them stored with 0 assets (2026-10-23)
+          # 16g is too little for its Gradle runs on 8 of the 60 corpus-pilot-medium repos (OOM-killed)
           memory: 24g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -287,7 +284,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=7200
       # code-reading LLM budget (common/llm_cbom.py): files sent, chars per request, chunks per repo (a safety
-      # valve: 100 cut bisq2's 312 chunks; a capped run is marked in runs.csv), requests in flight
+      # valve: bisq2 has 312 chunks; a capped run is marked in runs.csv), requests in flight
       - LLM_MAX_FILES=1000
       - LLM_MAX_CHUNK_CHARS=40000
       - LLM_MAX_CHUNKS=1000
@@ -326,7 +323,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=7200
       # code-reading LLM budget (common/llm_cbom.py): files sent, chars per request, chunks per repo (a safety
-      # valve: 100 cut bisq2's 312 chunks; a capped run is marked in runs.csv), requests in flight
+      # valve: bisq2 has 312 chunks; a capped run is marked in runs.csv), requests in flight
       - LLM_MAX_FILES=1000
       - LLM_MAX_CHUNK_CHARS=40000
       - LLM_MAX_CHUNKS=1000
@@ -342,7 +339,7 @@ services:
           memory: 1g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # no API key yet: opt in with `make up-prod EXTRA_PROFILES=llm` once docker/env/worker-chatgpt.env has the key
+    # needs an API key: opt in with `make up-prod EXTRA_PROFILES=llm` once docker/env/worker-chatgpt.env has the key
     profiles: [llm, all]
 
   worker-claude:
@@ -365,7 +362,7 @@ services:
       - REDIS_PORT=6379
       - WORKER_TIMEOUT_SEC=7200
       # code-reading LLM budget (common/llm_cbom.py): files sent, chars per request, chunks per repo (a safety
-      # valve: 100 cut bisq2's 312 chunks; a capped run is marked in runs.csv), requests in flight
+      # valve: bisq2 has 312 chunks; a capped run is marked in runs.csv), requests in flight
       - LLM_MAX_FILES=1000
       - LLM_MAX_CHUNK_CHARS=40000
       - LLM_MAX_CHUNKS=1000
@@ -380,7 +377,7 @@ services:
           memory: 1g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # no API key yet: opt in with `make up-prod EXTRA_PROFILES=llm` once docker/env/worker-claude.env has the key
+    # needs an API key: opt in with `make up-prod EXTRA_PROFILES=llm` once docker/env/worker-claude.env has the key
     profiles: [llm, all]
 
   worker-cryptoscan:
@@ -401,13 +398,13 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cryptoscan:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-cryptoscan.env
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          # 2g until 2026-11-01 (peak at the limit, 14'051 hits, on ossf/malicious-packages, corpus-main)
+          # ossf/malicious-packages needs 2.5 GiB (corpus-main)
           memory: 4g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -431,7 +428,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-pqcheck:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-pqcheck.env
     restart: unless-stopped
     deploy:
@@ -460,7 +457,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-qdarpan:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-qdarpan.env
     restart: unless-stopped
     deploy:
@@ -489,7 +486,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-securin-xbom:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-securin-xbom.env
     restart: unless-stopped
     deploy:
@@ -518,15 +515,13 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cipherradar:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-cipherradar.env
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          # 4g killed it (rc=-9, no CBOM) on pycryptodome, bunkerweb and pyca/cryptography (corpus-pilot-medium, 2026-10-23);
-          # 8g until 2026-10-30 (highest trial peak 7.3 GiB, bunkerweb; the peak grows with source size);
-          # 12g until 2026-11-01 (11.7 GiB and 1'794 limit hits on OctoGram, corpus-main, which timed out)
+          # the peak grows with source size: OctoGram needs 11 to 12 GiB (corpus-main)
           memory: 16g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -550,13 +545,13 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-xgrep:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-xgrep.env
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          # 4g until 2026-10-30 (highest trial peak 3.0 GiB, parse-server)
+          # Android_Framework_Source needs 6.7 GiB (corpus-main)
           memory: 8g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -580,7 +575,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-ciphersift:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-ciphersift.env
     restart: unless-stopped
     deploy:
@@ -610,7 +605,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-scanoss:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-scanoss.env
     restart: unless-stopped
     deploy:
@@ -640,7 +635,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cbomkit-jar:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
       - CBOMKIT_HEAP=6g
     env_file: docker/env/worker-cbomkit-jar.env
     restart: unless-stopped
@@ -670,7 +665,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-qelens:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-qelens.env
     restart: unless-stopped
     deploy:
@@ -699,7 +694,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cryptarium:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-cryptarium.env
     restart: unless-stopped
     deploy:
@@ -728,7 +723,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-qscan:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
     env_file: docker/env/worker-qscan.env
     restart: unless-stopped
     deploy:
@@ -758,8 +753,7 @@ services:
       - REDIS_HOST=redis
       - BF_CBOM_IMAGE=bf-cbom/worker-cryptobomforge:${VERSION:-latest}
       - REDIS_PORT=6379
-      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs (2026-10-31)
-      - AVAILABLE_LANGUAGES=python,c  # crypto queries exist for Python and C/C++ only
+      - WORKER_TIMEOUT_SEC=3600  # one limit for every tool in the corpus and mutation runs
       - CODEQL_RAM_MB=4096
     env_file: docker/env/worker-cryptobomforge.env
     restart: unless-stopped
@@ -796,7 +790,7 @@ services:
           memory: 4g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    profiles: [parked, all]  # parked: the UI no longer sends matching jobs; only with EXTRA_PROFILES=parked
+    profiles: [parked, all]  # parked: no code sends it jobs; only with EXTRA_PROFILES=parked
 
   # Parked, like misc-pyqun: a component matcher by tree edit distance (C++ with OR-Tools, amd64 only); no code sends it
   # jobs. Built and started only with `make up-prod EXTRA_PROFILES=parked`.

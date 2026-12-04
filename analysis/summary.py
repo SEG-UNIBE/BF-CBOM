@@ -601,11 +601,10 @@ def _size_strata(repos: list[dict]) -> list[str]:
 
 
 VERSION_RULE = (
-    "Images built since 2026-10-30 follow one rule (`docs/tool-versions.md` lists the pins).",
+    "The tool versions follow one rule (`docs/tool-versions.md` lists the pins).",
     "Each tool is at the latest stable release published by 30 October 2026, pre-releases and nightly builds excluded.",
     "A tool without any stable release is at its default branch's last commit on that date.",
     "An engine a tool's own build bundles stays at the version the tool pins.",
-    "Runs of older images show older versions here.",
 )
 
 
@@ -793,7 +792,8 @@ def _memory_limits(runs: list[dict], runtime: list[dict]) -> list[str]:
     if capped:
         lines += _check(CAVEAT, f"{_n(len(capped))} run{'' if len(capped) == 1 else 's'} reached the limit and still "
                                 "finished.",
-                        "Their peak is the limit's, not what the tool would have taken.")  # fmt: skip
+                        "The limit counts the file cache too, which the kernel frees first, so only a peak at the "
+                        "limit itself can be lower than what the tool would have taken.")  # fmt: skip
     if failed:
         lines += _check(FAIL, f"{_n(len(failed))} run{'' if len(failed) == 1 else 's'} may have failed for memory.",
                         "An `oom` run is stored with the tool's output but left out of the tables.",
@@ -807,8 +807,8 @@ def _memory_limits(runs: list[dict], runtime: list[dict]) -> list[str]:
             ("of limit", "that peak as a share of the limit."),
             ("p90 peak GiB", "90 % of the repositories' peaks stay under it."),
             ("at limit", "runs whose usage reached the limit at least once.",
-             "The kernel then reclaims memory, file cache first, which can slow the job, and the run's peak is the "
-             "limit, not what the tool would have taken.",
+             "The kernel then reclaims memory, file cache first, which can slow the job.",
+             "The limit counts that cache and the peak does not, so a peak below the limit is the tool's own.",
              "" if recorded else "Empty: no run of this experiment recorded it."),
             ("OOM kills", "runs during which the kernel killed a process of the container for memory."),
             ("failed for memory", "runs that failed (error, timeout, oom) with an OOM kill, with an error saying the "

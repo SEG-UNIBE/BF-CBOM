@@ -51,21 +51,3 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 echo "Syncing uv.lock ..."
 uv lock
-
-# # 3) Commit and tag
-# git add VERSION pyproject.toml 2>/dev/null || true
-# if ! git diff --cached --quiet; then
-#   git commit -m "chore(release): bump version to v$V"
-# else
-#   echo "Nothing to commit (version already set?)."
-# fi
-
-# # Create or move tag to new value
-# if git rev-parse "v$V" >/dev/null 2>&1; then
-#   echo "Tag v$V already exists; updating annotated tag."
-#   git tag -fa "v$V" -m "BF-CBOM v$V"
-# else
-#   git tag -a "v$V" -m "BF-CBOM v$V"
-# fi
-
-# git push --follow-tags

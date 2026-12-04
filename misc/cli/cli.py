@@ -486,8 +486,6 @@ def banner(
         art_text = ""
 
     if art_text:
-        # Always preserve colors exactly as encoded in the file.
-        # If the file has no ANSI codes, it will render with the terminal's default color.
         sys.stdout.write(art_text)
         if not art_text.endswith("\n"):
             sys.stdout.write("\n")
@@ -528,28 +526,22 @@ def banner(
         typer.echo(f"  {pre} {left} {right}")
 
     typer.secho("Examples\n", fg=theme_color, bold=True)
-    # 1) Watch
     typer.echo(typer.style("  # Watch live progress of existing inspection", fg=theme_color))
     _echo_uv("watch --insp-id <INSP_ID>")
     typer.echo("")
-    # 2) Check status
     typer.echo(typer.style("  # Check status of a distinct inspection", fg=theme_color))
     _echo_uv("status <INSP_ID> --json")
     typer.echo("")
-    # 3) Download all CBOMs
     typer.echo(typer.style("  # Download all CBOMs as zip", fg=theme_color))
     _echo_uv("export cboms <INSP_ID> --dest ./downloads")
     typer.echo("")
-    # 4) Export config
     typer.echo(typer.style("  # Export a config for an existing inspection", fg=theme_color))
     _echo_uv("export config <INSP_ID> -o insp.json")
     typer.echo("")
-    # 5) Run again with config (two styles)
     typer.echo(typer.style("  # Run again with config", fg=theme_color))
     _echo_uv("run -c insp.json --wait")
     _echo_piped("cat insp.json |", "run -c - --wait")
     typer.echo("")
-    # 6) Cancel running inspection
     typer.echo(typer.style("  # Cancel a running inspection", fg=theme_color))
     _echo_uv("cancel <INSP_ID>")
 

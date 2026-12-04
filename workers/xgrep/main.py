@@ -22,7 +22,7 @@ from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
 
 NAME = os.getenv("WORKER_NAME") or os.path.basename(os.path.dirname(__file__))
-TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "2700"))  # the pilot used a 45 min limit
+TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "2700"))
 BINARY = os.getenv("XGREP_BIN", "xgrep")
 EXTRA_ARGS = os.getenv("XGREP_ARGS", "").split()
 

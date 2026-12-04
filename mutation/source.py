@@ -3,7 +3,7 @@
 `Tree` lists the commit's blobs (`git ls-tree -r -l`) and reads them in one `git cat-file --batch`. `declared` answers
 whether a snippet's `requires` holds for the project a file belongs to: Python's `cryptography` from the nearest
 dependency file above it (pyproject.toml, requirements*.txt, setup.py, setup.cfg, Pipfile), Go's version and
-`golang.org/x/crypto` from the nearest go.mod. Dependency files are only read, never edited (decided 2026-10-20).
+`golang.org/x/crypto` from the nearest go.mod. Dependency files are only read, never edited.
 """
 
 from __future__ import annotations

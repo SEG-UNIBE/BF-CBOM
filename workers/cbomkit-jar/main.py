@@ -6,7 +6,7 @@ Why a second CBOMkit worker: CBOMkit ships in two official distributions, this j
 both count as ONE voter in the agreement scoring (`voter_group: cbomkit` in
 common/tools.yaml), but as separate tools everywhere else, so the difference between the packagings
 is measured instead of assumed. Command:
-`java -Xmx16g -Duser.home=<empty dir> -jar CBOMkit-action.jar` with GITHUB_WORKSPACE=<repo>,
+`java -Xmx<CBOMKIT_HEAP> -Duser.home=<empty dir> -jar CBOMkit-action.jar` with GITHUB_WORKSPACE=<repo>,
 CBOMKIT_OUTPUT_DIR=<dir>, CBOMKIT_LANGUAGES=java,python (or go), CBOMKIT_JAVA_REQUIRE_BUILD=false,
 CBOMKIT_GENERATE_MODULE_CBOMS=false -> <dir>/cbom.json.
 
@@ -31,10 +31,10 @@ from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
 
 NAME = os.getenv("WORKER_NAME") or os.path.basename(os.path.dirname(__file__))
-TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "2700"))  # the pilot used a 45 min limit
+TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "2700"))
 JAR = os.getenv("CBOMKIT_ACTION_JAR", "/cbomkit-action/CBOMkit-action.jar")
 JAR_DIR = os.getenv("CBOMKIT_JAVA_JAR_DIR", "/cbomkit-action/java/scan")
-HEAP = os.getenv("CBOMKIT_HEAP", "6g")  # pilot: 16g; compose memory limit must leave room for the JVM
+HEAP = os.getenv("CBOMKIT_HEAP", "6g")  # the compose memory limit must leave room for the JVM
 DEFAULT_LANGUAGES = os.getenv("CBOMKIT_LANGUAGES", "java,python,go")
 ENSURE_SRC = os.getenv("CBOMKIT_ENSURE_SRC", "0") == "1"
 BUILD_FILES = ("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")

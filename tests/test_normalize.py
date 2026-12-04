@@ -119,7 +119,7 @@ def test_secp256r1_ecdsa_p256_ec256_agree():
         ("KeySize = 2048", {"key_size": 2048}),
         ("iterations = 5", {"iterations": 5}),
         ("TLSv1.2", {"protocol": "TLS", "protocol_version": "1.2"}),
-        ("weak-rand", {}),  # CipherRadar's rule name: in its spec since 2026-10-18, not in the shared vocabulary
+        ("weak-rand", {}),  # CipherRadar's rule name: in its spec, not in the shared vocabulary
         ("OpenSSL-RAND", {"family": "CSPRNG"}),  # the OpenSSL RAND API; a bare `rand` stays unmapped (ambiguous)
         ("crypto/rand", {"family": "CSPRNG"}),
         ("secret-key@0c5514ad-e980-4b20", {"material": "secret-key"}),
@@ -279,9 +279,8 @@ def test_bar_failed_specs_read_their_tools_as_shipped():
 
 
 def test_cryptobom_forge_empty_document_is_read_as_the_tools_own_zero():
-    """CodeQL found nothing: cryptobom-forge writes its draft document without a components key (the worker's own
-    empty CycloneDX placeholder for that case went on 2026-10-20). Zero records, no error, the draft's dialect issue
-    like every other run of the tool."""
+    """CodeQL found nothing: cryptobom-forge writes its draft document without a components key. Zero records,
+    no error, the draft's dialect issue like every other run of the tool."""
     doc = _load("fixtures/normalize/cryptobomforge-empty.json")
     assert "components" not in doc
     res = normalize_cbom(doc, "cryptobomforge")
@@ -440,7 +439,7 @@ def test_scanoss_registry_and_api_spellings_and_byte_key_length():
     assert not any(r.unmapped or r.spec_issues for r in recs)
 
 
-# ----- kinds, resolution, hierarchies (vocabulary 2026-10-19.1) -----
+# ----- kinds, resolution, hierarchies -----
 
 
 XBOM_MODULE = "opt.xbom.lib.python3.12.site-packages.xbom.modules.cbom.rules"  # where xbom's own rules live
@@ -555,7 +554,7 @@ def test_scanoss_key_value_certificate_names():
         ("HMAC-SHA", {"family": "HMAC", "digest": "SHA"}),
     ],
 )
-def test_parse_names_added_2026_10_19(name, expected):
+def test_parse_names_of_protocols_and_key_material(name, expected):
     got = V.parse(name).values
     assert {k: got.get(k) for k in expected} == expected
 
@@ -563,7 +562,7 @@ def test_parse_names_added_2026_10_19(name, expected):
 @pytest.mark.parametrize(
     "name, expected, unmapped",
     [
-        # shapes: a UUID, a URI, an OID, a file name carry no key size (corpus-pilot-medium review, 2026-10-23)
+        # shapes: a UUID, a URI, an OID, a file name carry no key size
         ("15ec45c2-75c0-4a1a-a634-3adf648ce763", {}, []),
         ("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", {"family": "RSASSA-PKCS1", "digest": "SHA-256"}, []),
         ("http://www.w3.org/2001/04/xmlenc#aes128-cbc", {"family": "AES", "key_size": 128, "mode": "CBC"}, []),
@@ -602,14 +601,14 @@ def test_parse_names_added_2026_10_19(name, expected):
             {"protocol": "TLS", "family": None},
             ["EMPTY", "RENEGOTIATION", "INFO", "SCSV"],
         ),
-        # no suites: the RSA refinement and the composites stay as they were
+        # no suites: the RSA refinement and the composites stay as they are
         ("SHA256withRSA", {"family": "RSASSA-PKCS1", "digest": "SHA-256", "protocol": None}, []),
         ("HMAC-SHA256", {"family": "HMAC", "digest": "SHA-256", "protocol": None}, []),
         ("RSA-SHA256", {"family": "RSASSA-PKCS1", "digest": "SHA-256", "protocol": None}, []),
         ("ChaCha20-Poly1305-256", {"algorithm": "ChaCha20-Poly1305", "key_size": 256}, []),
     ],
 )
-def test_parse_names_2026_10_23(name, expected, unmapped):
+def test_parse_names_of_cipher_suites(name, expected, unmapped):
     p = V.parse(name)
     assert {k: p.values.get(k) for k in expected} == expected
     assert p.unmapped == unmapped
@@ -632,7 +631,7 @@ def test_parse_names_2026_10_23(name, expected, unmapped):
         ("Streamlined NTRU Prime", {"family": "NTRU-Prime"}),
     ],
 )
-def test_parse_names_added_2026_10_23(name, expected):
+def test_parse_names_with_digits_that_are_no_key_size(name, expected):
     p = V.parse(name)
     assert {k: p.values.get(k) for k in expected} == expected and not p.unmapped
 

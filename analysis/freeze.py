@@ -1,8 +1,8 @@
 """The frozen vocabulary and adapter specs.
 
 The shared vocabulary (`analysis/data/algorithms.yaml`) and the adapter specs (`analysis/adapters/*.yaml`) were
-developed on the pilot corpus, which is therefore the development set; the main corpus is held out. Since
-2026-10-18 they are frozen: `fingerprint()` hashes all of them, `analysis/data/CHANGELOG.md` records one entry per
+developed on the pilot corpus, which is therefore the development set; the main corpus is held out. They are
+frozen: `fingerprint()` hashes all of them, `analysis/data/CHANGELOG.md` records one entry per
 version with that fingerprint and the reason for the change, and `tests/test_vocab_frozen.py` fails when the files
 change without a new entry. `python -m analysis.freeze` prints the current fingerprint to paste into the changelog.
 """

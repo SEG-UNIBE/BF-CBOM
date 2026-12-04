@@ -22,7 +22,7 @@ from common.tools_registry import load_tools
 JOB_ROUTING_KEY = "jobs:routing"
 EXPERIMENT_ROUTE_PREFIX = "exp:"
 RUNNING_STATUS = "running"
-QUEUED_STATUS = "fired"  # historical value written by the coordinator when a job is pushed to a queue
+QUEUED_STATUS = "fired"  # what the coordinator writes when a job is pushed to a queue
 
 logger = logging.getLogger(__name__)
 

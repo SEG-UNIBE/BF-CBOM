@@ -9,10 +9,9 @@ from common.cbom_analysis import (
     analyze_cbom_json,
     create_component_match_instruction,
     harmonize_value,
-    load_components,
     summarize_component_types,
 )
-from common.cbom_filters import filter_cbom_components_include_only, is_included_component_type
+from common.cbom_filters import is_included_component_type
 from common.models import JobInstruction, JobResult, RepoInfo
 from common.utils import normalize_json, repo_dict_to_info
 
@@ -82,12 +81,6 @@ def test_excluded_component_types(value):
     assert not is_included_component_type(value)
 
 
-def test_filter_keeps_only_requested_types():
-    raw = json.dumps({"components": [{"type": "library", "name": "x"}, {"type": "cryptographic-asset", "name": "AES"}]})
-    out = json.loads(filter_cbom_components_include_only(raw, {"cryptographic-asset"}))
-    assert [c["name"] for c in out["components"]] == ["AES"]
-
-
 def test_analyze_cbom_counts_fixture():
     total, types, combos, details = analyze_cbom_json(_fixture("authlib_cbomkit.json"), "cbomkit")
     assert total == 26
@@ -101,7 +94,6 @@ def test_analyze_cbom_handles_wrapped_and_invalid_input():
     assert analyze_cbom_json("not json", "x")[0] == 0
     wrapped = json.dumps({"bom": {"components": [{"type": "library", "name": "a"}]}})
     assert analyze_cbom_json(wrapped, "x")[0] == 1
-    assert len(load_components(wrapped)) == 1
 
 
 def test_summarize_component_types_groups_by_worker():

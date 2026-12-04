@@ -1,11 +1,11 @@
-# Stability: every tool three times on the micro projects and ten small pilot repositories (the development
-# set, so not held out), to measure run-to-run variance before any agreement claim.
-# The repos are the pilot's fastest (max run 2-131 s on 2026-10-16); vault, pyjwt, jasypt, keycloak, jjwt are left
-# out for time. Analysis: `make analysis ARGS="report stability-pilot"` writes stability.csv and scores the consensus sets.
+# Stability: the 10 eligible tools (cdxgen in Go only) three times on the micro projects and ten pilot repositories (the
+# development set, so not held out), to measure run-to-run variance.
+# The repos are the pilot's fastest; vault, pyjwt, jasypt, keycloak, jjwt are left out for time.
+# Analysis: `make analysis ARGS="report stability-pilot"` writes stability.csv and scores the consensus sets.
 #   make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0
 name: stability-pilot
-description: "run-to-run stability: the 10 eligible tools, three repetitions, micro projects plus ten small pilot repositories"
-tools: [cbomkit, cdxgen, cipherradar, cryptobomforge, cryptoscan, pqcheck, qdarpan, scanoss, securin-xbom, xgrep]  # the bar exam (bar-micro export) passed 11 workers, of which CBOMkit-action (`cbomkit-jar`) is left out (CBOMkit runs as its server distribution, decided 2026-10-30); cryptarium, qelens, qscan failed the bar
+description: "run-to-run stability: the 10 eligible tools, three repetitions, micro projects plus ten pilot repositories"
+tools: [cbomkit, cdxgen, cipherradar, cryptobomforge, cryptoscan, pqcheck, qdarpan, scanoss, securin-xbom, xgrep]  # the bar exam (bar-micro export) passed 11 workers, of which CBOMkit-action (`cbomkit-jar`) is left out (CBOMkit runs as its server distribution); cryptarium, qelens, qscan failed the bar
 tool_languages:  # cdxgen is eligible in Go only (9 of 14); in Java it is below the bar (0: its Java algorithms carry no location), Python is not one of its languages
   cdxgen: [go]
 repetitions: 3

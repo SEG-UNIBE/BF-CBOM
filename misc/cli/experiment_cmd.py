@@ -329,7 +329,7 @@ class _Board:
 
 
 # Longer than the longest worker limit (WORKER_TIMEOUT_SEC: one hour for the tools, two for the LLM workers), so a
-# scan that runs to its limit never reads as a stalled experiment (1800 s did, on corpus-main, 2026-10-31).
+# scan that runs to its limit never reads as a stalled experiment.
 IDLE_TIMEOUT_SEC = 7500
 
 
@@ -949,7 +949,7 @@ def list_experiments():
         typer.echo(f"(no experiments under {RESULTS_DIR})")
     stale = [d for d in folders if not is_experiment(d)]
     if stale:
-        typer.echo(f"\nno {SPEC_FILE} (older layout, not read by any command; rerun, then delete):")
+        typer.echo(f"\nno {SPEC_FILE} (no experiment, not read by any command; delete with):")
         for d in stale:
             typer.echo(f"  {d.name:<28} make experiment-delete NAME={d.name}")
 
@@ -1215,7 +1215,7 @@ def corpus_smallest(
 ):
     """The corpus of a mutation experiment: per language the smallest repositories (checkout size) of a corpus
     experiment among those where every supported tool's run was ok, at their pinned commits, and the projected
-    length of the mutation run over every repository and over the selection (mutation-main, decided 2026-10-31)."""
+    length of the mutation run over every repository and over the selection."""
     exp_dir = experiment_dir(from_experiment)
     if not is_experiment(exp_dir):
         _err(f"no experiment '{from_experiment}' under {RESULTS_DIR}")

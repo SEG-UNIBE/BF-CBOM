@@ -10,23 +10,21 @@ from common.models import JobInstruction, Trace
 from common.utils import clone_repo, delete_directory
 from common.worker import build_handle_instruction, run_worker
 
-# Worker name and timeout settings
 NAME = os.path.basename(os.path.dirname(__file__))
 TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "120"))  # default 120s for repo scan
 
-# cdxgen's code-level crypto analysis (the evidence step) runs for the project type given with -t. Without one, 12.x
-# fell back to Java; 13.x picks the language from the packages the BOM lists and skips the step when it lists none
-# ("Pass -t to choose the language"), so a Java repo without Maven packages got no analysis at all (micro-java,
-# bar-micro of 2026-10-31). Java and Go repos therefore get their -t, the README's own CBOM call (`cbom -t java` =
-# `cdxgen -t java --include-crypto`). JavaScript/TypeScript must run without -t: its source-level crypto inventory
-# (the only one with file/line) runs only in the default all-types mode. Python is not in cdxgen's `languages`: its
-# README claims no Python crypto (common/tools.yaml).
+# cdxgen's code-level crypto analysis (the evidence step) runs for the project type given with -t. Without one, 13.x
+# picks the language from the packages the BOM lists and skips the step when it lists none ("Pass -t to choose the
+# language"), so a Java repo without Maven packages gets no analysis at all (micro-java). Java and Go repos therefore
+# get their -t, the README's own CBOM call (`cbom -t java` = `cdxgen -t java --include-crypto`). JavaScript/TypeScript
+# must run without -t: its source-level crypto inventory (the only one with file/line) runs only in the default
+# all-types mode. Python is not in cdxgen's `languages`: its README claims no Python crypto (common/tools.yaml).
 # Go (golem) type-checks through go/packages: an import resolves only when the repo's go.sum pins it, and golem's
 # `go list` then downloads the module itself, also with --no-install-deps (needs network). cdxgen's `cbom` command
-# finds no Go asset (it never runs golem) and --profile research adds none (checked 2026-10-22).
+# finds no Go asset (it never runs golem) and --profile research adds none.
 # The image's GOPATH (/opt/app-root/go) cannot be created under cap_drop ALL (root without DAC_OVERRIDE, /opt not
-# writable), so `go list` failed and every Go module with a dependency yielded no asset until 2026-10-22: each job
-# gets its own GOPATH in its work dir (`go_env`), writable (-modcacherw) so the cleanup can delete it.
+# writable); `go list` would fail there and every Go module with a dependency yield no asset. So each job gets its own
+# GOPATH in its work dir (`go_env`), writable (-modcacherw) so the cleanup can delete it.
 _PROJECT_TYPE = {"java": "java", "go": "go"}
 # Each job's work dir (checkout, output, Go module cache) in the temporary directory; a killed job's is removed by the
 # next job (common/deadline.py).
@@ -35,13 +33,11 @@ WORKDIR_PREFIX = "cdxgen-"
 # cdxgen's own words when its code analysis was skipped or failed (13.5.0): the evidence step without a language
 # ("Skipping the evidence analysis since the BOM lists no package in a language it supports. Pass -t to choose the
 # language."), atom crashing ("Failure: Failed to enhance CPG: ...", "WARN: atom exited with status 1; the analysis
-# may be incomplete.", "atom reported a failure and produced no reachables slice for python.", micro-python,
-# 2026-10-31). The run records them as tool warnings; the JVM's deprecation WARNINGs and the purl messages every run
-# prints are not among them.
+# may be incomplete.", "atom reported a failure and produced no reachables slice for python."). The run records them
+# as tool warnings; the JVM's deprecation WARNINGs and the purl messages every run prints are not among them.
 WARNING_LINE = re.compile(r"^(Skipping the evidence analysis|WARN: atom exited|atom reported a failure|Failure: )")
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
-# Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(NAME)
 
@@ -186,8 +182,8 @@ class CdxgenClient:
             except RuntimeError as exc:
                 if not str(exc).startswith("cdxgen_no_output rc=0"):
                     raise
-                # cdxgen 11.x exits 0 without writing a BOM in --evidence mode on some Maven
-                # projects. Rerun without evidence, on what is left of the job's time, so the job still yields a
+                # cdxgen can exit 0 without writing a BOM in --evidence mode (11.x did on some Maven
+                # projects). Rerun without evidence, on what is left of the job's time, so the job still yields a
                 # CBOM; the fallback is recorded in the result notes (no occurrences in this output).
                 logger.warning("cdxgen wrote no output with --evidence; retrying without it")
                 trace.add("fallback: --evidence produced no output, reran without --evidence")

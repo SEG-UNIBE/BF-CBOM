@@ -48,8 +48,8 @@ from .models import RepoInfo, Trace
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "2026-10-20.1"  # prompt + file-selection version (recorded in the CBOM metadata); .1: 1.7 families
-ASSEMBLY_VERSION = "2026-10-20.1"  # how answers become CycloneDX (in the CBOM metadata); .1: CycloneDX 1.7
+PROMPT_VERSION = "2026-10-20.1"  # prompt + file-selection version (recorded in the CBOM metadata)
+ASSEMBLY_VERSION = "2026-10-20.1"  # how answers become CycloneDX (in the CBOM metadata)
 
 # The CycloneDX 1.7 registry of algorithm families and elliptic curves. Vendored once, for the analysis, in
 # analysis/data/cyclonedx/; the LLM worker images copy this one file to the same path.
@@ -72,7 +72,7 @@ CDX_FAMILIES, CDX_CURVES = _registry()
 LLM_MAX_FILES = int(os.getenv("LLM_MAX_FILES", "1000"))
 LLM_MAX_CHUNK_CHARS = int(os.getenv("LLM_MAX_CHUNK_CHARS", "40000"))  # ~10k tokens of code per request
 LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "8192"))  # long asset lists must not be cut off
-LLM_MAX_CHUNKS = int(os.getenv("LLM_MAX_CHUNKS", "1000"))  # 100 cut bisq2 (312 chunks), bisq, parse-server, smallstep
+LLM_MAX_CHUNKS = int(os.getenv("LLM_MAX_CHUNKS", "1000"))  # a safety valve: bisq2 has 312 chunks
 LLM_MAX_FILE_BYTES = int(os.getenv("LLM_MAX_FILE_BYTES", "400000"))
 LLM_CONCURRENCY = max(1, int(os.getenv("LLM_CONCURRENCY", "4")))  # requests in flight per job
 LLM_MAX_RETRIES = max(0, int(os.getenv("LLM_MAX_RETRIES", "3")))  # transient API errors, retried by the provider

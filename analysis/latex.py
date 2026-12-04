@@ -43,7 +43,7 @@ from .tables import LOCATION_KINDS
 
 LATEX_DIR = "latex"
 
-# svjour3 `smallextended` at \small, measured with pdflatex and mathptmx (2026-11-01): the text width, LaTeX's column
+# svjour3 `smallextended` at \small, measured with pdflatex and mathptmx: the text width, LaTeX's column
 # padding, and what an X column needs at least (a few words per line).
 TEXTWIDTH_PT = 338.0
 TABCOLSEP_PT = 6.0
@@ -55,8 +55,8 @@ CITE_PT = 18.0  # a numeric citation after a name, ` [12]`
 STYLES = {"direct": "dir.", "wrapper": "wrap.", "indirect": "ind."}  # the insertion styles, as column heads
 
 
-# Glyph widths in pt of Times (mathptmx, T1) at the paper's \small in svjour3 smallextended, measured with pdflatex
-# (2026-11-01); kerning only narrows a word, and a glyph not listed counts as wide as a capital A.
+# Glyph widths in pt of Times (mathptmx, T1) at the paper's \small in svjour3 smallextended, measured with pdflatex;
+# kerning only narrows a word, and a glyph not listed counts as wide as a capital A.
 _GLYPH_PT = {
     1.6: "|", 2.0: " ,.", 2.22: "/:;ijlt", 2.66: "!'()-I[]`fr", 3.11: "Js", 3.26: '"', 3.55: "?acez",
     4.0: "*0123456789bdghknopquvxy–", 4.45: "FPS", 4.51: "+<=>", 4.89: "ELTZ", 5.34: "BCR",
@@ -668,7 +668,7 @@ def ladder(levels: list[dict], names: dict[str, str]) -> Table | None:
     return Table(f"{AGREEMENT.slug}_ladder", ["levels-run<i>.csv"], "l" + "r" * (len(header) - 1), header, rows)
 
 
-# matchlevels-run<i>.csv holds the exact matcher's rows, the only matcher of the paper's tables (decided 2026-11-18);
+# matchlevels-run<i>.csv holds the exact matcher's rows, the only matcher of the paper's tables;
 # the `_raqun` tables put RaQuN's rows (matchlevels-raqun-run<i>.csv, `--raqun`) next to them, as the cross-check.
 MATCHERS = {"exact": "exact", "raqun": "RaQuN"}  # matchlevels `matcher`, as the `_raqun` tables name them
 K_HEADER = [*(Tex(f"$k={i}$", pt=18.0) for i in (1, 2, 3)), Tex(r"$k\geq 4$", pt=18.0)]  # math: $k\geq 4$ is 17.5 pt

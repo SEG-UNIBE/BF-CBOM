@@ -1,15 +1,14 @@
-"""Matcher (c): RaQuN, the n-way model matching of Rubin and Chechik in the PyQuN implementation, over the normalized
-records with a structured similarity (matcher (c)).
+"""RaQuN, the n-way model matching of Schultheiß et al. in the PyQuN implementation, over the normalized
+records with a structured similarity.
 
 Models are tools; an element is one distinct asset a tool reports in the repository: the set of its canonical
 dimension values as attributes (`algorithm=<identity at the ladder level>`, `family=`, `primitive=`, `mode=`,
 `padding=`, `curve=`, `key_size=`, `digest=`; the standard's dimensions, not our coarse `group`), so RaQuN's Jaccard
-similarity of attribute sets is the per-field agreement instead of the UI's bag of BERT-embedded strings. Its input
+similarity of attribute sets is the per-field agreement. Its input
 is the exact matcher's: algorithm records that are mapped and have an L4 identity (`levels.level_matches`), so
 `undefined`, `ambiguous` and API names are never elements. Candidates come from a one-hot vector per
 element and RaQuN's nearest-neighbor search; the greedy matching merges candidates by similarity under RaQuN's rule
-that a match holds at most one element per model. Location-free, like RaQuN; the groups are repo scope. The BERT
-variant stays the UI's "Find Similar Components" (misc/pyqun) as a comparison, not an analysis matcher.
+that a match holds at most one element per model. Location-free, like RaQuN; the groups are repo scope.
 
 The level varies only `algorithm=`; all other attributes use the full normalized values from L0 onward. Each
 level is an independent matching, not a cumulative grouping ladder; greedy choices can rearrange groups.

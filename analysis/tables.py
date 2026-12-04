@@ -1,6 +1,6 @@
 """Flat, long-format CSV tables of one experiment, for pandas/R.
 
-Three layers, so that later steps (the normalizer, further n-way matchers) only add files:
+Three layers:
 - runs:    one row per stored run (`run<i>.meta.json`), all repetitions;
 - records: one row per normalized record (`analysis/normalize/`) with a stable `record_id`
            (`<tool>:<component>:<occurrence>`; `site_id` = `<tool>:<file>:<line>` for located ones);
@@ -436,9 +436,9 @@ def runtime_rows(runs: list[dict], *, seed: int = 20261023) -> list[dict]:
     its runs: `cpu_sec_*` from `cpu_seconds` (the container's CPU time during the job, summed over its cores: the
     work done) and `cores_*` from `cpu_cores` (that over the job's wall time: the mean number of cores busy), each
     the median over the repositories with its CI, the p90 over them and the max of a single run (empty where the
-    workers did not record it yet). The limits, for checking that they did not shape the numbers:
+    workers did not record it). The limits, for checking that they did not shape the numbers:
     `limit_mb` the container's limit; `at_limit` the runs whose usage reached it (`limit_hits` > 0; empty where the
-    workers did not record it yet), `oom` the runs with an OOM kill, `memory_failures` the failed runs that may have
+    workers did not record it), `oom` the runs with an OOM kill, `memory_failures` the failed runs that may have
     failed for memory (`memory_failure`). Unsupported runs never ran and are left out."""
     from .score import spearman
 

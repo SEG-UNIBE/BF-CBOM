@@ -33,7 +33,6 @@ def _parse_list(raw: str | None) -> list[str]:
     return out
 
 
-# Usage:
 AVAILABLE_LANGUAGES = _parse_list(os.getenv("AVAILABLE_LANGUAGES"))
 
 AVAILABLE_WORKERS = _parse_list(os.getenv("AVAILABLE_WORKERS"))

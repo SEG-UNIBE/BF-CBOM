@@ -377,9 +377,6 @@ def repo_full_name(dir_name: str) -> str:
     return dir_name.split("@", 1)[0].replace("__", "/", 1)
 
 
-_SNAPSHOT_DIR = re.compile(r".+__.+@[0-9a-f]+")  # repo_dir_name's shape
-
-
 def remove_experiment(exp_dir: Path) -> int:
     """Remove an experiment folder with everything in it (`experiment delete`, `experiment run --overwrite-old`): the
     stored runs, the record `_experiment.yaml`, the run log, `mutants.json`, `_ANALYSIS/` and anything else, so a
@@ -583,21 +580,6 @@ def mirror_size_mb(bare: Path) -> int:
     """Size of a bare mirror's object store in MB (what a full clone through the git server has to pack)."""
     objects = bare / "objects"
     return sum(p.stat().st_size for p in objects.rglob("*") if p.is_file()) // 1024**2 if objects.is_dir() else 0
-
-
-def snapshot_files(full_name: str, commit: str | None, *, mirror_dir: Path = GIT_MIRROR_DIR) -> frozenset[str] | None:
-    """Paths of all files of a snapshot (from the base mirror), or None when the mirror is not mounted
-    (e.g. an exported copy on the host). Used by the normalizer for `file_exists` and path resolution."""
-    bare = mirror_path(full_name, mirror_dir)
-    if not commit or not (bare / "HEAD").exists():
-        return None
-    try:
-        proc = _git(["-C", str(bare), "ls-tree", "-r", "--name-only", "-z", commit], timeout=120)
-    except ExperimentError:
-        return None
-    if proc.returncode != 0:
-        return None
-    return frozenset(p for p in proc.stdout.split("\0") if p)
 
 
 class SnapshotSize(NamedTuple):
@@ -879,10 +861,9 @@ def plan_jobs(
     status is not "ok" (an `ok` run with OOM kills counts as not ok), or its tool is in `rerun` (every stored run of
     that tool is redone, unsupported pairs excepted), or the meta cannot be read (cut off by an interrupted write).
     Redone runs have their stored files removed first.
-    The largest repositories come first (`checkout_bytes`: every tool scans the whole checkout; by source size until
-    2026-11-01, which queued a data repository with little code but long scans near the end), so the longest jobs do
-    not start last and set the batch's end; the sort is stable, so a repo's variants stay together and equal sizes
-    keep the spec's order.
+    The largest repositories come first (`checkout_bytes`: every tool scans the whole checkout, code or not), so the
+    longest jobs do not start last and set the batch's end; the sort is stable, so a repo's variants stay together and
+    equal sizes keep the spec's order.
     Returns (jobs, skipped)."""
     jobs: list[PlannedJob] = []
     skipped = 0
@@ -1022,13 +1003,13 @@ def _record_entry(repo: RepoSpec) -> dict:
 
 
 def smallest_clean_corpus(exp_dir: Path, *, per_language: int, variants: int, registry: dict | None = None) -> dict:
-    """The corpus of a mutation experiment drawn from a corpus experiment's record (mutation-main from corpus-main,
-    decided 2026-10-31): per language the `per_language` repositories with the smallest checkout (`checkout_bytes`: all
-    files at the pinned commit, which every tool scans, so what a run over the variants costs; ranked by source size
-    until 2026-11-01, which favored repositories of mostly data, such as ossf/malicious-packages with 0.3 MB of Go in a
-    464 MB checkout) among those where every supported tool's first run on the original is stored `ok`. One error,
-    timeout or OOM kill, or a missing run, excludes the repository for every tool (listed under `excluded`). The repos
-    keep their pinned commits, so the mutants are made on the code the corpus run scanned. `projection`: per tool the
+    """The corpus of a mutation experiment drawn from a corpus experiment's record (mutation-main from corpus-main):
+    per language the `per_language` repositories with the smallest checkout (`checkout_bytes`: all files at the pinned
+    commit, which every tool scans, so what a run over the variants costs; the source size would favor repositories of
+    mostly data, such as ossf/malicious-packages with 0.3 MB of Go in a 464 MB checkout) among those where every
+    supported tool's first run on the original is stored `ok`. One error, timeout or OOM kill, or a missing run,
+    excludes the repository for every tool (listed under `excluded`). The repos keep their pinned commits, so the
+    mutants are made on the code the corpus run scanned. `projection`: per tool the
     summed hours of its runs times `variants` (the runs a repository gets in the mutation experiment), over every
     repository and over the selection, so the length of a tool's lane with one container. `short`: every language
     with fewer clean repositories than `per_language`, and how many it has (all of them are taken; no fallback)."""

@@ -18,9 +18,9 @@ guessed: a name nobody can read stays `undefined` and never becomes an item that
 
 ## Units: asset, record, item
 
-A tool's *findings* are the cryptographic uses its CBOM reports (the word of the Content and Agreement questions). Every table counts
-them in one of three units. They differ by orders of magnitude for the same output, so a number is only
-readable with its unit (counted as records, CryptoScan's 199 assets of one run read as 13,996).
+A tool's *findings* are the cryptographic uses its CBOM reports (the word of the Content and Agreement questions).
+Every table counts them in one of three units. They differ by orders of magnitude for the same output, so a number is
+only readable with its unit (counted as records, CryptoScan's 199 assets of one run read as 13'996).
 
 | Unit | What it is | Identified by | Counted in |
 |---|---|---|---|
@@ -61,13 +61,13 @@ readable with its unit (counted as records, CryptoScan's 199 assets of one run r
   (`in_scope`; per tool `outside_code` in `units-run<i>.csv`, the share "outside code" of "Places per tool"): on
   corpus-pilot-medium 83 % of CryptoScan's, 74 % of qScan's and 71 % of CipherRadar's places were fixtures, test
   vectors, configuration or documentation (one DefectDojo scan fixture alone held 13'759 of CryptoScan's). The
-  analyses count these places like any other, because the tools are benchmarked on the repositories as they are
-  (decided 2026-10-23: no scope filter, no test-path heuristic); the share is for the discussion.
+  analyses count these places like any other, because the tools are benchmarked on the repositories as they are,
+  without a scope filter or a test-path heuristic.
 - **Two more words.** A *unit* is an L4 identity: the identity of an item (the `unit` column of
   `items-run<i>.csv`) and the expected value of a mutant (`expected.unit`). A *site* is a record's file and line
-  (the call-site level, reported next to the repository level and never pooled with it). The micro ground truth's entries are *expected items* at site level, a known
-  crypto call in a function of its own (`micro-items-run<i>.csv`; `experiments/corpus/micro/ground_truth.yaml`, generated from
-  the snippet catalog, keeps the pilot's key `assets`).
+  (the call-site level, reported next to the repository level and never pooled with it). The micro ground truth's
+  entries are *expected items* at site level, a known crypto call in a function of its own (`micro-items-run<i>.csv`;
+  `experiments/corpus/micro/ground_truth.yaml`, generated from the snippet catalog, lists them under `assets`).
 - **Where "algorithm" stays.** Only as the CycloneDX asset type (an *algorithm asset*), as the `algorithm`
   dimension (next to key size, mode, padding, curve, digest and location) and as the record field `algorithm`. What
   is counted or compared is always an item.
@@ -80,10 +80,11 @@ tool is added or its pinned version changes, together with its spec; `tests/test
 integrated tool has a row. The numbers of an experiment are in its `units-run<i>.csv` and the summary's "Units per
 tool": records per asset, assets per item, the share without a location.
 
-Each tool carries a hand label `packaging` in `common/tools.yaml` (decided 2026-10-30; `unknown` until someone has
-read a new tool's output), one of five terms on one axis, the granularity of a component, finest to coarsest: **per
+Each tool carries a hand label `packaging` in `common/tools.yaml` (`unknown` for a tool whose output nobody has
+read), one of five terms on one axis, the granularity of a component, finest to coarsest: **per
 hit** (one component per place: CipherRadar, pqcheck, securin-xbom, qelens, the LLM assembly), **per rule** (one
-component per rule match on one API with its places, so several components name one algorithm), **per algorithm**
+component per rule match on one API with its places, so several components name one algorithm: none of the study's
+tools), **per algorithm**
 (one component per algorithm as the tool spells it, parameters included, with all its places: CBOMkit and
 CBOMkit-action (`cbomkit-jar`), xgrep, SCANOSS, Q-DARPAN, CryptobomForge, cdxgen, qScan), **per family** (one
 component per coarse family, the specific algorithm only at the place: CryptoScan), **no places** (no evidence at all:
@@ -118,8 +119,7 @@ items.
 ## Normalization: from a CBOM to records
 
 **Why.** Generators describe the same crypto asset in different ways, so their CBOMs cannot be compared as they are.
-The example of the paper's normalization figure: three tools report AES-CBC with a
-256-bit key in `src/KdbxFile.cs` line 120:
+For example, three tools report AES-CBC with a 256-bit key in `src/KdbxFile.cs` line 120:
 
 | Tool | What it writes |
 |---|---|
@@ -153,13 +153,8 @@ CycloneDX at scan time. Adapter specs read CycloneDX into records, offline.
    standard fields, tool properties, the component name, refs and dependencies between components, the API in an
    occurrence's context. Each yields canonical values through the vocabulary; composite names are parsed
    (`AES-256-GCM` -> AES, 256, GCM; `HmacSHA512` -> HMAC, digest SHA-512; `RSA/ECB/OAEPWithSHA-256AndMGF1Padding` ->
-   RSAES-OAEP, OAEP, digest SHA-256). What our reading of a name may add is bounded (vocabulary 2026-10-23.1): a UUID,
-   an OID (read through the `oids:` table) or a URI (its fragment, RFC 6931) in a name never yields a key size; a bare
-   number is a key size only next to its family and when the family may have it (`key_sizes:`, by standard: AES 128,
-   192 or 256); a parsed or derived parameter a record's primitive does not have is dropped (`admits:`: a hash takes no
-   key size, mode, padding or curve); a cipher-suite name (`TLS_..._WITH_<cipher>_<mac>`, OpenSSL's `DES-CBC3-SHA`)
-   yields the bulk cipher with `protocol: TLS` (`cipher_suites:`; `SHA` is SHA-1, RFC 5246 A.5). A tool's own field is
-   never checked or dropped: what it writes is its finding.
+   RSAES-OAEP, OAEP, digest SHA-256). [What our reading of a name may add](#what-our-reading-of-a-name-may-add) is
+   bounded.
 4. *Merge.* The first value per dimension wins. A later, more specific value of the same kind refines it (EC -> ECDSA,
    SHA-2 -> SHA-256); a different one is kept as a conflict (CipherRadar's `algorithmFamily` SHA-2 on a component named
    SHA-1). Family and algorithm merge apart: that SHA-1 record keeps family SHA-2 from the field but algorithm SHA-1
@@ -218,7 +213,7 @@ expand such hierarchies and tools that do not are compared on equal terms; the p
 reported apart, never pooled.
 
 **Frozen.** The vocabulary and the adapter specs were developed on the pilot corpus (the development set); the main
-corpus is held out. Since 2026-10-18 they are frozen: every change bumps `version` in `analysis/data/algorithms.yaml`
+corpus is held out. They are frozen: every change bumps `version` in `analysis/data/algorithms.yaml`
 and adds an entry with the reason and the fingerprint (`python -m analysis.freeze`) to `analysis/data/CHANGELOG.md`;
 `tests/test_vocab_frozen.py` fails otherwise. The versions are recorded in every `.norm.json`.
 
@@ -229,8 +224,9 @@ labels) goes into the tool's dictionary, read as it says and with a comment nami
 metadata already classifies is read structurally (`rule_crypto_segments`), never listed; code identifiers are
 recognized by shape (`api`); an ambiguous spelling (`rand`) and garbage stay unmapped (`undefined`). Judgments about
 what a label "really" means are not made (`interpretive: true` exists in the engine but no spec uses it, a test
-enforces this). Bump the version, add the changelog entry and rerun. A new tool gets `analysis/adapters/<tool>.yaml` (inherit `_cyclonedx`, state its quirks), a small fixture in
-`tests/fixtures/normalize/` (open-source tools only) and a test in `tests/test_normalize.py`.
+enforces this). Bump the version, add the changelog entry and rerun. A new tool gets `analysis/adapters/<tool>.yaml`
+(inherit `_cyclonedx`, state its quirks), a small fixture in `tests/fixtures/normalize/` (open-source tools only) and a
+test in `tests/test_normalize.py`.
 
 ## What an adapter spec may contain
 
@@ -249,8 +245,7 @@ defensible:
    cryptography]` makes every rule outside those segments `non-crypto`. One setting, no list, covers rules we have
    never seen.
 4. **Judgments** about what a label implies (`interpretive: true`, "Certificate Validation Bypass means TLS"). The
-   mechanism exists in the engine, and no spec uses it: a test fails if one does. The seven entries that existed
-   were removed on 2026-10-19; their effect on the ladder had been nil.
+   mechanism exists in the engine, and no spec uses it: a test fails if one does.
 5. **Lists of observed outputs.** Never. A list of one tool's API names or rule names, collected from the
    development set, is overfitting: the next repository produces strings the list does not know, and the
    categories then depend on what we happened to see. Code identifiers are recognized by shape in the engine
@@ -290,13 +285,12 @@ The three identical Go patterns are bare API names any rule author writes (`bcry
 `tls.VersionTLS10`, `tls.VersionTLS11`); "near-identical" means a token Jaccard of at least 0.8 between two rules'
 patterns. securin-xbom (Java, Python) and SCANOSS (Go, C, JavaScript, Rust with its open rules) scan no common
 language, so they never meet. No rule set names another as its source, and CipherRadar runs a tree-sitter and a
-YARA-X pass besides its rules. Until 2026-10-20 the three were one voter group `grep-rules`, a conservative choice by
-the shared engine; the check showed that it rested on the engine alone, so they count apart since.
+YARA-X pass besides its rules. What the three share is the engine alone, so they count apart.
 
 **Sensitivity.** Every report ranks the tools again under other groupings (`grouping-run<i>.csv`, the summary's
 "Sensitivity to merged tools", Kendall's tau against the declared ranking): `per-tool` (every tool its own voter, so
 CBOMkit and CBOMkit-action confirm each other), `llm-merged` (the LLM workers as one voter) and `engine-merged` (the
-tools of one pattern engine family as one voter: `engine_family` in `tools.yaml`, the former `grep-rules`); next to
+tools of one pattern engine family as one voter: `engine_family` in `tools.yaml`); next to
 it leave-one-voter-out. Whether two tools miss the same injected items more often than chance (conditional
 dependence given the truth, the assumption behind independent voters and Dawid-Skene) can be read from the
 mutation run's `mutation.csv`; the report does not compute it. Agreement on unlabeled data cannot decide
@@ -315,14 +309,16 @@ this, since two tools also agree when both are right.
 The shares of each tool's algorithm assets are Content results (the summary's Content section,
 `coverage-run<i>.csv`; per record in `records-run<i>.csv`). Only `mapped` records enter the ladder and the scores.
 
-**What our reading of a name may add** (vocabulary 2026-10-23.1, prompted by the corpus-pilot-medium review): the
-parser never invents a parameter. A UUID in a name carries nothing; an OID is read through the `oids:` table (RFC
+### What our reading of a name may add
+
+The parser never invents a parameter. A UUID in a name carries nothing; an OID is read through the `oids:` table (RFC
 8017, 5480, 8410, ...); a URI names its algorithm in the fragment (RFC 6931); a bare number is a key size only next to
 the family it belongs to and when that family may have it (`key_sizes:`, each set from its standard: AES 128/192/256,
 the RSA group 512..16384 by 8), so `ISO7816-4Padding` is no AES key size and `issue_369_rsa_pem.pub` no RSA modulus; a
 parsed or derived parameter the record's primitive does not have is dropped (`admits:`: a hash has no key size, mode,
 padding or curve, so a SHA-2 component named `TLS_AES_128_GCM_SHA256` keeps neither the 128 nor the GCM);
-a cipher-suite name yields its bulk cipher with `protocol: TLS` (`cipher_suites:`; key exchange, authentication and
+a cipher-suite name (`TLS_..._WITH_<cipher>_<mac>`, OpenSSL's `DES-CBC3-SHA`) yields its bulk cipher with
+`protocol: TLS` (`cipher_suites:`; key exchange, authentication and
 MAC are no values of that record, `SHA` is SHA-1 by RFC 5246 A.5). A tool's own field or label is never checked or
 dropped: CBOMkit's `AES-96` in `parameterSetIdentifier` stays its finding.
 
@@ -385,8 +381,8 @@ claim to implement, not to a taxonomy of ours, and L2 of the ladder is exactly t
 nothing else. The registry names schemes (RSAES-OAEP, ECDSA) but tools mostly report key types without a scheme
 (`KeyPairGenerator.getInstance("RSA")`), unnamed random sources and a few algorithms the registry lacks. Rather than
 dropping those records we add a name and disclose it: the additions (RSA, EC, CSPRNG, PRNG, PBE, FN-DSA,
-NTRU-Prime, Hybrid-KEM, crypt and the generic `SHA` marker) are marked `registry: false` in the data, listed with
-their reasons in `data/algorithms.yaml`, and the share of items that rest on an addition rather than a registry name
+NTRU-Prime, Hybrid-KEM, crypt, XDH and the generic `SHA` marker) are listed with their reasons in
+`data/algorithms.yaml` (`additions:`), and the share of items that rest on an addition rather than a registry name
 is reported (Normalization; it is dominated by RSA and EC): every item of `items-run<i>.csv` says in its `registry` column
 whether its family is the registry's, and `registry-run<i>.csv` is the delta itself, one row per addition with its
 kind of gap (`gap:` in `algorithms.yaml`: missing-family, scheme-less, generic-marker, non-crypto), the items, repos
@@ -415,8 +411,8 @@ per asset type with that type's own field set.
 A mutant's CBOMs are normalized like every other, with the same specs and vocabulary; nothing in the normalizer knows
 about mutants. `analysis/mutation.py` compares each tool's records on a mutant with its records on the original and
 asks whether a new record of the snippet's expected unit (its L4 identity, as at the top of the ladder) appeared on
-the inserted lines (imports excluded, no window: the bar exam's rule, an item's own lines; the headline, decided
-2026-11-02), within two lines of the line naming the algorithm (stricter: a snippet of several statements, such as
+the inserted lines (imports excluded, no window: the bar exam's rule, an item's own lines; the headline), within two
+lines of the line naming the algorithm (stricter: a snippet of several statements, such as
 Go's `aes.NewCipher` and `cipher.NewGCM` with an `if err != nil` block between them, loses the tools that put the
 record on the other statement), in the file or in the repository. The expected units are written in the
 vocabulary (`tests/test_mutation.py` checks them), so detection rests on the same normalization as the agreement

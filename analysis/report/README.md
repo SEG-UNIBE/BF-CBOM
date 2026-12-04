@@ -8,7 +8,7 @@ Recipes, by the question they answer:
 
 ```python
 import pandas as pd
-A = "experiments/results/corpus-icpc/_ANALYSIS"   # or any copied export
+A = "experiments/results/corpus-main/_ANALYSIS"   # an unzipped export
 ```
 
 **Tools per item, UpSet plot (Agreement).** Which tools report which items per repository.

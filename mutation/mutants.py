@@ -7,9 +7,9 @@ where missing (e.g. a fresh VM), rebuilt from the recorded inserts with the same
 file with the experiment folder, and the regenerated mutants are the same ones (same seed, commit and catalog
 version). A new repo gets `per_repo` mutants with an injected call: (snippet, style) pairs drawn round-robin over the
 styles from a seeded shuffle, each into a host from a file not used yet where possible, among the snippets whose
-library the project already declares (dependency files are never edited, decided 2026-10-20), then `decoys` mutants
+library the project already declares (dependency files are never edited), then `decoys` mutants
 with an injected decoy (the catalog's known negatives, `direct` only, round-robin over the kinds; `equal`: as many as
-calls, decided 2026-10-22; a kind drawn again goes into another host, never the same mutant twice). Every mutant is
+calls; a kind drawn again goes into another host, never the same mutant twice). Every mutant is
 one commit on the pinned commit: one file changed, whole lines inserted. Git runs without the machine's global and
 system configuration (`git_env`), so no user setting (a diff prefix, a hook, commit signing) reaches a patch or a
 commit.

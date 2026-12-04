@@ -166,7 +166,7 @@ def _read_redis(r: redis.Redis, services: list[str], snap: Snapshot) -> None:
     for key, value in zip(keys, r.mget(keys) if keys else [], strict=True):
         if (beat := _json(value)) is not None:
             per_container[key.split(":")[1]].append(beat)
-    # an image from before the replica keys writes the shared key only
+    # a worker without replica keys: its shared key
     beats = {n: per_container.get(n) or ([shared[n]] if shared[n] else []) for n in names}
     jobs = [b["job_id"] for bs in beats.values() for b in bs if b.get("state") == "busy" and b.get("job_id")]
     targets = dict(zip(jobs, r.hmget(JOB_ROUTING_KEY, jobs), strict=True)) if jobs else {}

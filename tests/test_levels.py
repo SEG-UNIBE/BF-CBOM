@@ -73,7 +73,7 @@ def test_tool_labels_resolve_at_l4_and_no_spec_makes_judgments(tmp_path):
     # a tool's own label is tool-specific: unknown at L2/L3, resolved at L4
     assert rand.via["family"] == "dictionary"
     assert [identity(rand, lv) for lv in ("L2", "L3", "L4")] == ["weirdrand", "weirdrand", "PRNG"]
-    # the engine still tags a judgment entry (`interpretive`), but no shipped spec may contain one (analysis/README.md):
+    # the engine tags a judgment entry (`interpretive`), but no shipped spec may contain one (analysis/README.md):
     # what a tool reports is the finding, not what we think it meant
     assert cert.via["protocol"] == "interpretive" and identity(cert, "L4") is None
     import yaml
@@ -173,7 +173,7 @@ def test_generic_reports_attach_without_merging_and_bridges_do_not_merge():
 
 
 def test_xdh_attaches_to_x25519_and_x448_without_merging_them():
-    # Java's `XDH` (5 voter groups write it on corpus-pilot-medium) is X25519 or X448 (vocabulary 2026-10-23.2)
+    # Java's `XDH` (5 voter groups write it on corpus-pilot-medium) is X25519 or X448
     items = level_matches(_records("a", "X25519") + _records("b", "XDH") + _records("c", "X448"))
     l4 = {c.key: c for c in clusters_at(items, "L4")}
     assert set(l4) == {"X25519", "XDH", "X448"}

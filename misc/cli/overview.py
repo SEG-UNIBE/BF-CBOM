@@ -272,7 +272,7 @@ def render(ov: Overview, *, outcome: str | None = None, session: dict | None = N
                  + (f"   missing {ov.missing}" if ov.missing else ""))  # fmt: skip
     lines.append("")
 
-    # columns without any value (memory on runs from before 2026-10-18, nothing missing) are left out
+    # columns without any value (memory no run recorded, nothing missing) are left out
     show_missing = any(t.missing for t in ov.tools)
     show_memory = any(t.peak_mb is not None for t in ov.tools)
     header = ["tool", "runs", *statuses] + (["missing"] if show_missing else []) + ["median", "max"]

@@ -4,7 +4,7 @@ Both matchers partition the algorithm records of a repository into groups (repo 
 matchers grouped, the co-membership pairs (two records in one group) are compared: the Jaccard of the two pair sets,
 and per group how often all of a group's members land in a single group of the other matcher. The pairs are counted
 from the group sizes, never listed: a group of n records holds n(n-1)/2 of them, which on a large repository are tens
-of millions (listing them killed the report on corpus-pilot-medium, 2026-10-23).
+of millions (corpus-pilot-medium).
 """
 
 from __future__ import annotations

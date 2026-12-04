@@ -17,7 +17,7 @@ REPO_ROOT = TOOLS_YAML.resolve().parent.parent
 # For tools missing from the registry (dev workers such as `testing`): a small, explicit placeholder.
 DEFAULT_MEMORY_GB = 1.0
 # `packaging`: how a tool packages its findings into CBOM components, a hand label read from its CBOMs
-# (tools.yaml; decided 2026-10-30), finest to coarsest, then the two without a place in the order.
+# (tools.yaml), finest to coarsest, then the two without a place in the order.
 PACKAGINGS = ("per hit", "per rule", "per algorithm", "per family", "no places", "unknown")
 DEFAULT_PACKAGING = "unknown"
 

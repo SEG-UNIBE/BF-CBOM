@@ -61,11 +61,8 @@ def json2bracket(x):
         print("{[]", end="")
         cnt = 1
         for val in x:
-            # Remove the comments below to insert array order nodes.
-            # print('{' + str(cnt), end='')
             json2bracket(val)
             cnt += 1
-            # print('}', end='')
         print("}", end="")
     else:  # VALUE
         if isinstance(x, str):

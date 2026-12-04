@@ -5,7 +5,7 @@
 (a catalog snippet with its `expected` record) and per decoy (the catalog's `decoys:`, code that names or resembles
 cryptography without using it; the mutation harness injects the same ones), with neutral names (`step01` ...) so that
 no signature or call names an algorithm, and `main` calling them all.
-An item's lines are its function's body (decided 2026-10-22: a tool finds the use wherever in it it points), so the
+An item's lines are its function's body (a tool finds the use wherever in it it points), so the
 items never share a line and no record can land on a neighbor's.
 """
 

@@ -7,7 +7,6 @@ Kept here so that workers apply the same fix in the same way (e.g. repo-relative
 from __future__ import annotations
 
 from collections.abc import Iterable
-from pathlib import Path
 
 
 def strip_location_prefixes(cbom: dict, prefixes: Iterable[str]) -> int:
@@ -30,14 +29,3 @@ def strip_location_prefixes(cbom: dict, prefixes: Iterable[str]) -> int:
                     fixed += 1
                     break
     return fixed
-
-
-def repo_root_prefixes(repo_path: str | Path) -> list[str]:
-    """Absolute prefixes of a checked-out repo as tools print them: as given and with symlinks resolved."""
-    p = Path(repo_path)
-    out: list[str] = []
-    for candidate in (str(p), str(p.resolve())):
-        prefix = candidate.rstrip("/") + "/"
-        if prefix not in out:
-            out.append(prefix)
-    return out

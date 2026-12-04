@@ -444,12 +444,9 @@ def test_commit_as_of_is_the_branch_at_that_moment(tmp_path):
 
 def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch):
     """The paper's corpus can be repeated from what the repository holds, without one request: the frame, the seed
-    and the exclusions give `corpus-pc6.yaml`, and none of its repositories is in a pilot set. Checked from the
-    frozen redraw on (a corpus file with `as_of`); the draw of 2026-10-30 predates the pilot sets' exclusion."""
+    and the exclusions give `corpus-pc6.yaml`, and none of its repositories is in a pilot set."""
     committed = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))
     p = committed["params"]
-    if "as_of" not in p:
-        pytest.skip("corpus-pc6.yaml is still the draw of 2026-10-30, before the pilot sets were excluded")
     for name in ("search_cell", "resolve_remote_commit", "has_crypto_usage", "commit_as_of"):
         monkeypatch.setattr(corpus, name, lambda *a, _name=name, **k: pytest.fail(f"the replay called {_name}"))
     params = corpus.CorpusParams(

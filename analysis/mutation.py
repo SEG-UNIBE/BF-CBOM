@@ -8,9 +8,9 @@ the change (an LLM's memorized repository) is not credited.
 - `found_repo`: the expected unit (the L4 identity; a protocol for TLS) is among the mutant's units and not among the
   original's (majority over runs). `masked` when the original already has it: the repository level cannot decide,
   the row has no value there. Location-less tools are judged here only.
-- `found_file`; `found_lines`, the headline (decided 2026-11-02): on one of the inserted lines, imports excluded,
+- `found_file`; `found_lines`, the headline: on one of the inserted lines, imports excluded,
   the bar exam's rule (an item's own lines, no window; a record's line range counts at every line it spans);
-  `found_site`, stricter (the line naming the algorithm ±`window`: the first scoring, which cost Go's multi-statement
+  `found_site`, stricter (the line naming the algorithm ±`window`, which costs Go's multi-statement
   snippets, an `if err != nil` block apart, the second statement); `found_group` (lenient: a record of the expected
   group on the inserted lines, e.g. SHA-2 or EC).
 - parameters (`key_size`, `mode`, `padding`, `curve`, `digest`, `iterations`, `protocol_version`): a new record of

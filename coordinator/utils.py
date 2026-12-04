@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlparse
 
-import pandas as pd  # local import to avoid hard dependency at module import
+import pandas as pd
 import requests
 import streamlit as st
 
@@ -157,7 +157,6 @@ def github_search_multi_language(
             uniq_langs.append(lang)
             seen.add(lang)
 
-    # Compute pushed date cutoff
     pushed_date = (dt.datetime.now(dt.UTC) - dt.timedelta(days=int(days_since))).date().isoformat()
 
     base_parts = [
@@ -213,7 +212,7 @@ def format_duration_and_size(duration_sec, size_bytes) -> str:
     return " ".join([t for t in [dur_txt, "·" if dur_txt and size_txt else "", size_txt] if t]).strip()
 
 
-# ----- Coordinator helpers (moved out of pages) -----
+# ----- Coordinator helpers -----
 
 
 def human_duration(seconds: int | float | None) -> str:

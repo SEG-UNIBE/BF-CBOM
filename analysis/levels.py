@@ -5,7 +5,7 @@ One dimension, location-free: which algorithms a tool reports per repository (sn
 varies only *when two reports count as the same algorithm*; the unit stays fixed:
 
 - **Unit:** an *item* is one canonical algorithm a tool reports in a repository, its identity under the full
-  normalization (L4: `values.algorithm`, else `values.family`, else the folded name). A tool's items are its distinct
+  normalization (L4: `values.algorithm`, else `values.family`). A tool's items are its distinct
   L4 identities; the union of items over the tools is the repository's algorithm population. Counting at the finest
   level (raw spellings) would weight every share by how many spellings a tool uses; counting at each level's own
   granularity would compare fractions of different populations (parsing merges AES-256-GCM and AES-128-CBC into one
@@ -19,14 +19,12 @@ varies only *when two reports count as the same algorithm*; the unit stays fixed
   - L3 parsed:     composite names parsed (AES-256-GCM -> AES, SHA256withECDSA -> ECDSA)
   - L4 tool specs: the full normalized record: tool-specific sources (CryptoScan symbols, properties, refs,
                    dependencies), tool dictionaries and API context (analysis/adapters/<tool>.yaml). The specs hold
-                   the tools' own spellings and labels, never judgments (decided 2026-10-19); a former
-                   level L4lit (L4 without `interpretive` entries) went with the last judgment entry, since the
-                   two had become identical.
+                   the tools' own spellings and labels, never judgments.
 
   The records of a repository fall into *clusters* at each level, one per key: the cluster of key k at level L
   holds every record whose identity at some level up to L is k. A record with several keys (`hmac.new`: SHA-1 at
-  L3, HMAC at L4) sits in several clusters, but clusters never merge through it (decided 2026-10-19: the earlier
-  union-find let one bridging name merge SHA-256 with SHA-512 and HMAC with SHA-1). A cluster may hold records of
+  L3, HMAC at L4) sits in several clusters, but clusters never merge through it (else one
+  bridging name would merge SHA-256 with SHA-512 and HMAC with SHA-1). A cluster may hold records of
   several items (two tools wrote the same string, one tool's spec resolves it differently); such multi-unit
   clusters are counted per level (`multi_unit_clusters`): what the level declares "the same". From L2 on a record
   with a generic identity (SHA-2, EC, the bare `SHA` marker) is *attached* to the clusters of the specific

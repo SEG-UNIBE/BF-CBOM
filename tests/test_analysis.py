@@ -483,7 +483,7 @@ def test_report_with_raqun_adds_its_own_files_section_and_tables(tmp_path, monke
     assert set(tables) - set(plain) == {name.format(i=1) for name in RAQUN_TABLES}
     assert all(tables[name] == rows for name, rows in plain.items())
     assert tex - plain_tex == {"tab_agreement_k_raqun.tex", "tab_agreement_dimensions_raqun.tex"}
-    levels = tables["matchlevels-raqun-run1.csv"]  # matcher (c) at every level, next to exact
+    levels = tables["matchlevels-raqun-run1.csv"]  # RaQuN at every level, next to exact
     assert [(r["matcher"], r["level"]) for r in levels] == [("raqun", level) for level in lv.LEVELS]
     matchers = tables["matchers-raqun-run1.csv"]
     assert {r["level"] for r in matchers} == set(lv.LEVELS)
@@ -963,7 +963,7 @@ def test_runtime_rows_report_peak_memory_and_cpu_per_repository_and_the_limits_a
     assert (row["cores_median"], row["cores_max"]) == (2.0, 4.0) and "cores_ci_low" not in row  # two repositories
     assert (row["cpu_sec_median"], row["cpu_sec_p90"], row["cpu_sec_max"]) == (20.0, 28.0, 40.0)
     older = [{k: v for k, v in r.items() if k not in ("limit_hits", "cpu_seconds", "cpu_cores")} for r in runs]
-    old = next(r for r in runtime_rows(older) if r["language"] == "all")  # workers that did not record them yet
+    old = next(r for r in runtime_rows(older) if r["language"] == "all")  # workers that did not record them
     assert "at_limit" not in old and "cores_median" not in old and "cpu_sec_median" not in old
     assert row["peak_ci_low"] <= 2500.0 <= row["peak_ci_high"] and row["peak_spread_cv"] > 0  # as for time
     csv_row = {c: ("" if row.get(c) is None else str(row[c])) for c in RUNTIME_COLUMNS}
@@ -981,7 +981,7 @@ def test_runtime_rows_report_peak_memory_and_cpu_per_repository_and_the_limits_a
     assert "| t | 4.0 | 4.0 | 1.00 | 3.7 | 1 | 1 | 1 |" in limits  # at limit, OOM kills, failed for memory
     assert f"{FAIL} 1 run may have failed for memory." in limits and "`t` on `c`" in limits and "`d`" not in limits
     assert "reached the limit and still finished" not in limits  # c is listed as a failure, not twice
-    # an ok run at the limit is listed apart: its peak is the limit's, not the tool's
+    # an ok run at the limit is listed apart: only a peak at the limit itself may be too low
     capped = {**csv_runs[2], "repo": "e", "limit_hits": "3", "peak_memory_mb": "4096.0"}
     ok = "\n".join(_memory_limits([*csv_runs[:3], capped], [csv_row]))
     assert f"{CAVEAT} 1 run reached the limit and still finished." in ok

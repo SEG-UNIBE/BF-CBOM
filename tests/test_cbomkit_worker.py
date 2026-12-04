@@ -65,7 +65,7 @@ def _instr():
 
 
 def test_a_websocket_lost_after_the_scan_was_sent_never_sends_it_again(monkeypatch):
-    # a resend ran a second scan of the same repository beside the first in one 16 GB heap (review of 2026-12-03)
+    # a resend would run a second scan of the same repository beside the first in one 16 GB heap
     client = cbomkit.CbomKitClient(base_url="http://127.0.0.1:1")
     sent = []
 

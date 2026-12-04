@@ -141,8 +141,8 @@ def test_worker_gives_up_on_redis_after_the_grace_period(monkeypatch):
 
 
 def test_no_worker_fails_a_scan_over_its_own_temp_dir_cleanup():
-    # corpus-main 2026-10-31: securin-xbom wrote its CBOM on Android_Framework_Source, and then deleting the clone
-    # raised "Directory not empty", which made the run an error; our cleanup is never the tool's result
+    # deleting the clone can raise "Directory not empty" after the tool wrote its CBOM (securin-xbom on
+    # Android_Framework_Source, corpus-main); our cleanup is never the tool's result
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]

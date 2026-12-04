@@ -28,7 +28,7 @@ _PUSH_ATTEMPTS = 6
 HEARTBEAT_TTL_SEC = max(30, BLPOP_TIMEOUT_SEC * 3)
 # A worker that cannot reach Redis for this long exits (non-zero), so the container's restart policy brings a fresh
 # process: a replaced redis container or a recreated network leaves a long-running process with a dead name
-# resolution and no heartbeat, which the board shows as `down` (misc-pyqun, 2026-10-29).
+# resolution and no heartbeat, which the board shows as `down`.
 REDIS_GIVE_UP_SEC = int(os.getenv("WORKER_REDIS_GIVE_UP_SEC", "300"))
 
 
@@ -48,7 +48,7 @@ def replica_key(worker_name: str, host: str | None = None) -> str:
 
 def live_replicas(r: redis.Redis, workers: list[str]) -> dict[str, int]:
     """How many containers of each worker are alive: its replica heartbeats; 1 for a worker that only writes the shared
-    key (an image from before the replica keys); 0 for one that is down."""
+    key; 0 for one that is down."""
     out = {}
     for w in workers:
         n = sum(1 for _ in r.scan_iter(match=replica_key(w, "*"), count=500))

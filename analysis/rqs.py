@@ -1,10 +1,8 @@
-"""The research questions, defined once (four since 2026-11-18, the paper's order
-and wording): their titles, wording and the tables that answer each. A question's id is its place in `RQS`, so no
-other module spells a number: the summary's headings and its "Research questions" section, the names of the paper's
-tables (`slug`) and every cross-reference come from here.
-The bar exam (subject selection, a preparatory step before the questions since 2026-10-30), the stability run and
-RaQuN's cross-check are method sections next to the questions, named here too so every document calls them the
-same."""
+"""The research questions, defined once (the paper's order and wording): their titles, wording and the tables that
+answer each. A question's id is its place in `RQS`, so no other module spells a number: the summary's headings and its
+"Research questions" section, the names of the paper's tables (`slug`) and every cross-reference come from here.
+The bar exam (subject selection, a preparatory step before the questions), the stability run and RaQuN's cross-check
+are method sections next to the questions, named here too so every document calls them the same."""
 
 from __future__ import annotations
 

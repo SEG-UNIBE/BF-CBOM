@@ -14,7 +14,6 @@ from common.config import GITHUB_TOKEN
 from common.models import JobInstruction, Trace
 from common.worker import build_handle_instruction, run_worker
 
-# Worker name and timeout settings
 NAME = os.path.basename(os.path.dirname(__file__))
 TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "300"))
 # How long a job waits for a backend the previous job restarted (the entrypoint allows it 120 s to answer)
@@ -25,7 +24,6 @@ FALLBACK_POLL_SEC = float(os.getenv("CBOMKIT_FALLBACK_POLL_SEC", "120"))
 # A backend that dies of OOM drops the WebSocket a moment before the entrypoint writes its sentinel
 OOM_SENTINEL_GRACE_SEC = 5.0
 
-# Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(NAME)
 
@@ -38,30 +36,6 @@ def _base_url() -> str:
 
 def _http_get_json(url: str, timeout: int = 30):
     req = request.Request(url, headers={"Accept": "application/json"})
-    try:
-        with request.urlopen(req, timeout=timeout) as resp:
-            charset = resp.headers.get_content_charset() or "utf-8"
-            text = resp.read().decode(charset, errors="replace")
-            try:
-                data = json.loads(text)
-            except Exception:
-                data = None
-            return resp.status, data, text
-    except urlerror.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace") if hasattr(e, "read") else ""
-        return e.code, None, body
-    except Exception as e:
-        return None, None, str(e)
-
-
-def _http_post_json(url: str, payload: dict, timeout: int = 30):
-    data = json.dumps(payload).encode("utf-8")
-    req = request.Request(
-        url,
-        data=data,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-        method="POST",
-    )
     try:
         with request.urlopen(req, timeout=timeout) as resp:
             charset = resp.headers.get_content_charset() or "utf-8"
@@ -93,7 +67,7 @@ def _http_delete(url: str, timeout: int = 15):
 def parse_progress(message: str) -> tuple[str, str]:
     """(type, text) of a CBOMkit websocket progress message, e.g. {"type": "ERROR", "message": "Git clone failed: ..."}.
 
-    Types seen from cbomkit 2.1.10: LABEL (incl. the final "Finished"), GITURL, BRANCH, REVISION_HASH, PURL, ERROR.
+    Types seen: LABEL (incl. the final "Finished"), GITURL, BRANCH, REVISION_HASH, PURL, ERROR.
     Anything that is not such a JSON object yields ("", "").
     """
     try:
@@ -110,7 +84,6 @@ def parse_progress(message: str) -> tuple[str, str]:
 def _repo_host_path(git_url: str) -> str:
     # Normalize to github.com/org/repo
     url = git_url.strip()
-    # Remove .git suffix
     if url.endswith(".git"):
         url = url[:-4]
     host_path = ""
@@ -725,8 +698,7 @@ def stop_backend() -> None:
     """Kill the CBOMkit backend; the entrypoint restarts it and its Postgres, on the same data directory (stored CBOMs
     outlive the restart: each job deletes its snapshot's before the scan and after the fetch). A job's timeout kills
     only the worker's process group, so a scan that ran out of time, lost its WebSocket or reported an error would
-    otherwise go on in the backend beside the next job's scan, taking its heap and CPUs (decided 2026-10-31, after
-    corpus-main's largest repos timed out)."""
+    otherwise go on in the backend beside the next job's scan, taking its heap and CPUs."""
     subprocess.run(["pkill", "-KILL", "-f", "quarkus-run.jar"], check=False, capture_output=True)
 
 

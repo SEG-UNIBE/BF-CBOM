@@ -85,8 +85,8 @@ def test_agreement_per_dimension_counts_voters_and_the_majority_value():
     assert "location" not in {r["dimension"] for r in agreement(MatchGroup("E1.001", "site", "AES", members))}
 
 
-def test_two_tools_agree_on_micro_java_as_the_call_site_matcher_did():
-    """The retired call-site matcher found 12 clusters with k=2 for CBOMkit and CipherRadar on micro-java."""
+def test_two_tools_agree_on_micro_java():
+    """CBOMkit and CipherRadar meet at ten or more call sites and in eight or more algorithms of micro-java."""
     records = []
     for fixture, tool in (("cbomkit_micro-java", "cbomkit"), ("cipherradar_micro-java", "cipherradar")):
         bom = json.loads((FIXTURES / f"{fixture}.json").read_text(encoding="utf-8"))

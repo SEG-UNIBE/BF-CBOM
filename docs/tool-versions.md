@@ -10,8 +10,8 @@ PyPI, crates.io) or Go module tag, as the table says per tool. The Python depend
 source (pqcheck, Q-DARPAN, securin-xbom) are constrained to the versions of the images that made the paper's runs
 (`workers/<tool>/constraints.txt`). qScan pins its only two dependencies (`@quantakrypto/core`, `@quantakrypto/agent`)
 to its own version, so its npm version fixes the whole package. The pins live in `docker/Dockerfile.worker-<tool>`.
-Every run records what actually ran (`tool_version`, `image_ref`, `bfcbom_commit` in `runs.csv`). Moving to a newer version means moving the cutoff date for every tool, and then
-rerunning bar-micro.
+Every run records what actually ran (`tool_version`, `image_ref`, `bfcbom_commit` in `runs.csv`). Moving to a newer
+version means moving the cutoff date for every tool, and then rerunning bar-micro.
 
 | Tool | Version or commit | Published | How it is pinned | Source |
 |---|---|---|---|---|
@@ -39,5 +39,5 @@ rerunning bar-micro.
 Notes:
 - **pqcheck.** The pinned release `v0.1.0` predates the default branch by about 20 fix commits, and both carry the version string 0.1.0. The rule takes the release.
 - **CipherRadar.** Its tags are release candidates only (`v0.4.0-rc.4`, `v0.5.0-rc.1`), so the rule takes the default branch.
-- **cdxgen.** It moved from 12.8.5 to 13.5.0 across a major version. Its invocation flags (`--include-crypto`, `--evidence`, `-t`, `--no-install-deps`) are unchanged in 13.5.0's CLI reference, but without `-t` 13.x no longer falls back to Java for its code analysis, so Java repositories get `-t java` (checked 2026-10-31).
-- **Bar exam.** Cryptarium, qelens and qScan failed the bar exam and run on bar-micro only. cdxgen passed it in Go and runs there only ([the bar exam's review](findings.md#bar-exam-bar-micro-2026-11-19)).
+- **cdxgen.** Without `-t`, 13.x has no Java fallback for its code analysis, so Java repositories get `-t java`.
+- **Bar exam.** Cryptarium, qelens and qScan failed the bar exam and run on bar-micro only. cdxgen passed it in Go and runs there only ([the bar exam's review](findings.md#bar-exam-bar-micro-2026-12-03)).
