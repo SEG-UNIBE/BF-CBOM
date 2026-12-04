@@ -169,7 +169,7 @@ def test_a_clone_or_grep_past_its_time_counts_as_a_failed_clone(monkeypatch):
         raise subprocess.TimeoutExpired(args[0], kwargs.get("timeout"))
 
     monkeypatch.setattr(corpus.subprocess, "run", slow)
-    assert corpus.has_crypto_usage("u", "main", "Python") is None
+    assert corpus.check_candidate("u", "main", "Python") is None
 
 
 def test_a_frame_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
@@ -277,10 +277,10 @@ def test_the_crypto_prefilter_records_the_api_families_as_a_covariate(monkeypatc
                   {"full_name": "o/b", "git_url": "ub", "branch": "main", "size_kb": 500, "stars": 5}]  # fmt: skip
     families = {"ua": ["JCA", "BouncyCastle"], "ub": []}  # o/a matches two families, o/b none
 
-    def fake_usage(git_url, branch, language, commit=None):
-        return families[git_url]
+    def fake_check(git_url, branch, language, commit=None, libraries=False):
+        return {"apis": families[git_url]}
 
-    monkeypatch.setattr(corpus, "has_crypto_usage", fake_usage)
+    monkeypatch.setattr(corpus, "check_candidate", fake_check)
     out = _build(monkeypatch, _params(per_cell=2, crypto_filter=True), population)
     assert [r["full_name"] for r in out["repos"]] == ["o/a"] and out["repos"][0]["crypto_apis"] == [
         "JCA",
@@ -297,9 +297,9 @@ def test_the_crypto_check_refuses_a_git_that_cannot_read_its_patterns(monkeypatc
     Python repository would be dropped as free of cryptography. The check says so instead of answering."""
     assert corpus.grep_reads_patterns() in (True, False)  # True in the runner and in CI (Linux), False on a Mac host
     monkeypatch.setattr(corpus, "grep_reads_patterns", lambda: False)
-    assert corpus.has_crypto_usage("u", "main", "C") == ["unchecked"]  # no patterns, nothing to read
+    assert corpus.check_candidate("u", "main", "C") == {"apis": ["unchecked"]}  # no patterns, nothing to read
     with pytest.raises(RuntimeError, match="in the runner"):
-        corpus.has_crypto_usage("u", "main", "Python")
+        corpus.check_candidate("u", "main", "Python")
 
 
 def test_corpus_covariates_reach_the_experiment_record():
@@ -340,7 +340,7 @@ def test_a_frame_is_reused_without_searching_nests_the_draws_and_caches_crypto_c
                   for i in range(20)]  # fmt: skip
     clones: list[str] = []
     monkeypatch.setattr(
-        corpus, "has_crypto_usage", lambda url, branch, lang, commit=None: clones.append(url) or ["JCA"]
+        corpus, "check_candidate", lambda url, branch, lang, **k: clones.append(url) or {"apis": ["JCA"]}
     )
     frame: dict = {}
     small = _build(monkeypatch, _params(per_cell=1, crypto_filter=True), population, frame=frame)
@@ -382,7 +382,7 @@ def test_a_frozen_redraw_repeats_the_draw_and_replaces_only_what_is_excluded(mon
     population = [{"full_name": f"o/r{i:02d}", "git_url": f"u{i}", "branch": "main", "size_kb": 500, "stars": 60}
                   for i in range(20)]  # fmt: skip
     heads = iter(f"{i:040x}" for i in range(1, 100))  # every repo at a commit of its own, as on the day of the draw
-    monkeypatch.setattr(corpus, "has_crypto_usage", lambda url, branch, lang, commit=None: ["JCA"])
+    monkeypatch.setattr(corpus, "check_candidate", lambda url, branch, lang, **k: {"apis": ["JCA"]})
     frame: dict = {}
     params = _params(per_cell=3, crypto_filter=True)
     first = _build(monkeypatch, params, population, frame=frame)
@@ -392,7 +392,7 @@ def test_a_frozen_redraw_repeats_the_draw_and_replaces_only_what_is_excluded(mon
     drawn = [(r["full_name"], r["commit"]) for r in first["repos"]]
     assert len({c for _, c in drawn}) == 3 and "as_of" not in first["params"]
 
-    for name in ("search_cell", "resolve_remote_commit", "has_crypto_usage", "commit_as_of"):
+    for name in ("search_cell", "resolve_remote_commit", "check_candidate", "commit_as_of"):
         monkeypatch.setattr(corpus, name, lambda *a, _name=name, **k: pytest.fail(f"a frozen redraw called {_name}"))
     when = "2026-10-30T15:05:23Z"
     again = corpus.build_corpus(params, None, log=lambda m: None, exclusions={"repos": {}, "patterns": []},
@@ -401,8 +401,9 @@ def test_a_frozen_redraw_repeats_the_draw_and_replaces_only_what_is_excluded(mon
 
     asked: list[tuple] = []
     monkeypatch.setattr(corpus, "commit_as_of", lambda url, branch, at: asked.append((url, branch, at)) or "a" * 40)
-    monkeypatch.setattr(corpus, "has_crypto_usage",
-                        lambda url, branch, lang, commit=None: asked.append((url, commit)) or ["JSSE"])  # fmt: skip
+    monkeypatch.setattr(corpus, "check_candidate",
+                        lambda url, branch, lang, commit=None, libraries=False:
+                        asked.append((url, commit)) or {"apis": ["JSSE"]})  # fmt: skip
     gone = drawn[1][0]
     without = {"repos": {gone.lower(): "pilot set (p.yaml)"}, "patterns": []}
     redrawn = corpus.build_corpus(params, None, log=lambda m: None, tailored={}, frame=frame, as_of=when,
@@ -447,7 +448,7 @@ def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch):
     and the exclusions give `corpus-pc6.yaml`, and none of its repositories is in a pilot set."""
     committed = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))
     p = committed["params"]
-    for name in ("search_cell", "resolve_remote_commit", "has_crypto_usage", "commit_as_of"):
+    for name in ("search_cell", "resolve_remote_commit", "check_candidate", "commit_as_of"):
         monkeypatch.setattr(corpus, name, lambda *a, _name=name, **k: pytest.fail(f"the replay called {_name}"))
     params = corpus.CorpusParams(
         languages=p["languages"], per_cell=p["per_cell"], star_bins=[tuple(b) for b in p["star_bins"]],
@@ -459,3 +460,102 @@ def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch):
     assert replay["repos"] == committed["repos"] and replay["excluded"] == committed["excluded"]
     pilots = {n for n, reason in corpus.load_exclusions()["repos"].items() if reason.startswith("pilot set")}
     assert pilots and not [r["full_name"] for r in committed["repos"] if r["full_name"].lower() in pilots]
+
+
+# ----- a second draw from the same frame: one language, one more criterion -----
+
+
+def test_a_draw_of_one_language_goes_through_its_cells_in_the_order_of_the_full_draw(monkeypatch):
+    """`only` passes over the other languages' cells but shuffles them, so the one language's candidates come in the
+    order they had in the full draw: a longer draw of it starts with the full draw's repositories."""
+    population = [{"full_name": f"o/r{i:02d}", "git_url": f"u{i}", "branch": "main", "size_kb": 500, "stars": 60}
+                  for i in range(30)]  # fmt: skip
+    frame: dict = {}
+    full = _build(monkeypatch, _params(languages=["Java", "Python"], per_cell=3), population, frame=frame)
+    python = [r["full_name"] for r in full["repos"][3:]]  # Java's three come first
+    monkeypatch.setattr(corpus, "search_cell", lambda *a, **k: pytest.fail("a reused frame must not search"))
+    quiet = dict(log=lambda m: None, exclusions={"repos": {}, "patterns": []}, tailored={})
+    alone = corpus.build_corpus(
+        _params(languages=["Java", "Python"], per_cell=5, only=["Python"]), None, frame=frame, **quiet
+    )
+    names = [r["full_name"] for r in alone["repos"]]
+    assert len(names) == 5 and names[:3] == python
+    assert alone["params"]["only"] == ["Python"] and alone["params"]["languages"] == ["Java", "Python"]
+    assert [c["language"] for c in alone["cells"]] == ["Python"] and alone["stats"]["searched"] == 30
+    python_frame = {**frame, "cells": [c for c in frame["cells"] if c["language"] == "Python"]}
+    reseeded = corpus.build_corpus(_params(languages=["Python"], per_cell=5), None, frame=python_frame, **quiet)
+    assert [r["full_name"] for r in reseeded["repos"]] != names  # Python alone starts the seed anew: another order
+    with pytest.raises(RuntimeError, match="not among the languages"):
+        corpus.build_corpus(_params(only=["Go"]), None, frame=frame, **quiet)
+
+
+def test_the_library_criterion_keeps_repositories_that_declare_the_snippets_libraries(monkeypatch):
+    """`snippet_libraries` is one more check on the same clone: a repository that does not declare the libraries is
+    listed as excluded and the next candidate moves up. The answer is kept in the frame; a check of an earlier draw
+    without it is read again for a repository that passed the crypto pre-filter, never for one that did not."""
+    population = [{"full_name": f"o/r{i:02d}", "git_url": f"u{i}", "branch": "main", "size_kb": 500, "stars": 60}
+                  for i in range(12)]  # fmt: skip
+    asked: list[str] = []
+
+    def check(url, branch, lang, commit=None, libraries=False):
+        asked.append(url)
+        n = int(url[1:])
+        found = {"apis": [] if n % 4 == 0 else ["hashlib"]}  # every fourth uses no cryptography
+        return {**found, "libraries": n % 3 == 0} if libraries else found  # every third declares the library
+
+    monkeypatch.setattr(corpus, "check_candidate", check)
+    frame: dict = {}
+    first = _build(monkeypatch, _params(languages=["Python"], per_cell=2, crypto_filter=True), population, frame=frame)
+    assert "no_libraries" not in first["stats"] and "snippet_libraries" not in first["params"]
+    earlier = {f"u{int(name[3:])}": dict(c) for name, c in frame["crypto_checks"].items()}
+    assert earlier and not [c for c in earlier.values() if "libraries" in c]
+
+    asked.clear()
+    params = _params(languages=["Python"], per_cell=2, crypto_filter=True, snippet_libraries=True)
+    second = _build(monkeypatch, params, population, frame=frame)
+    picked = [int(r["git_url"][1:]) for r in second["repos"]]
+    assert len(picked) == 2 and all(n % 3 == 0 and n % 4 for n in picked)  # uses cryptography and declares the library
+    assert second["params"]["snippet_libraries"] is True
+    reasons = [e["reason"] for e in second["excluded"]]
+    assert set(reasons) == {"no first-party crypto usage", "does not declare the snippets' libraries"}
+    assert second["stats"]["no_libraries"] == reasons.count("does not declare the snippets' libraries") > 0
+    for url, earlier_check in earlier.items():  # read again exactly where the earlier draw had sampled
+        assert (url in asked) == bool(earlier_check["apis"])
+    asked.clear()
+    again = _build(monkeypatch, params, population, frame=frame)
+    assert again["repos"] == second["repos"] and asked == []  # every answer is in the frame now
+
+    with pytest.raises(RuntimeError, match="no snippet catalog"):
+        _build(monkeypatch, _params(languages=["C"], snippet_libraries=True), population)
+
+
+def test_a_checkout_declares_the_snippets_libraries_as_the_mutation_harness_reads_them(tmp_path):
+    def checkout(name: str, files: dict[str, str]) -> str:
+        repo = tmp_path / name
+        for path, text in files.items():
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(text, encoding="utf-8")
+        ident = {f"GIT_{who}_{what}": "t@t" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+        path = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+        env = {**ident, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+        env["PATH"] = path
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "c"]):
+            subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, env=env)
+        return str(repo)
+
+    code = {"app/main.py": "import hashlib\n"}
+    assert corpus.declares_snippet_libraries(
+        checkout("a", {**code, "requirements.txt": "cryptography>=41\n"}), "Python"
+    )
+    assert not corpus.declares_snippet_libraries(checkout("b", {**code, "requirements.txt": "requests\n"}), "Python")
+    assert not corpus.declares_snippet_libraries(checkout("c", code), "Python")
+    # declared for the tests alone: no first-party file lies in that project
+    only_tests = {**code, "pyproject.toml": "[project]\n", "tests/requirements.txt": "cryptography\n",
+                  "tests/test_x.py": "x = 1\n"}  # fmt: skip
+    assert not corpus.declares_snippet_libraries(checkout("d", only_tests), "Python")
+    # one project of several declares it: its files can take every snippet
+    declaring = '[project]\ndependencies = ["cryptography"]\n'
+    mono = {**code, "pyproject.toml": "[project]\n", "svc/pyproject.toml": declaring, "svc/api.py": "x = 1\n"}
+    assert corpus.declares_snippet_libraries(checkout("e", mono), "Python")
+    assert corpus.declares_snippet_libraries(checkout("f", {"src/A.java": "class A {}\n"}), "Java")  # JCA needs nothing
+    assert not corpus.declares_snippet_libraries(checkout("g", {"README.md": "x\n"}), "Java")  # no source file at all

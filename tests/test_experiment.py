@@ -521,15 +521,31 @@ def test_smallest_clean_corpus_takes_the_smallest_repos_where_every_supported_to
             meta["oom_kills"] = 1  # stored ok but OOM-killed meanwhile: read as oom
         (d / "run1.meta.json").write_text(json.dumps(meta))
     registry = {"t1": {"languages": ["java", "python"]}, "t2": {"languages": ["java"]}}  # t2 never runs on Python
-    out = ex.smallest_clean_corpus(exp_dir, per_language=2, variants=10, registry=registry)
+    out = ex.smallest_clean_corpus([exp_dir], per_language=2, variants=10, registry=registry)
     assert [r["full_name"] for r in out["repos"]] == ["o/b2", "o/f7", "o/f6"]
     assert out["repos"][0]["commit"] == "b" * 40 and "variants" not in out["repos"][0]
     assert {e["full_name"]: e["runs"] for e in out["excluded"]} == {
         "o/c3": ["t1:timeout"], "o/d4": [], "o/e5": ["t1:oom", "t2:missing"]}  # fmt: skip
     # t1 ran 7 repos at 0.1 h each (10 runs per repo in the mutation experiment), the selection 3 of them
     assert out["projection"] == {"variants": 10, "hours": {"t1": [7.0, 3.0], "t2": [5.0, 2.0]}}
-    assert out["selected_from"] == "corpus-x" and "smallest checkout" in out["rule"]
+    assert out["selected_from"] == {"Java": "corpus-x", "Python": "corpus-x"} and "smallest checkout" in out["rule"]
     assert out["short"] == {"Python": 1}  # Python has one clean repo, fewer than 2: taken, and said
+
+    # a second draw of one language takes that language over: Python comes from corpus-y, Java stays corpus-x's
+    second = [repo("a8", "Python", 20), repo("b9", "Python", 10), repo("c0", "Python", 5)]
+    spec = ex.spec_from_dict({"name": "corpus-y", "tools": ["t1"], "repos": second})
+    other = tmp_path / "corpus-y"
+    ex.write_spec_copy(other, spec)
+    for name, status in (("a8", "ok"), ("b9", "ok"), ("c0", "error")):
+        d = other / f"o__{name}@{name[0] * 12}" / "original" / "t1"
+        d.mkdir(parents=True)
+        (d / "run1.meta.json").write_text(json.dumps({"status": status, "worker": "t1", "duration_sec": 720.0}))
+    both = ex.smallest_clean_corpus([exp_dir, other], per_language=2, variants=10, registry=registry)
+    assert [r["full_name"] for r in both["repos"]] == ["o/b2", "o/f7", "o/b9", "o/a8"]
+    assert both["selected_from"] == {"Java": "corpus-x", "Python": "corpus-y"} and both["short"] == {}
+    assert {e["full_name"] for e in both["excluded"]} == {"o/c3", "o/d4", "o/e5", "o/c0"}  # o/f6 is no candidate now
+    # t1: Java's 6 repos at 0.1 h and Python's 3 at 0.2 h, 10 runs each; the selection 2 and 2
+    assert both["projection"]["hours"] == {"t1": [12.0, 6.0], "t2": [5.0, 2.0]}
 
 
 SPECS = sorted((Path(__file__).parent.parent / "experiments").glob("*.yaml"))

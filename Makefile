@@ -217,7 +217,9 @@ experiment-export-all:
 # plus corpus/corpus-frame.yaml (every cell's population, the crypto checks); ARGS="--frame /data/results/corpus/
 # corpus-frame.yaml --per-cell 2 --out /data/results/corpus/corpus-pc2.yaml" redraws from it without searching
 # (without --out the redraw replaces corpus.yaml); with --as-of <the first draw's moment> the redraw repeats that
-# draw exactly: recorded commits stand, and only what the exclusions changed since is replaced
+# draw exactly: recorded commits stand, and only what the exclusions changed since is replaced; with --only Python
+# --snippet-libraries the redraw takes one language, in the full draw's order, and only repositories that declare the
+# libraries their snippets need
 corpus: ensure-env
 	docker compose run --rm runner experiment corpus build $(ARGS)
 
@@ -227,7 +229,8 @@ corpus-prune:
 
 # make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"  -> per language the 30
 # smallest repos (checkout size) where every supported tool's run was ok, at their pinned commits, and the projected
-# length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/)
+# length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/); a second --from
+# takes over the languages that experiment holds
 corpus-smallest:
 	docker compose run --rm runner experiment corpus smallest $(ARGS)
 

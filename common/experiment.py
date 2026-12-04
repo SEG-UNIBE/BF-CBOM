@@ -998,65 +998,78 @@ def _record_entry(repo: RepoSpec) -> dict:
     return {k: v for k, v in asdict(repo).items() if v not in (None, [], "") and k != "variants"}
 
 
-def smallest_clean_corpus(exp_dir: Path, *, per_language: int, variants: int, registry: dict | None = None) -> dict:
-    """The corpus of a mutation experiment drawn from a corpus experiment's record (mutation-main from corpus-main):
-    per language the `per_language` repositories with the smallest checkout (`checkout_bytes`: all files at the pinned
-    commit, which every tool scans, so what a run over the variants costs; the source size would favor repositories of
-    mostly data, such as ossf/malicious-packages with 0.3 MB of Go in a 464 MB checkout) among those where every
-    supported tool's first run on the original is stored `ok`. One error, timeout or OOM kill, or a missing run,
-    excludes the repository for every tool (listed under `excluded`). The repos keep their pinned commits, so the
-    mutants are made on the code the corpus run scanned. `projection`: per tool the
+def smallest_clean_corpus(
+    exp_dirs: list[Path], *, per_language: int, variants: int, registry: dict | None = None
+) -> dict:
+    """The corpus of a mutation experiment drawn from the records of corpus experiments (mutation-main from
+    corpus-main): per language the `per_language` repositories with the smallest checkout (`checkout_bytes`: all files
+    at the pinned commit, which every tool scans, so what a run over the variants costs; the source size would favor
+    repositories of mostly data, such as ossf/malicious-packages with 0.3 MB of Go in a 464 MB checkout) among those
+    where every supported tool's first run on the original is stored `ok`. One error, timeout or OOM kill, or a
+    missing run, excludes the repository for every tool (listed under `excluded`). The repos keep their pinned
+    commits, so the mutants are made on the code the corpus run scanned. A language comes from the last of `exp_dirs`
+    that holds repositories of it (a second draw of one language takes it over from the corpus run), and
+    `selected_from` names the experiment per language. `projection`: per tool the
     summed hours of its runs times `variants` (the runs a repository gets in the mutation experiment), over every
     repository and over the selection, so the length of a tool's lane with one container. `short`: every language
     with fewer clean repositories than `per_language`, and how many it has (all of them are taken; no fallback)."""
-    spec = load_spec(spec_path(exp_dir))
     registry = registry if registry is not None else load_tools()
-    status: dict[tuple[str, str], str | None] = {}
-    seconds: dict[tuple[str, str], float] = {}
-    for meta, cbom in iter_results(exp_dir, spec):
-        if cbom.parents[1].name != ORIGINAL_VARIANT or cbom.name != "run1.json":
-            continue
-        key = (repo_full_name(cbom.parents[2].name), cbom.parent.name)
-        status[key] = stored_status(meta)
-        seconds[key] = float(meta.get("duration_sec") or 0.0)
+    source: dict[str, ExperimentSpec] = {}  # language -> the experiment its repositories come from
+    status: dict[tuple[str, str, str], str | None] = {}
+    seconds: dict[tuple[str, str, str], float] = {}
+    for exp_dir in exp_dirs:
+        spec = load_spec(spec_path(exp_dir))
+        for language in dict.fromkeys(r.language for r in spec.repos):
+            source.pop(language, None)  # the last experiment that holds a language, in that experiment's place
+            source[language] = spec
+        for meta, cbom in iter_results(exp_dir, spec):
+            if cbom.parents[1].name != ORIGINAL_VARIANT or cbom.name != "run1.json":
+                continue
+            key = (spec.name, repo_full_name(cbom.parents[2].name), cbom.parent.name)
+            status[key] = stored_status(meta)
+            seconds[key] = float(meta.get("duration_sec") or 0.0)
+    pool = [(spec, r) for language, spec in source.items() for r in spec.repos if r.language == language]
+    tools = list(dict.fromkeys(t for spec in source.values() for t in spec.tools))
 
-    def supported(repo: RepoSpec) -> list[str]:
+    def supported(spec: ExperimentSpec, repo: RepoSpec) -> list[str]:
         return [t for t in spec.tools if tool_supports(t, repo.language, registry, only=spec.tool_languages.get(t))]
 
     clean, excluded = [], []
-    for repo in spec.repos:
-        failed = [f"{t}:{status.get((repo.full_name, t)) or 'missing'}" for t in supported(repo)
-                  if status.get((repo.full_name, t)) != "ok"]  # fmt: skip
+    for spec, repo in pool:
+        runs = {t: status.get((spec.name, repo.full_name, t)) for t in supported(spec, repo)}
+        failed = [f"{t}:{state or 'missing'}" for t, state in runs.items() if state != "ok"]
         if failed or repo.checkout_bytes is None:
             reason = f"a failed run in {spec.name}" if failed else "no checkout size in the record"
             excluded.append({"full_name": repo.full_name, "language": repo.language, "reason": reason, "runs": failed})
         else:
-            clean.append(repo)
+            clean.append((spec, repo))
     selected, short = [], {}
-    for language in dict.fromkeys(r.language for r in spec.repos):
-        ranked = sorted((r for r in clean if r.language == language), key=lambda r: (r.checkout_bytes, r.full_name))
+    for language in source:
+        ranked = sorted(
+            (c for c in clean if c[1].language == language), key=lambda c: (c[1].checkout_bytes, c[1].full_name)
+        )
         selected += ranked[:per_language]
         if len(ranked) < per_language:
             short[language] = len(ranked)
 
-    def hours(repos: list[RepoSpec]) -> dict[str, float]:
-        lane = {t: 0.0 for t in spec.tools}
-        for r in repos:
-            for t in supported(r):
-                lane[t] += seconds.get((r.full_name, t), 0.0) * variants / 3600
+    def hours(repos: list[tuple[ExperimentSpec, RepoSpec]]) -> dict[str, float]:
+        lane = {t: 0.0 for t in tools}
+        for spec, r in repos:
+            for t in supported(spec, r):
+                lane[t] += seconds.get((spec.name, r.full_name, t), 0.0) * variants / 3600
         return {t: round(h, 1) for t, h in lane.items()}
 
-    every, chosen = hours(spec.repos), hours(selected)
+    every, chosen = hours(pool), hours(selected)
     return {
-        "selected_from": spec.name,
+        "selected_from": {language: spec.name for language, spec in source.items()},
         "rule": (
             f"per language the {per_language} repositories with the smallest checkout (all files at the pinned commit) "
             "among those where every supported tool's run on the original was ok"
         ),
-        "projection": {"variants": variants, "hours": {t: [every[t], chosen[t]] for t in spec.tools}},
+        "projection": {"variants": variants, "hours": {t: [every[t], chosen[t]] for t in tools}},
         "short": short,
         "excluded": excluded,
-        "repos": [_record_entry(r) for r in selected],
+        "repos": [_record_entry(r) for _, r in selected],
     }
 
 

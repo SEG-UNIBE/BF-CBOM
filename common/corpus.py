@@ -31,6 +31,11 @@ is pinned at the last commit of its default branch at or before `as_of` and chec
 exactly from frame, seed and exclusions, and a changed exclusion list changes only what it excludes: the next
 candidate of the cell moves up.
 
+A second draw from the same frame: `only` draws some of the languages and passes over the cells of the others in
+the same order, so every cell is gone through as in the full draw, and `snippet_libraries` adds one criterion: the
+repository declares the libraries its language's snippets need (mutation/catalog: pyca `cryptography` for Python),
+so that every snippet can be injected into it. Both are recorded in the corpus `params`, the check in the frame.
+
 Repo size cap: the corpus never samples repos above CORPUS_MAX_REPO_SIZE_MB (default DEFAULT_MAX_REPO_SIZE_MB, below;
 GitHub's `size` is the packed repository size in KB). The cap is recorded in the corpus `params` and the search cells
 are clamped to it; a candidate above it is listed as excluded with the reason.
@@ -187,6 +192,8 @@ class CorpusParams:
     exclude_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_EXCLUDE_PATTERNS))
     seed: int = 20261015
     max_repo_size_mb: int | None = field(default_factory=repo_size_cap_mb)  # see the module docstring
+    only: list[str] | None = None  # draw these of `languages` only; the other cells are passed over in the same order
+    snippet_libraries: bool = False  # keep only repositories that declare the libraries of their language's snippets
 
     @property
     def cells_per_language(self) -> int:
@@ -346,17 +353,24 @@ def grep_reads_patterns() -> bool:
     return grep.returncode == 0
 
 
-def has_crypto_usage(
-    git_url: str, branch: str, language: str, *, commit: str | None = None, timeout: float = 300
-) -> list[str] | None:
-    """Shallow-clone and grep first-party source for the crypto API families of `language` (CRYPTO_APIS). Returns the
-    families matched (empty: no first-party crypto usage, the repo is not sampled; the list is the covariate
-    `crypto_apis`), or None when the clone fails. A language without patterns matches `["unchecked"]`. With `commit`
-    the check reads exactly that commit instead of the branch's head (the frozen redraw). A clone or grep that runs
-    past `timeout` counts as a failed clone."""
+def check_candidate(
+    git_url: str,
+    branch: str,
+    language: str,
+    *,
+    commit: str | None = None,
+    timeout: float = 300,
+    libraries: bool = False,
+) -> dict | None:
+    """Shallow-clone a candidate and read what the draw asks of it, or None when the clone fails. `apis`: the crypto
+    API families of `language` (CRYPTO_APIS) that first-party source uses (empty: no first-party crypto usage, the
+    repo is not sampled; the list is the covariate `crypto_apis`); a language without patterns gets `["unchecked"]`
+    without a clone. With `libraries`, also whether the repository declares the libraries of its language's snippets
+    (`declares_snippet_libraries`). With `commit` the check reads exactly that commit instead of the branch's head
+    (the frozen redraw). A clone or grep that runs past `timeout` counts as a failed clone."""
     families = CRYPTO_APIS.get(language.lower())
     if not families:
-        return ["unchecked"]
+        return {"apis": ["unchecked"]}
     if not grep_reads_patterns():
         raise RuntimeError("this git's grep does not read the crypto patterns (`\\s`, `\\b`: Apple's git): run the "
                            "corpus builder in the runner, `make corpus`")  # fmt: skip
@@ -377,9 +391,27 @@ def has_crypto_usage(
                 )
                 if clone.returncode != 0:
                     return None
-            return grep_families(tmp, language, timeout=timeout)
+            found: dict = {"apis": grep_families(tmp, language, timeout=timeout)}
+            if libraries:
+                found["libraries"] = declares_snippet_libraries(tmp, language)
+            return found
         except subprocess.TimeoutExpired:
             return None
+
+
+def declares_snippet_libraries(checkout: str, language: str) -> bool:
+    """Whether every snippet of the language's catalog can be injected into the checkout: some first-party source
+    file lies in a project that declares what each snippet needs (pyca `cryptography` for Python's asymmetric and AES
+    snippets, Go 1.24 or `golang.org/x/crypto` for Go's PBKDF2, nothing for Java), read as the mutation harness reads
+    it for a host (mutation/source.py)."""
+    from mutation.catalog import load_catalog  # the harness imports this module
+    from mutation.lang import candidate_path
+    from mutation.source import Tree, takes_every_snippet
+
+    language = language.lower()
+    tree = Tree.load(Path(checkout), "HEAD")
+    forms = [[form.requires for form in snippet.forms] for snippet in load_catalog(language).snippets]
+    return takes_every_snippet(tree, language, [p for p in tree.blobs if candidate_path(language, p)], forms)
 
 
 def grep_families(checkout: str, language: str, *, timeout: float = 300) -> list[str]:
@@ -467,7 +499,9 @@ def build_corpus(
     """Stratified sample per language over stars x size cells, `per_cell` repos each, filtered and pinned to
     commits. Every cell's population is enumerated and recorded, the draw is a seeded shuffle of the name-sorted
     population, and the first `per_cell` candidates that pass the exclusions, the size cap and the crypto pre-filter
-    are taken (so the sample is uniform over the eligible repos of the cell). Exclusions default to
+    (with `params.snippet_libraries` also the check for the snippets' libraries) are taken, so the sample is uniform
+    over the eligible repos of the cell. With `params.only` the cells of the other languages are shuffled and passed
+    over, so a draw of one language goes through its cells in the order of the full draw. Exclusions default to
     experiments/corpus/exclusions.yaml and the registry's `tailored_on`; every excluded candidate is listed
     with its reason.
     `status(language, picked, now)` follows the search (the CLI's progress line): `now` is the cell searched or the
@@ -481,6 +515,14 @@ def build_corpus(
     as they are, and a candidate without one is pinned and checked as of that moment."""
     exclusions = load_exclusions() if exclusions is None else exclusions
     tailored = tailored_map() if tailored is None else tailored
+    drawn = [x for x in params.languages if params.only is None or x in params.only]
+    if params.only and set(params.only) - set(params.languages):
+        raise RuntimeError(f"only {sorted(set(params.only) - set(params.languages))}: not among the languages")
+    if params.snippet_libraries:
+        from mutation.catalog import LANGUAGES as SNIPPET_LANGUAGES  # the harness imports this module
+
+        if missing := [x for x in drawn if x.lower() not in SNIPPET_LANGUAGES]:
+            raise RuntimeError(f"no snippet catalog for {missing}: no libraries to check a repository for")
     rng = random.Random(params.seed)
     frame = {} if frame is None else frame
     reuse = bool(frame.get("cells"))
@@ -506,13 +548,16 @@ def build_corpus(
         log(f"frame of {search_date} reused: {len(stored)} cells without search requests")
     log(
         f"{len(params.star_bins)} star bins x {len(size_bins)} size bins = {len(cells)} cells x {quota} repos = "
-        f"{len(cells) * quota} per language, {len(cells) * quota * len(params.languages)} in all"
+        f"{len(cells) * quota} per language, {len(cells) * quota * len(drawn)} in all"
     )
     pause = 2.1 if token else 6.5  # 30 (10) search requests per minute
     chosen: list[dict] = []
     excluded: list[dict] = []
     cell_rows: list[dict] = []
     stats = {"searched": 0, "requests": 0, "excluded": 0, "no_crypto": 0, "clone_failed": 0, "unresolved": 0}
+    if params.snippet_libraries:
+        stats["no_libraries"] = 0
+    clone_check = params.crypto_filter or params.snippet_libraries
     for language in params.languages:
         picked_for_lang: list[dict] = []
         for stars, size in cells:
@@ -525,7 +570,8 @@ def build_corpus(
                 raise RuntimeError(f"the frame of {search_date} has no cell {language}, {label} (other bins, "
                                    "languages or cap)")  # fmt: skip
             else:  # a new frame, or one an interrupted build of today left
-                status(language, len(picked_for_lang), f"enumerating {label}")
+                if language in drawn:
+                    status(language, len(picked_for_lang), f"enumerating {label}")
                 candidates, population, n_requests = search_cell(
                     language, stars, size, pushed_since, token, pause=pause, log=log
                 )
@@ -533,10 +579,14 @@ def build_corpus(
                 frame["cells"].append({"language": language, "stars": list(stars), "size_kb": list(size),
                                        "query": cell_query(language, stars, size, pushed_since),
                                        "population": population, "repos": listed})  # fmt: skip
-            stats["searched"] += len(candidates)
             stats["requests"] += n_requests
             candidates.sort(key=lambda c: c["full_name"])  # the API's order varies; the seed decides the draw
             rng.shuffle(candidates)
+            if language not in drawn:  # shuffled all the same: the next cell's order is the full draw's
+                if n_requests:
+                    time.sleep(pause)
+                continue
+            stats["searched"] += len(candidates)
             taken = tried = 0
             for cand in candidates:
                 if taken >= quota:
@@ -567,25 +617,38 @@ def build_corpus(
                     stats["unresolved"] += 1
                     excluded.append({"full_name": cand["full_name"], "reason": "commit not resolved"})
                     continue
-                if params.crypto_filter:
-                    if cached and cached.get("commit") == commit:
-                        apis = cached["apis"]
-                    else:
-                        status(language, len(picked_for_lang), f"{cand['full_name']}: cloning for the crypto check")
-                        apis = has_crypto_usage(
-                            cand["git_url"], cand["branch"], language, commit=commit if as_of else None
+                if clone_check:
+                    check = cached if cached and cached.get("commit") == commit else None
+                    if check and params.snippet_libraries and "libraries" not in check:
+                        if check["apis"] or not params.crypto_filter:  # sampled so far: the new criterion is read too
+                            check = None
+                    if check is None:
+                        status(language, len(picked_for_lang), f"{cand['full_name']}: cloning for the check")
+                        found = check_candidate(
+                            cand["git_url"],
+                            cand["branch"],
+                            language,
+                            commit=commit if as_of else None,
+                            libraries=params.snippet_libraries,
                         )
-                        if apis is not None:  # a failed clone may be transient: never cached
-                            checks[cand["full_name"]] = {"commit": commit, "apis": apis}
-                    if apis is None:
+                        if found is not None:  # a failed clone may be transient: never cached
+                            check = checks[cand["full_name"]] = {"commit": commit, **found}
+                    if check is None:
                         stats["clone_failed"] += 1
                         excluded.append({"full_name": cand["full_name"], "reason": "clone failed"})
                         continue
-                    if not apis:
+                    if params.crypto_filter and not check["apis"]:
                         stats["no_crypto"] += 1
                         excluded.append({"full_name": cand["full_name"], "reason": "no first-party crypto usage"})
                         continue
-                    cand["crypto_apis"] = apis
+                    if params.snippet_libraries and not check["libraries"]:
+                        stats["no_libraries"] += 1
+                        excluded.append(
+                            {"full_name": cand["full_name"], "reason": "does not declare the snippets' libraries"}
+                        )
+                        continue
+                    if params.crypto_filter:
+                        cand["crypto_apis"] = check["apis"]
                 cand["commit"] = commit
                 cand["stratum"] = {"stars": list(stars), "size_kb": list(size)}
                 picked_for_lang.append(cand)
@@ -607,6 +670,8 @@ def build_corpus(
                 log(f"  ! {language} {label}: {taken} of {quota} (population {population}, {tried} tried)")
             if n_requests:
                 time.sleep(pause)
+        if language not in drawn:
+            continue
         status(language, len(picked_for_lang), None)
         log(f"{language}: {len(picked_for_lang)} repos")
         chosen.extend(picked_for_lang)
@@ -624,6 +689,8 @@ def build_corpus(
             "crypto_filter": params.crypto_filter,
             "exclude_patterns": params.exclude_patterns,
             "seed": params.seed,
+            **({"only": list(params.only)} if params.only else {}),
+            **({"snippet_libraries": True} if params.snippet_libraries else {}),
             **({"as_of": as_of} if as_of else {}),
         },
         "cells": cell_rows,

@@ -75,6 +75,10 @@ make corpus ARGS="--frame /data/results/corpus/corpus-frame.yaml --per-cell 2 --
 # repeat the paper's draw exactly (a frozen redraw, see "Corpus sampling")
 make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as-of 2026-10-30T15:05:23Z --per-cell 6 --out /data/results/corpus/corpus-pc6.yaml"
 
+# a second draw from the same frame: one language, in the full draw's order, only repositories that declare the
+# libraries their snippets need (see "Corpus sampling")
+make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as-of 2026-10-30T15:05:23Z --per-cell 6 --only Python --snippet-libraries --out /data/results/corpus/corpus-pc6-pyca.yaml"
+
 # drop the repos a tool timed out on
 make corpus-prune ARGS="--in /data/results/corpus/corpus.yaml --from stability-pilot"
 
@@ -142,7 +146,9 @@ The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.
    repository and over the selection (31 runs per repository, one container per tool).
 4. A language with fewer than 30 clean repositories keeps all of them, with a warning and its count under `short`
    in the file.
-5. `make corpus-export` copies the file to `experiments/results/`, and it is committed as
+5. `--from` may be given again: a later experiment takes over the languages it holds, and the file's `selected_from`
+   names the experiment per language.
+6. `make corpus-export` copies the file to `experiments/results/`, and it is committed as
    `experiments/corpus/mutation-main.yaml`.
 
 ### Reproducing the paper
@@ -334,11 +340,23 @@ enqueued (`mutation/mutants.py`).
 
 There is no topic targeting: the crypto-use pre-filter is the one content criterion.
 
+**A second draw from the same frame**
+
+Two options draw again from a stored frame (`--frame`, with `--as-of` at the commits of the first draw's moment):
+
+- `--only Python` draws one language. The cells of the other languages are shuffled and passed over, so every cell
+  is gone through in the order of the full draw: the repositories of the full draw come first.
+- `--snippet-libraries` adds a fourth check on the same clone: the repository declares the libraries its language's
+  snippets need, so that every snippet can be injected into it ([Mutants](#mutants-mutation)). For Python that is
+  pyca `cryptography`, for Go version 1.24 or `golang.org/x/crypto`; Java's snippets need none. A first-party source
+  file must lie in a project that declares them, read as the mutation harness reads it for a host. A candidate that
+  fails is listed under `excluded` as `does not declare the snippets' libraries`.
+
 **What the corpus file records**
 
 | Entry | Content |
 |---|---|
-| `params` | the frame's parameters: search date, bins, quota |
+| `params` | the frame's parameters: search date, bins, quota; `only` and `snippet_libraries` when the draw used them |
 | `cells` | every cell with its `population` and how many were enumerated, tried and sampled |
 | each sampled repo | its `stratum` and two covariates that are recorded but never selected on: `crypto_apis` and `topics` |
 | `crypto_apis` | the API families the pre-filter matched: JCA, BouncyCastle, JSSE; pyca, hashlib, ssl, pycryptodome, nacl, pyOpenSSL, other; Go stdlib, x/crypto |

@@ -3,7 +3,8 @@
 `Tree` lists the commit's blobs (`git ls-tree -r -l`) and reads them in one `git cat-file --batch`. `declared` answers
 whether a snippet's `requires` holds for the project a file belongs to: Python's `cryptography` from the nearest
 dependency file above it (pyproject.toml, requirements*.txt, setup.py, setup.cfg, Pipfile), Go's version and
-`golang.org/x/crypto` from the nearest go.mod. Dependency files are only read, never edited.
+`golang.org/x/crypto` from the nearest go.mod. Dependency files are only read, never edited. `takes_every_snippet`
+answers it for a whole repository: the corpus builder's check of a draw for hosts (common/corpus.py).
 """
 
 from __future__ import annotations
@@ -203,3 +204,17 @@ def satisfied(tree: Tree, language: str, path: str, requires: dict) -> bool:
     if language == "go":
         return go_satisfies(go_module(tree, path), requires)
     return False  # Java snippets are JCA only and require nothing
+
+
+def takes_every_snippet(tree: Tree, language: str, paths: list[str], forms: list[list[dict]]) -> bool:
+    """Whether one of `paths` lies in a project that every snippet can go into: for each snippet, one of its forms'
+    requirements holds there (`forms`: per snippet the `requires` of its forms, as the catalog lists them)."""
+    seen: set[str] = set()
+    for path in paths:
+        directory = str(PurePosixPath(path).parent)
+        if directory in seen:  # the answer depends on the directory alone
+            continue
+        seen.add(directory)
+        if all(any(satisfied(tree, language, path, requires) for requires in snippet) for snippet in forms):
+            return True
+    return False
