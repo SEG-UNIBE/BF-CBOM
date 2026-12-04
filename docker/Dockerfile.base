@@ -28,6 +28,9 @@ RUN apt-get update \
 # uv (Astral), pinned static binary
 COPY --from=uv /uv /uvx /usr/local/bin/
 
+# Images built side by side share uv's cache and wait for its lock: the default limit of 300 s fails a release build
+ENV UV_LOCK_TIMEOUT=3600
+
 # Non-root user and writable workdir
 RUN useradd -m appuser && mkdir -p /app && chown -R appuser:appuser /app
 WORKDIR /app
