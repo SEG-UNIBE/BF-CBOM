@@ -438,12 +438,12 @@ def corpus(spec: dict) -> Table | None:
         sized = [(r, s) for r in group if (s := _source_share(r)) is not None]  # with both sizes, and the share
         shares = [s for _, s in sized]
 
-        def mib(key: str):
+        def mb(key: str):
             m = _median([_int(r[key]) for r, _ in sized])
-            return DASH if m is None else _number(m / 1024**2)
+            return DASH if m is None else _number(m / 10**6)
 
         return [label, _count(len(group)), DASH if stars is None else _count(round(stars)),
-                mib("checkout_bytes"), mib("source_bytes"), _share(_median(shares)),
+                mb("checkout_bytes"), mb("source_bytes"), _share(_median(shares)),
                 _count(sum(s < SMALL_SOURCE_SHARE for s in shares)) if sized else DASH]  # fmt: skip
 
     rows = [row(lang, by_lang[lang]) for lang in langs]
@@ -453,7 +453,7 @@ def corpus(spec: dict) -> Table | None:
     header = ["Language", "Repos", _head("Median", "stars"), "checkout", "source", "median",
               Tex(rf"$<$\,{below}\,\%", f"< {below} %")]  # fmt: skip
     return Table("design_corpus", ["_experiment.yaml"], "lrrrrrr", header, rows,
-                 [(4, 5, "Median MiB"), (6, 7, "Source share")])  # fmt: skip
+                 [(4, 5, "Median MB"), (6, 7, "Source share")])  # fmt: skip
 
 
 # ----- Content -----

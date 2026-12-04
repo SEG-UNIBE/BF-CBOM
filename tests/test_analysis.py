@@ -355,7 +355,7 @@ def test_report_command_writes_every_table_and_the_summary(tmp_path, monkeypatch
     per_language = summary[start : summary.index("\n###", start + 1)]
     assert re.search(r"^\| all \| ([\d']+) \|", per_language, flags=re.M).group(1) == exact[-1]["items"]
     # the record carries the repository's size, so the Repositories table is flat (no commit in it: no /tree link)
-    assert "| [bfcbom/micro-java](https://github.com/bfcbom/micro-java) | Java | 3 | 2 | 3.0 | 1.0 |" in summary
+    assert "| [bfcbom/micro-java](https://github.com/bfcbom/micro-java) | Java | 3 | 2 | 3.1 | 1.0 |" in summary
     assert f"<summary>{LIST} Units per repository (1)</summary>" in summary
     meaningful = summary.index("### Meaningful")
     assert meaningful < summary.index("#### Asset type `algorithm`", meaningful) < summary.index("### Where the info")
@@ -651,10 +651,10 @@ def test_repositories_section_links_pinned_commits_folds_by_language_or_lists_si
     assert f"| [jpadilla/pyjwt](https://github.com/jpadilla/pyjwt/tree/{sha}) | Python | 2.0 |" in sized
     assert "| bfcbom/micro-go (fixture) | Go |  |" in sized
     counted = _repositories({"repos": [
-        {**repos[2], "files": 1200, "source_files": 980, "checkout_bytes": 7 * 1024**2, "source_bytes": 3 * 1024**2},
+        {**repos[2], "files": 1200, "source_files": 980, "checkout_bytes": 7 * 10**6, "source_bytes": 3 * 10**6},
         {**repos[0], "size_kb": 2048},
     ]})  # fmt: skip
-    assert "| repository | language | files | source files | MiB | source MiB | source share |" in counted
+    assert "| repository | language | files | source files | MB | source MB | source share |" in counted
     assert "| [jwtk/jjwt](https://github.com/jwtk/jjwt/tree/0df9) | Java | 1'200 | 980 | 7.0 | 3.0 | 0.43 |" in counted
     assert f"| [jpadilla/pyjwt](https://github.com/jpadilla/pyjwt/tree/{sha}) | Python |  |  |  |  |  |" in counted
     assert _repositories({}) == [] and _repositories({"repos": []}) == []
@@ -1209,16 +1209,16 @@ def test_repositories_section_counts_by_language_and_size_stratum():
     # the table sits between the intro and the detailed list; no size at all, no table
     section = _repositories({"repos": repos})
     assert section.index(next(x for x in section if x.startswith("| language | all |"))) < section.index(
-        "| repository | language | files | source files | MiB | source MiB | source share |"
+        "| repository | language | files | source files | MB | source MB | source share |"
     )
     # with the source sizes, a third group: the medians, the median source share and the repositories below 10 %
     shares = {"apache/kafka": 0.05, "jpadilla/pyjwt": 0.5, "golang-jwt/jwt": 0.4}
     measured = _size_strata([{**r, "source_bytes": round(r["checkout_bytes"] * shares.get(r["full_name"], 0.5))}
                              for r in repos])  # fmt: skip
-    assert measured[0].endswith("| stars unknown | median MiB | median source MiB | median source share | below 10 % |")
-    assert "| Java | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | 31.7 | 1.6 | 0.27 | 1 |" in measured
-    assert "| Go | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 5.0 | 2.0 | 0.40 | 0 |" in measured
-    assert "| all | 4 | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 3.8 | 1.6 | 0.45 | 1 |" in measured
+    assert measured[0].endswith("| stars unknown | median MB | median source MB | median source share | below 10 % |")
+    assert "| Java | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | 33.3 | 1.7 | 0.27 | 1 |" in measured
+    assert "| Go | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 5.2 | 2.1 | 0.40 | 0 |" in measured
+    assert "| all | 4 | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 3.9 | 1.7 | 0.45 | 1 |" in measured
     assert "`median source share`" in "\n".join(measured)
     assert _size_strata([{"full_name": "a/b", "language": "Go", "commit": "ee"}]) == []
 

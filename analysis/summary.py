@@ -439,31 +439,31 @@ def _repositories(spec: dict) -> list[str]:
         def count(v) -> str:
             return _n(_int(v)) if v not in (None, "") else ""
 
-        def mib(b) -> str:
-            return f"{fixed(_int(b) / 1024**2, 1)}" if b not in (None, "") else ""
+        def mb(b) -> str:
+            return f"{fixed(_int(b) / 10**6, 1)}" if b not in (None, "") else ""
 
         table = [
             [_repo_cell(r), r.get("language") or "", count(r.get("files")), count(r.get("source_files")),
-             mib(r.get("checkout_bytes")), mib(r.get("source_bytes")), _pct(_source_share(r))]
+             mb(r.get("checkout_bytes")), mb(r.get("source_bytes")), _pct(_source_share(r))]
             for r in repos
         ]  # fmt: skip
-        header = ["repository", "language", "files", "source files", "MiB", "source MiB", "source share"]
+        header = ["repository", "language", "files", "source files", "MB", "source MB", "source share"]
         body = _text(links) + md_table(header, table, "llrrrrr") + [""]
         body += _bullets(
             [
                 ("files", "the files at the pinned commit."),
                 ("source files", "those of the repository's language (`.java .kt .scala .groovy`, `.py`, `.go`).",
                  "The run-time table scales by them."),
-                ("MiB", "the bytes of the checkout at that commit (the blobs, no history)."),
-                ("source MiB", "the bytes of its source files."),
-                ("source share", "source MiB over MiB: how much of the checkout is code in the repository's "
+                ("MB", "the bytes of the checkout at that commit (the blobs, no history), in MB of 10^6 bytes."),
+                ("source MB", "the bytes of its source files."),
+                ("source share", "source MB over MB: how much of the checkout is code in the repository's "
                                  "language."),
             ]
         )  # fmt: skip
         return lines + _details(caption, body)
     if any(r.get("size_kb") for r in repos):
         table = [
-            [_repo_cell(r), r.get("language") or "", fixed(_int(r["size_kb"]) / 1024, 1) if r.get("size_kb") else ""]
+            [_repo_cell(r), r.get("language") or "", fixed(_int(r["size_kb"]) / 1000, 1) if r.get("size_kb") else ""]
             for r in repos
         ]
         body = _text(links, "`size MB` is GitHub's size of the repository, as the corpus builder recorded it.")
@@ -494,7 +494,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
         if github:
             return float(_int(r["size_kb"]))
         b = r.get("checkout_bytes")
-        return _int(b) / 1024 if b not in (None, "") else None
+        return _int(b) / 1000 if b not in (None, "") else None
 
     def stars(r: dict) -> float | None:
         return float(_int(r["stars"])) if r.get("stars") not in (None, "") else None
@@ -543,17 +543,17 @@ def _size_strata(repos: list[dict]) -> list[str]:
     few = f"below {round(SMALL_SOURCE_SHARE * 100)} %"
 
     def sizes(group: list[dict]) -> list:
-        """The median checkout and source MiB, the median source share and how many repositories are mostly
+        """The median checkout and source MB, the median source share and how many repositories are mostly
         something else, over the repositories with both sizes."""
         group = [r for r in group if _source_share(r) is not None]
         if not group:
             return ["", "", "", ""]
         shares = [_source_share(r) for r in group]
 
-        def median_mib(key: str) -> str:
-            return f"{fixed(statistics.median(_int(r[key]) for r in group) / 1024**2, 1)}"
+        def median_mb(key: str) -> str:
+            return f"{fixed(statistics.median(_int(r[key]) for r in group) / 10**6, 1)}"
 
-        return [median_mib("checkout_bytes"), median_mib("source_bytes"), _pct(statistics.median(shares)),
+        return [median_mb("checkout_bytes"), median_mb("source_bytes"), _pct(statistics.median(shares)),
                 sum(s < SMALL_SOURCE_SHARE for s in shares)]  # fmt: skip
 
     def row(name: str, size: Counter, star: Counter, n: int, group: list[dict]) -> list:
@@ -569,7 +569,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
         "size of the same repository)."
     )
     header = ["language", "all", *size_labels, *star_labels,
-              *(["median MiB", "median source MiB", "median source share", few] if measured else [])]  # fmt: skip
+              *(["median MB", "median source MB", "median source share", few] if measured else [])]  # fmt: skip
     size_arg, star_arg = (",".join(bin_text(lo, hi) for lo, hi in bins) for bins in (size_bins, star_bins))
     lines = md_table(header, table, "l" + "r" * (len(header) - 1)) + [""]
     lines += _columns(
@@ -587,7 +587,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
              "The stars are those the corpus builder recorded when it drew the repository (`stars`)."),
             *([("stars unknown", "repositories without a recorded star count, such as a hand-picked corpus or the "
                                  "micro projects.")] if "stars unknown" in star_labels else []),
-            *([("median MiB, median source MiB",
+            *([("median MB, median source MB",
                 "the medians of the repositories' checkouts and of their source "
                 "files at the pinned commits, as the list below gives them per repository."),
                ("median source share", "the median of the repositories' source shares: their source bytes over their "
