@@ -442,6 +442,22 @@ def test_a_frozen_redraw_repeats_the_draw_and_replaces_only_what_is_excluded(mon
     with pytest.raises(RuntimeError, match="redraws from a frame"):
         corpus.build_corpus(params, None, log=lambda m: None, frame={}, as_of=when)
 
+    # a candidate without a commit at that moment (gone, rewritten, its branch renamed) is recorded as unresolved:
+    # the next redraw lists it again without asking
+    also_gone = {"repos": {n.lower(): "reviewed" for n, _ in new[:2]}, "patterns": []}
+    asked.clear()
+    monkeypatch.setattr(corpus, "commit_as_of", lambda url, branch, at: asked.append(url) or None)
+    monkeypatch.setattr(corpus, "check_candidate", lambda *a, **k: pytest.fail("no commit, nothing to check"))
+    short = corpus.build_corpus(params, None, log=lambda m: None, tailored={}, frame=frame, as_of=when,
+                                exclusions=also_gone)  # fmt: skip
+    lost = [e["full_name"] for e in short["excluded"] if e["reason"] == "commit not resolved"]
+    assert lost and len(asked) == len(lost) and all(frame["crypto_checks"][n] == {"commit": None} for n in lost)
+    monkeypatch.setattr(corpus, "commit_as_of", lambda *a, **k: pytest.fail("an unresolved candidate was asked again"))
+    again = corpus.build_corpus(params, None, log=lambda m: None, tailored={}, frame=frame, as_of=when,
+                                exclusions=also_gone)  # fmt: skip
+    assert again["repos"] == short["repos"] and again["excluded"] == short["excluded"]
+    assert again["stats"]["unresolved"] == len(lost)
+
 
 def test_commit_as_of_is_the_branch_at_that_moment(tmp_path):
     repo = tmp_path / "repo"
@@ -468,23 +484,44 @@ def test_commit_as_of_is_the_branch_at_that_moment(tmp_path):
     assert commit_as_of(str(repo), "no-such-branch", "2026-10-30T15:05:23Z") is None
 
 
-def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch):
-    """The paper's corpus can be repeated from what the repository holds, without one request: the frame, the seed
-    and the exclusions give `corpus-pc6.yaml`, and none of its repositories is in a pilot set."""
-    committed = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("name", ["corpus-pc6", "corpus-pc6-pyca"])
+def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch, name):
+    """The paper's corpus and the second draw of Python's hosts can be repeated from what the repository holds,
+    without one request: the frame, the seed and the exclusions give the committed file, and none of its repositories
+    is in a pilot set."""
+    committed = yaml.safe_load((CORPUS_DIR / f"{name}.yaml").read_text(encoding="utf-8"))
     p = committed["params"]
-    for name in ("search_cell", "resolve_remote_commit", "check_candidate", "commit_as_of"):
-        monkeypatch.setattr(corpus, name, lambda *a, _name=name, **k: pytest.fail(f"the replay called {_name}"))
+    for called in ("search_cell", "resolve_remote_commit", "check_candidate", "commit_as_of"):
+        monkeypatch.setattr(corpus, called, lambda *a, _n=called, **k: pytest.fail(f"the replay called {_n}"))
     params = corpus.CorpusParams(
         languages=p["languages"], per_cell=p["per_cell"], star_bins=[tuple(b) for b in p["star_bins"]],
         size_bins_kb=[tuple(b) for b in p["size_bins_kb"]], exclude_patterns=p["exclude_patterns"], seed=p["seed"],
-        max_repo_size_mb=p["max_repo_size_mb"], crypto_filter=p["crypto_filter"],
+        max_repo_size_mb=p["max_repo_size_mb"], crypto_filter=p["crypto_filter"], only=p.get("only"),
+        snippet_libraries=p.get("snippet_libraries", False),
     )  # fmt: skip
-    frame = corpus.read_frame(CORPUS_DIR / "corpus-pc6-frame.yaml.zip")
+    frame = corpus.read_frame(CORPUS_DIR / f"{name}-frame.yaml.zip")
     replay = corpus.build_corpus(params, None, log=lambda m: None, frame=frame, as_of=p["as_of"])
     assert replay["repos"] == committed["repos"] and replay["excluded"] == committed["excluded"]
+    assert replay["cells"] == committed["cells"] and replay["stats"] == committed["stats"]
     pilots = {n for n, reason in corpus.load_exclusions()["repos"].items() if reason.startswith("pilot set")}
     assert pilots and not [r["full_name"] for r in committed["repos"] if r["full_name"].lower() in pilots]
+
+
+def test_the_second_draw_is_the_first_one_with_one_more_criterion():
+    """Python's hosts: the parameters of the paper's corpus, one language, and only repositories that declare the
+    snippets' libraries. The Python repositories of the corpus that declare them are in it, at the same commits."""
+    first = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))
+    second = yaml.safe_load((CORPUS_DIR / "corpus-pc6-pyca.yaml").read_text(encoding="utf-8"))
+    extra = {"only": ["Python"], "snippet_libraries": True}
+    assert {k: v for k, v in second["params"].items() if k not in extra} == first["params"]
+    assert {k: second["params"][k] for k in extra} == extra
+    assert len(second["repos"]) == 54 and {r["language"] for r in second["repos"]} == {"Python"}
+    assert all(c["sampled"] == c["quota"] == 6 for c in second["cells"]) and len(second["cells"]) == 9
+    pinned = {r["full_name"]: r["commit"] for r in second["repos"]}
+    shared = [r for r in first["repos"] if r["full_name"] in pinned]
+    assert len(shared) == 8 and all(pinned[r["full_name"]] == r["commit"] for r in shared)
+    reasons = {e["reason"] for e in second["excluded"]}
+    assert "does not declare the snippets' libraries" in reasons and second["stats"]["no_libraries"] == 315
 
 
 # ----- a second draw from the same frame: one language, one more criterion -----

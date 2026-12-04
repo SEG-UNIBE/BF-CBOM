@@ -27,7 +27,8 @@ documentation paths, in any letter case, and no test modules: Go's `_test.go`, P
 Frozen redraw (`as_of`): a rebuild from a frame normally pins every drawn repo at its current commit.
 With `as_of`, the moment of the first draw, the frame is the record instead: a candidate with a recorded check
 keeps that commit and that result, with nothing resolved or cloned, and a candidate the first draw never reached
-is pinned at the last commit of its default branch at or before `as_of` and checked there. So a draw is repeated
+is pinned at the last commit of its default branch at or before `as_of` and checked there; one without such a commit
+(a repository gone or rewritten since, a renamed default branch) is recorded as unresolved. So a draw is repeated
 exactly from frame, seed and exclusions, and a changed exclusion list changes only what it excludes: the next
 candidate of the cell moves up.
 
@@ -610,7 +611,12 @@ def build_corpus(
                     continue
                 cached = checks.get(cand["full_name"])
                 if as_of:  # the frame is the record: its commit stands, a new candidate is pinned as of then
-                    commit = cached["commit"] if cached else commit_as_of(cand["git_url"], cand["branch"], as_of)
+                    if cached is None:
+                        commit = commit_as_of(cand["git_url"], cand["branch"], as_of)
+                        if not commit:  # recorded too: the redraw repeats without asking again
+                            checks[cand["full_name"]] = {"commit": None}
+                    else:
+                        commit = cached["commit"]
                 else:
                     commit = resolve_remote_commit(cand["git_url"], cand["branch"])
                 if not commit:
