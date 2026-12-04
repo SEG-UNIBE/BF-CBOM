@@ -328,10 +328,10 @@ enqueued (`mutation/mutants.py`).
 **The design**
 
 - For each paper language the cells are star bin x size bin.
-- Defaults: `--star-bins 50-300,300-2000,2000-` and `--size-bins 300-3000,3000-30000,30000-`, in KB of GitHub's
-  packed `size`, bins `[lo, hi)`.
-- The open last size bin ends at the repo size cap: 1536 MB (`CORPUS_MAX_REPO_SIZE_MB`), a quarter of the git
-  server's 6 GiB when the paper's corpus was built, so that a full clone through it always fit.
+- Defaults: `--star-bins 50-300,300-2000,2000-` and `--size-bins 300-3000,3000-30000,30000-`, in the unit of
+  GitHub's packed `size`, read as KiB, bins `[lo, hi)`.
+- The open last size bin ends at the repo size cap: 1536 MiB, so 1.5 GiB (`CORPUS_MAX_REPO_SIZE_MB`), a quarter of
+  the git server's 6 GiB when the paper's corpus was built, so that a full clone through it always fit.
 - Every cell gets the same quota, `--per-cell`. The default 2 gives 3 x 3 cells x 2 = 18 repos per language, 54 in
   all; `--per-cell 3` gives 27 and 81.
 - Equal allocation per cell is deliberate: the sample covers the design space evenly for a comparison of tools

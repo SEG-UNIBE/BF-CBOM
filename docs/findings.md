@@ -94,8 +94,8 @@ this file does not report them. Those repositories are excluded from the corpus
   first draw never reached is pinned at its default branch's last commit at or before that moment and checked
   there. Same frame, same seed: the shuffle of every cell is the one of 2026-10-30.
 - **Result.** Exactly the two repositories left, and the next candidates of their cells moved up, both in the cell
-  of 2'000 stars or more and 3 to 30 MB: in Java `bethington/ghidra-mcp` (branch `dev`, commit `f86152842c81`, 6'014
-  stars, JCA) and in Python `rust-lang/this-week-in-rust` (commit `cc58c5660ecf`, 2'654 stars, pyca and other). Both
+  of 2'000 stars or more and 3'000 to 30'000 KiB: in Java `bethington/ghidra-mcp` (branch `dev`, commit
+  `f86152842c81`, 6'014 stars, JCA) and in Python `rust-lang/this-week-in-rust` (commit `cc58c5660ecf`, 2'654 stars, pyca and other). Both
   passed the crypto pre-filter at the first try. The other 160 repositories are identical in every field, in the
   same order, 54 per language as before. The nested draws pc1 to pc5 were redrawn the same way and carry pc6's
   commits.

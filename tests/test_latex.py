@@ -112,8 +112,8 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     trace = [{"tool": t, "asset_type": "algorithm", "records": 3, "located_line": 1, "strong": 1, "source": "git"}
              for t in tools]  # fmt: skip
     _fits(latex.bar(micro, trace, names))
-    repos = [{"full_name": f"o/r{i}", "language": lg, "stars": 250_000, "checkout_bytes": 1536 * 10**6,
-              "source_bytes": 999 * 10**6} for i, lg in enumerate(langs * 99)]  # fmt: skip
+    repos = [{"full_name": f"o/r{i}", "language": lg, "stars": 250_000, "checkout_bytes": 1536 * 1024**2,
+              "source_bytes": 999 * 1024**2} for i, lg in enumerate(langs * 99)]  # fmt: skip
     _fits(latex.corpus({"repos": repos}))
     units = [{"tool": t, "packaging": "per algorithm", "records": 999_999, "items": 99_999, "loc_line": 1,
               "loc_none": 0, "outside_code": 1} for t in tools]  # fmt: skip
@@ -157,7 +157,7 @@ def test_write_names_each_table_by_its_part_and_replaces_old_ones(tmp_path: Path
     exp = tmp_path / "corpus-x"
     out = exp / "_ANALYSIS"
     out.mkdir(parents=True)
-    repo = {"full_name": "o/a", "language": "Go", "stars": 120, "checkout_bytes": 4 * 10**6, "source_bytes": 10**6}
+    repo = {"full_name": "o/a", "language": "Go", "stars": 120, "checkout_bytes": 4 * 1024**2, "source_bytes": 1024**2}
     (exp / "_experiment.yaml").write_text(yaml.safe_dump({"name": "corpus-x", "repos": [repo]}))
     write_csv(out / "tools.csv", [{"tool": "cbomkit", "name": "CBOMkit"}], TOOLS_COLUMNS)
     runtime = [{"tool": "cbomkit", "language": lg, "median_sec": 12.5, "p90_sec": 20} for lg in ("all", "Go")]

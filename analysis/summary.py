@@ -439,35 +439,35 @@ def _repositories(spec: dict) -> list[str]:
         def count(v) -> str:
             return _n(_int(v)) if v not in (None, "") else ""
 
-        def mb(b) -> str:
-            return f"{fixed(_int(b) / 10**6, 1)}" if b not in (None, "") else ""
+        def mib(b) -> str:
+            return f"{fixed(_int(b) / 1024**2, 1)}" if b not in (None, "") else ""
 
         table = [
             [_repo_cell(r), r.get("language") or "", count(r.get("files")), count(r.get("source_files")),
-             mb(r.get("checkout_bytes")), mb(r.get("source_bytes")), _pct(_source_share(r))]
+             mib(r.get("checkout_bytes")), mib(r.get("source_bytes")), _pct(_source_share(r))]
             for r in repos
         ]  # fmt: skip
-        header = ["repository", "language", "files", "source files", "MB", "source MB", "source share"]
+        header = ["repository", "language", "files", "source files", "MiB", "source MiB", "source share"]
         body = _text(links) + md_table(header, table, "llrrrrr") + [""]
         body += _bullets(
             [
                 ("files", "the files at the pinned commit."),
                 ("source files", "those of the repository's language (`.java .kt .scala .groovy`, `.py`, `.go`).",
                  "The run-time table scales by them."),
-                ("MB", "the bytes of the checkout at that commit (the blobs, no history), in MB of 10^6 bytes."),
-                ("source MB", "the bytes of its source files."),
-                ("source share", "source MB over MB: how much of the checkout is code in the repository's "
+                ("MiB", "the bytes of the checkout at that commit (the blobs, no history)."),
+                ("source MiB", "the bytes of its source files."),
+                ("source share", "source MiB over MiB: how much of the checkout is code in the repository's "
                                  "language."),
             ]
         )  # fmt: skip
         return lines + _details(caption, body)
     if any(r.get("size_kb") for r in repos):
         table = [
-            [_repo_cell(r), r.get("language") or "", fixed(_int(r["size_kb"]) / 1000, 1) if r.get("size_kb") else ""]
+            [_repo_cell(r), r.get("language") or "", fixed(_int(r["size_kb"]) / 1024, 1) if r.get("size_kb") else ""]
             for r in repos
         ]
-        body = _text(links, "`size MB` is GitHub's size of the repository, as the corpus builder recorded it.")
-        return lines + _details(caption, body + md_table(["repository", "language", "size MB"], table, "llr"))
+        body = _text(links, "`size MiB` is GitHub's size of the repository, as the corpus builder recorded it.")
+        return lines + _details(caption, body + md_table(["repository", "language", "size MiB"], table, "llr"))
     by_language: dict[str, list[str]] = defaultdict(list)
     for r in repos:
         by_language[r.get("language") or "unknown"].append(_repo_cell(r))
@@ -480,7 +480,7 @@ def _repositories(spec: dict) -> list[str]:
 def _size_strata(repos: list[dict]) -> list[str]:
     """Repositories counted by language (rows) and stratum (columns): the count of the language first, then the corpus
     builder's default size bins (`CorpusParams.size_bins_kb`, `make corpus --size-bins`, GitHub's repository size in
-    KB), then its default star bins (`CorpusParams.star_bins`, `--star-bins`), each with a column below the first bin's
+    KiB), then its default star bins (`CorpusParams.star_bins`, `--star-bins`), each with a column below the first bin's
     floor for the micro projects and other small repositories and an `unknown` column where a value is missing. The
     size is GitHub's `size_kb` when every repository has one (a corpus-built spec), else the checkout at the pinned
     commit (`checkout_bytes`), and the text says which; the stars are the corpus builder's `stars`, absent from a
@@ -494,7 +494,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
         if github:
             return float(_int(r["size_kb"]))
         b = r.get("checkout_bytes")
-        return _int(b) / 1000 if b not in (None, "") else None
+        return _int(b) / 1024 if b not in (None, "") else None
 
     def stars(r: dict) -> float | None:
         return float(_int(r["stars"])) if r.get("stars") not in (None, "") else None
@@ -502,9 +502,6 @@ def _size_strata(repos: list[dict]) -> list[str]:
     sized = [(r, kb(r), stars(r)) for r in repos]
     if not any(z is not None or s is not None for _, z, s in sized):
         return []
-
-    def mb(v: int) -> str:
-        return f"{v / 1000:g}"
 
     def strata(bins: list, label, values: list[float | None]) -> tuple[list[str], list[int]]:
         """The labels of the floor column, the bins and `unknown` (when a value is missing), and each value's
@@ -519,8 +516,8 @@ def _size_strata(repos: list[dict]) -> list[str]:
 
     def size_label(lo, hi) -> str:
         if lo is None:
-            return f"< {mb(hi)} MB" if hi else "size unknown"
-        return f"{mb(lo)}-{mb(hi)} MB" if hi else f">= {mb(lo)} MB"
+            return f"< {hi} KiB" if hi else "size unknown"
+        return f"{lo}-{hi} KiB" if hi else f">= {lo} KiB"
 
     def star_label(lo, hi) -> str:
         if lo is None:
@@ -543,17 +540,17 @@ def _size_strata(repos: list[dict]) -> list[str]:
     few = f"below {round(SMALL_SOURCE_SHARE * 100)} %"
 
     def sizes(group: list[dict]) -> list:
-        """The median checkout and source MB, the median source share and how many repositories are mostly
+        """The median checkout and source MiB, the median source share and how many repositories are mostly
         something else, over the repositories with both sizes."""
         group = [r for r in group if _source_share(r) is not None]
         if not group:
             return ["", "", "", ""]
         shares = [_source_share(r) for r in group]
 
-        def median_mb(key: str) -> str:
-            return f"{fixed(statistics.median(_int(r[key]) for r in group) / 10**6, 1)}"
+        def median_mib(key: str) -> str:
+            return f"{fixed(statistics.median(_int(r[key]) for r in group) / 1024**2, 1)}"
 
-        return [median_mb("checkout_bytes"), median_mb("source_bytes"), _pct(statistics.median(shares)),
+        return [median_mib("checkout_bytes"), median_mib("source_bytes"), _pct(statistics.median(shares)),
                 sum(s < SMALL_SOURCE_SHARE for s in shares)]  # fmt: skip
 
     def row(name: str, size: Counter, star: Counter, n: int, group: list[dict]) -> list:
@@ -569,7 +566,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
         "size of the same repository)."
     )
     header = ["language", "all", *size_labels, *star_labels,
-              *(["median MB", "median source MB", "median source share", few] if measured else [])]  # fmt: skip
+              *(["median MiB", "median source MiB", "median source share", few] if measured else [])]  # fmt: skip
     size_arg, star_arg = (",".join(bin_text(lo, hi) for lo, hi in bins) for bins in (size_bins, star_bins))
     lines = md_table(header, table, "l" + "r" * (len(header) - 1)) + [""]
     lines += _columns(
@@ -577,7 +574,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
             ("language", "one row per language, `all` the sum."),
             ("all", "the repositories of the language."),
             (f"{size_labels[0]} … {size_labels[len(size_bins)]}",
-             f"the corpus builder's default size strata (`make corpus`, `--size-bins {size_arg}` in KB), with a "
+             f"the corpus builder's default size strata (`make corpus`, `--size-bins {size_arg}` in KiB), with a "
              "column below the sampling floor for the micro projects and other small repositories.",
              f"The size is {measure}"),
             *([("size unknown", "repositories without a recorded size.")] if "size unknown" in size_labels else []),
@@ -587,7 +584,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
              "The stars are those the corpus builder recorded when it drew the repository (`stars`)."),
             *([("stars unknown", "repositories without a recorded star count, such as a hand-picked corpus or the "
                                  "micro projects.")] if "stars unknown" in star_labels else []),
-            *([("median MB, median source MB",
+            *([("median MiB, median source MiB",
                 "the medians of the repositories' checkouts and of their source "
                 "files at the pinned commits, as the list below gives them per repository."),
                ("median source share", "the median of the repositories' source shares: their source bytes over their "
