@@ -481,7 +481,7 @@ def assets(runs: list[dict], names: dict[str, str], run: int = 1) -> Table | Non
                       *(_count(sum(_int(r.get(k)) for r in ok)) for k in kinds)])  # fmt: skip
     header = ["Tool", "ok", "empty", "failed", "all", "algorithm", "cert.", "proto.", "material"]
     return Table(f"{CONTENT.slug}_assets", ["runs.csv"], "lrrrrrrrr", header, table,
-                 [(2, 4, "Runs"), (5, 9, "Crypto assets")])  # fmt: skip
+                 [(2, 4, "Scans"), (5, 9, "Crypto assets")])  # fmt: skip
 
 
 def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: dict[str, str]) -> Table | None:
@@ -524,7 +524,7 @@ def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: 
 
 def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
     """What a scan costs (runtime.csv): the median wall time per language, then over every repository the p90 time,
-    the timeouts, the median and largest peak memory and the median cores kept busy."""
+    the timeouts and the median and largest peak memory."""
     every = {r["tool"]: r for r in runtime if r["language"] == "all"}  # a tool without an ok run keeps its time-outs
     if not every:
         return None
@@ -544,9 +544,9 @@ def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
         r = every[tool]
         peaks = [gib(r.get("peak_median_mb")), gib(r.get("peak_max_mb"))]
         rows.append([_badge(names.get(tool, tool)), *(col[i] for col in times), p90[i], _count(r.get("timeouts")),
-                     *peaks, _number(r.get("cores_median"))])  # fmt: skip
+                     *peaks])  # fmt: skip
     k = len(cols)
-    header = ["Tool", *cols, "p90 (s)", _head("Time-", "outs"), "median", "max", "Cores"]
+    header = ["Tool", *cols, "p90 (s)", _head("Time-", "outs"), "median", "max"]
     groups = [(2, 1 + k, "Median time (s)"), (4 + k, 5 + k, "Peak memory (GiB)")]
     return Table(f"{CONTENT.slug}_cost", ["runtime.csv"], "l" + "r" * (len(header) - 1), header, rows, groups)
 

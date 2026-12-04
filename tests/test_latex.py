@@ -172,7 +172,7 @@ def test_write_names_each_table_by_its_part_and_replaces_old_ones(tmp_path: Path
     assert not latex.too_wide(written)
     cost = (folder / "tab_content_cost.tex").read_text()
     assert "from corpus-x (runtime.csv)" in cost
-    assert r"\tool{CBOMkit} & 12.5 & 20.0 & 0 & -- & -- & -- \\" in _rows(cost)
+    assert r"\tool{CBOMkit} & 12.5 & 20.0 & 0 & -- & -- \\" in _rows(cost)
     assert "pt wide, spread to the 338 pt text width." in cost
     corpus = _rows((folder / "tab_design_corpus.tex").read_text())
     assert r"Go & 1 & 120 & 4.0 & 1.0 & 0.25 & 0 \\" in corpus and r"\cmidrule(lr){4-5}\cmidrule(l){6-7}" in corpus
