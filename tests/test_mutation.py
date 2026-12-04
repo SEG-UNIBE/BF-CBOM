@@ -335,6 +335,75 @@ def test_python_declares_cryptography_in_the_nearest_project(files, declared):
     assert python_declares(tree, "sub/pkg/mod.py", "cryptography", "3.1") is declared
 
 
+@pytest.mark.parametrize(
+    "spec, allowed",
+    [
+        ("", True),
+        (">=2.0", True),  # a lower bound below the minimum still admits it
+        (">=41", True),
+        ("==3.1", True),  # exactly the minimum
+        ("==3.0", False),
+        ("==2.9.2", False),
+        ("<3.1", False),
+        ("<3", False),
+        ("<42", True),
+        ("^2.0", False),  # a caret pins the major version
+        ("^3.0", True),
+        ("^42.0", True),
+        ("~=2.9", False),
+        ("~=3.4", True),
+        (">=2.0,<3.0", False),  # one specifier that excludes the minimum is enough
+        (">=3.1,<43", True),
+    ],
+)
+def test_a_version_specifier_allows_the_minimum_unless_it_pins_or_caps_below_it(spec, allowed):
+    from mutation.source import _spec_allows
+
+    assert _spec_allows(spec, "3.1") is allowed
+    assert _spec_allows(spec, "") is True  # no minimum: any declaration will do
+
+
+def test_a_tree_lists_the_regular_files_of_the_commit_and_no_links(tmp_path):
+    """The harness reads and edits regular files only: a symbolic link is a blob too, but its content is a path, and
+    a host in it would be an edit of a link."""
+    import os
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "a.py").write_text("x = 1\n")
+    (repo / "run.sh").write_text("#!/bin/sh\n")
+    (repo / "run.sh").chmod(0o755)
+    os.symlink("pkg/a.py", repo / "link.py")
+    ident = {f"GIT_{who}_{what}": "t@t" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+    env = {**os.environ, **ident, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "c"]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, env=env)
+    tree = Tree.load(repo, "HEAD")
+    assert sorted(tree.blobs) == ["pkg/a.py", "run.sh"] and tree.blobs["run.sh"].mode == "100755"
+    assert tree.text("pkg/a.py") == "x = 1\n" and tree.text("link.py") is None and tree.blobs["pkg/a.py"].size == 6
+    assert tree.dir_files("pkg") == ["pkg/a.py"] and tree.dir_files("") == ["run.sh"]
+
+
+def test_a_form_is_satisfied_by_what_the_nearest_go_module_declares():
+    from mutation.source import satisfied
+
+    tree = _FakeTree({
+        "go.mod": "module x\n\ngo 1.24\n",
+        "old/go.mod": "module x/old\n\ngo 1.21\n\nrequire (\n\tgolang.org/x/crypto v0.30.0\n\t// a comment\n)\n",
+        "one/go.mod": "module x/one\n\ngo 1.22.3\n\nrequire golang.org/x/crypto v0.30.0\n",
+        "bare/go.mod": "module x/bare\n",
+    })  # fmt: skip
+    stdlib, xcrypto = {"go": "1.24"}, {"golang.org/x/crypto": ""}
+    assert satisfied(tree, "go", "cmd/main.go", stdlib) and not satisfied(tree, "go", "cmd/main.go", xcrypto)
+    assert not satisfied(tree, "go", "old/a/b.go", stdlib) and satisfied(tree, "go", "old/a/b.go", xcrypto)
+    assert not satisfied(tree, "go", "one/b.go", stdlib) and satisfied(tree, "go", "one/b.go", xcrypto)
+    assert not satisfied(tree, "go", "bare/b.go", stdlib)  # a module without a go line promises no version
+    assert satisfied(tree, "go", "bare/b.go", {}) and satisfied(tree, "java", "A.java", {})  # nothing required
+    assert not satisfied(tree, "java", "A.java", {"org.bouncycastle": ""})  # Java's snippets require nothing
+    assert not satisfied(_FakeTree({"main.go": "package main\n"}), "go", "main.go", stdlib)  # no go.mod at all
+
+
 def test_go_requirements_from_the_nearest_go_mod():
     from mutation.source import go_module
 

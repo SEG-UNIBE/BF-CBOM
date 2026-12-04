@@ -15,6 +15,7 @@ from .summary_blocks import (
     CAVEAT,
     LEVEL_ORDER,
     LIST,
+    OK,
     _background,
     _bullets,
     _check,
@@ -1676,6 +1677,7 @@ def _mutation(
         )
     header = ["language", "tool", *styles, "all", "call line ±2, all", "repository, all", "masked", "judged"]
     lines += md_table(header, table, "ll" + "r" * (len(header) - 2)) + [""]
+    lines += _snippet_balance(calls)
     failed = Counter(r.get("status") or "missing" for r in rows if r.get("status") != "ok")
     if failed:
         why = ", ".join(
@@ -1724,6 +1726,37 @@ def _mutation(
     shown = min(MUTANT_PATCHES, len(mutants))
     lines += _details(f"{LIST} Mutant patches (the first {shown} of {_n(len(mutants))})", patches)
     return lines
+
+
+SNIPPET_BALANCE = 0.5  # a language's least injected snippet has at least this share of the most injected one's calls
+
+
+def _snippet_balance(calls: list[dict]) -> list[str]:
+    """The check under the detection table: whether every snippet of a language is injected about equally often
+    (`SNIPPET_BALANCE`). A snippet goes only where its library is declared, so a corpus where few repositories declare
+    one gets few of its calls, and a pooled recall then weighs the other snippets more."""
+    per_lang: dict[str, Counter] = defaultdict(Counter)
+    for m in calls:
+        per_lang[m["language"]][m["snippet"]] += 1
+    spans, uneven = [], []
+    for lang, counts in sorted(per_lang.items(), key=lambda kv: _lang_key(kv[0] or "")):
+        (least, lo), (most, hi) = (
+            min(counts.items(), key=lambda kv: (kv[1], kv[0])),
+            max(counts.items(), key=lambda kv: (kv[1], kv[0])),
+        )
+        spans.append(f"{lang} {_n(lo)}" if lo == hi else f"{lang} {_n(lo)} to {_n(hi)}")
+        if lo < SNIPPET_BALANCE * hi:
+            uneven.append(f"{lang} from {_n(lo)} (`{least}`) to {_n(hi)} (`{most}`)")
+    if not spans:
+        return []
+    if uneven:
+        return _check(
+            CAVEAT,
+            f"The snippets are not injected equally often: calls per snippet in {', in '.join(uneven)}.",
+            "A snippet goes only into a repository that declares its library.",
+            "The pooled recall below weighs the frequent snippets more.",
+        )
+    return _check(OK, f"Every snippet is injected about equally often: calls per snippet {', '.join(spans)}.")
 
 
 def _mutation_scores(scores: list[dict]) -> list[str]:

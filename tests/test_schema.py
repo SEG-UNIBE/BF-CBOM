@@ -302,3 +302,14 @@ def test_strong_traceability_needs_a_whole_vocabulary_token():
     assert [schema.holds_token([line], tokens) for line in weak] == [False] * len(weak)
     assert [schema.holds_token([line], tokens) for line in strong] == [True] * len(strong)
     assert schema.holds_token(["x = 1", "", "y = md5(z)"], tokens)  # any line of the window
+
+
+def test_a_schema_row_names_snapshot_variant_and_tool_from_where_the_cbom_is_stored():
+    from analysis.schema import schema_row
+
+    path = Path("/results/exp/o__r@0123456789ab/ins-sha-256-direct-abc123/cbomkit/run2.json")
+    cbom = {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": []}
+    row = schema_row({"run_index": 2}, path, cbom, language="Java", cbom_by="tool")
+    assert (row["repo"], row["snapshot"], row["variant"]) == ("o/r", "o__r@0123456789ab", "ins-sha-256-direct-abc123")
+    assert (row["tool"], row["run"], row["language"], row["valid"]) == ("cbomkit", 2, "Java", True)
+    assert schema_row({"worker": "cbomkit-jar"}, path, cbom, language=None, cbom_by=None)["tool"] == "cbomkit-jar"

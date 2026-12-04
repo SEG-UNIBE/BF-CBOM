@@ -215,3 +215,29 @@ def test_items_record_whether_their_family_is_the_registrys_and_the_delta_table_
     assert set(layers) == set(lv.LAYERS) and layers["algorithms"] == len(vocab.algorithms) and layers["apis"] > 50
     assert [r["kind"] for r in rows] == ["addition"] * 11 + ["unknown"] + ["layer"] * len(lv.LAYERS)
     assert set(lv.REGISTRY_COLUMNS) == set(rows[0])
+
+
+def test_a_parameter_counts_from_the_level_that_admits_its_source():
+    """L2 admits a value from a standard CycloneDX field, L3 also one parsed from the name, L4 any source. Below L2
+    there is no normalized value, and a custom property is no standard field whatever its path looks like."""
+    from analysis.levels import parameter_at
+    from analysis.normalize import NormRecord
+
+    def rec(via, src):
+        return NormRecord("t:0:0", "t", 0, 0, name="AES-256", values={"key_size": 256}, via={"key_size": via},
+                          src={"key_size": src})  # fmt: skip
+
+    standard = "cryptoProperties.algorithmProperties.parameterSetIdentifier"
+    cases = {
+        ("field", standard): ["L2", "L3", "L4"],
+        ("parse", "name"): ["L3", "L4"],
+        ("field", "properties[qdarpan:key_size]"): ["L4"],  # a field, but not a standard one
+        ("parse", "properties[detail]"): ["L4"],  # parsed, but not from the name
+        ("derived", standard): ["L4"],  # read off a standard path's neighbor by us, not the field's own value
+        ("derived", "derived:family"): ["L4"],
+        ("api", "name"): ["L4"],  # the name is an API, not an algorithm spelling
+    }
+    for (via, src), admitted in cases.items():
+        got = [lv for lv in LEVELS if parameter_at(rec(via, src), lv, "key_size") == 256]
+        assert got == admitted, (via, src)
+    assert all(parameter_at(rec("field", standard), lv, "mode") is None for lv in LEVELS)  # no value, no level

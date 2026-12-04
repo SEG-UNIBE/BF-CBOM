@@ -261,3 +261,42 @@ def test_flux_counts_the_items_not_in_every_run_and_the_baseline_summarizes_it_p
     assert baseline_flux([{"tool": "t", "flux": "0.5"}, {"tool": "t", "flux": ""}]) == {
         "t": {"flux": 0.5, "changed": 1.0}
     }
+
+
+def test_leaving_a_voter_out_removes_its_tools_from_where_they_ran():
+    """Without a voter group, its tools neither report nor count as having run: a snapshot's majority is then taken
+    over the voter groups that remain. The observations themselves stay whole."""
+    obs = _observations()
+    left = obs.without("ga")
+    assert left.tools == {"b", "c"} and left.ran == {"s1": {"b", "c"}, "s2": {"b", "c"}}
+    assert obs.ran == {"s1": {"a", "b", "c", "a2"}, "s2": {"a", "b", "c"}} and {"a", "a2"} <= obs.tools
+    assert not [t for (_, dim), sets in left.sets.items() for aset in sets for t in aset if t in ("a", "a2")]
+    assert obs.without("gb").ran == {"s1": {"a", "c", "a2"}, "s2": {"a", "c"}}
+
+
+def test_the_interval_is_the_2_5_and_97_5_percentile_of_the_resampled_means(monkeypatch):
+    """200 resamples whose means are 0/199 ... 199/199: the interval's ends are the values at the positions
+    int(0.025 * 199) = 4 and int(0.975 * 199) = 194 of the sorted means."""
+    obs = _observations()
+    means = iter([k / 199 for k in reversed(range(200))])  # in any order: they are sorted
+    monkeypatch.setattr(sc, "repo_rates", lambda obs, dim, drawn: {"t": [next(means)], "idle": []})
+    assert sc.bootstrap_ci(obs, "algorithm", samples=200) == {"t": (4 / 199, 194 / 199)}
+
+
+def test_spearman_gives_tied_values_their_average_rank():
+    x = {"a": 1, "b": 1, "c": 1, "d": 5, "e": 7}  # ranks 2, 2, 2, 4, 5
+    y = {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}
+    assert sc.spearman(x, y) == pytest.approx(8 / (8 * 10) ** 0.5)
+    assert sc.spearman(x, {k: -v for k, v in y.items()}) == pytest.approx(-8 / (8 * 10) ** 0.5)
+    late = {"a": 1, "b": 2, "c": 9, "d": 9, "e": 9}  # ranks 1, 2, 4, 4, 4
+    assert sc.spearman(late, y) == pytest.approx(8 / (8 * 10) ** 0.5)
+
+
+def test_with_an_even_number_of_runs_half_of_them_is_no_consensus():
+    """The consensus set holds what more than half of the runs report: two of four runs are not enough."""
+    aes, rsa, md5 = (lambda i, n=n: _rec(i, "t", n, family=n) for n in ("AES", "RSA", "MD5"))
+    runs = {("s", "original", "t"): {1: [aes(0), rsa(1), md5(2)], 2: [aes(0), rsa(1), md5(2)], 3: [aes(0), rsa(1)],
+                                     4: [aes(0)]}}  # fmt: skip
+    rows, consensus = stability_rows(runs, level="L3")
+    assert consensus == {("s", "original", "t"): {"AES", "RSA"}}  # four and three of four; MD5 has two
+    assert rows[0]["consensus"] == ["AES", "RSA"] and rows[0]["unstable"] == ["MD5"]

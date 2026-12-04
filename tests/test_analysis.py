@@ -94,6 +94,59 @@ def test_score_records_windows_location_free_records_and_extra_families():
     assert score.repo_extra == ["ChaCha"] and "hmac-sha256" in score.repo_missed
 
 
+def test_the_bar_exam_counts_a_report_only_on_the_lines_of_an_item_with_a_fitting_or_unknown_family():
+    """The rules of the bar exam on a hand-made ground truth. An item is found strictly by a record of its family on
+    its own lines, leniently also by a record of unknown family there. A reported place is correct on an item's line
+    with a fitting or unknown family, on a related line and on an accepted line; one line off, or another family on
+    an item's line, is a false place. A key generation is also found by a key record of its family on its lines."""
+    from analysis.groundtruth import KEY_TYPE, TruthAsset, TruthProject, score_records
+    from analysis.normalize import NormRecord
+
+    md5 = TruthAsset("md5", "MD5", frozenset({"MD5"}), (10,), {})
+    rsa = TruthAsset("rsa-keygen", "RSA", frozenset({"RSA"}), (20, 21), {}, keygen=True)
+    aes = TruthAsset("aes", "AES", frozenset({"AES"}), (25,), {})
+    project = TruthProject("p", "python", "app.py", (md5, rsa, aes), related={30: "the constant naming the hash"},
+                           accepted={40: frozenset({"SHA-2"})})  # fmt: skip
+
+    def rec(i, group, line, *, line_end=None, asset_type="algorithm", file="app.py"):
+        return NormRecord(f"t:{i}:0", "t", i, 0, name=f"n{i}", group=group, values={"asset_type": asset_type},
+                          file=file, line=line, line_end=line_end)  # fmt: skip
+
+    assert project.correct_at(10, frozenset({"MD5"})) and project.correct_at(10, frozenset())  # fitting, unknown
+    assert not project.correct_at(10, frozenset({"AES"})) and not project.correct_at(11, frozenset())
+    assert project.correct_at(30, frozenset({"AES"})) and project.correct_at(40, frozenset({"SHA-2"}))
+    assert not project.correct_at(40, frozenset({"MD5"}))
+
+    records = [
+        rec(0, "MD5", 10),  # the item's line and family: found strictly
+        rec(1, None, 21),  # unknown family on the key generation's line: found leniently
+        rec(2, "MD5", 8, line_end=9),  # a window ending one line above the item: a false place
+        rec(3, None, 11),  # unknown family where no item is: a false place
+        rec(4, "RSA", 25),  # another family on the AES item's line: a false place, and AES is not found
+        rec(5, "AES", 30),  # a related line: a correct place, whatever the family
+        rec(6, "SHA-2", 40),  # an accepted line with the accepted family
+        rec(7, "RSA", 50, asset_type=KEY_TYPE),  # a key record of the family, but not on the key generation's lines
+        rec(8, "AES", 25, file="other.py"),  # the item's line number in another file
+    ]
+    score = score_records(records, project, "t")
+    assert score.hits_strict == ["md5"] and score.hits_lenient == ["md5", "rsa-keygen"]
+    assert (score.sites, score.sites_in_file, score.sites_correct) == (8, 7, 4)
+    assert [f["line"] for f in score.false_sites] == [8, 11, 25] and score.false_sites[0]["line_end"] == 9
+    assert score.precision == 4 / 7 and score.recall_strict == 1 / 3 and score.recall_lenient == 2 / 3
+    assert score.f1 == pytest.approx(2 * (4 / 7) * (2 / 3) / (4 / 7 + 2 / 3))
+    assert set(score.hits_repo) == {"md5", "rsa-keygen", "aes"} and score.recall_repo == 1.0  # location ignored
+
+    on_lines = score_records([rec(0, "RSA", 20, asset_type=KEY_TYPE)], project, "t")
+    assert on_lines.hits_strict == ["rsa-keygen"]  # the key record on the key generation's lines counts
+    wrong_key = score_records(
+        [rec(0, "AES", 20, asset_type=KEY_TYPE), rec(1, "AES", 25, asset_type=KEY_TYPE)], project, "t"
+    )
+    assert wrong_key.hits_strict == [] and wrong_key.hits_lenient == []  # another family's key, and no key generation
+    nothing = score_records([], project, "t")
+    assert nothing.precision is None and nothing.f1 == 0.0 and nothing.recall_repo == 0.0
+    assert score_records(records, project, "other-tool").sites == 0  # another tool's records are not this tool's
+
+
 # ----- CSV tables -----
 
 SNAPSHOT = "bfcbom__micro-java@0123456789ab"
