@@ -111,7 +111,7 @@ FILES = {
     "items-run{i}.csv": "one row per (repo, tool, item) with whether its family is the CycloneDX registry's and the "
     "tools matching it at each level L0-L4, without locations",
     "registry-run{i}.csv": "the delta to the CycloneDX registry: one row per family added to it (gap kind, "
-    "primitive, items resting on it, repos, tools, reason), per unit no vocabulary names, and per table of the "
+    "primitive, items resting on it, repos, tools, reason), per identity no vocabulary names, and per table of the "
     "identifier layer with its size",
     "levels-run{i}.csv": "share of each tool's items another tool confirms, per level L0-L4",
     "units-run{i}.csv": "per tool: algorithm assets, records, items and how they relate (records per asset, assets "
@@ -155,7 +155,7 @@ FILES = {
     "of items not in every run), consensus set",
     "mutants.csv": "one row per mutant (mutants.json): the injected call or decoy, its file, lines, host and patch",
     "mutation.csv": "per (mutant, tool): found on the inserted lines / at the call line / file / repo, by group, "
-    "parameters, `false_positive` on a decoy, extra and lost units and sites",
+    "parameters, `false_positive` on a decoy, extra and lost identities and sites",
     "mutation-rates.csv": "per tool, language, style and dimension: detection rate (mean of per-repository rates, CI)",
     "mutation-scores.csv": "per tool, language and style: recall on the injected calls (lines, call line, group), "
     "precision over calls and decoys, F1, CIs over repositories, the changes off the edit (mutants with any, share, "

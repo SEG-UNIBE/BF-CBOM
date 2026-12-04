@@ -809,8 +809,8 @@ def styles(scores: list[dict], names: dict[str, str]) -> Table | None:
 
 def offedit(scores: list[dict], names: dict[str, str]) -> Table | None:
     """Changes off the edit (mutation-scores.csv, all styles), per tool and language: the judged mutants, those whose
-    report has something new outside the inserted lines and their share, and the median new units and sites among
-    them."""
+    report has something new outside the inserted lines and their share, and the median new identities and sites
+    among them."""
     rows_in = [s for s in scores if s.get("style") == "all" and s.get("offedit_share") not in (None, "")]
     if not rows_in:
         return None
@@ -820,7 +820,7 @@ def offedit(scores: list[dict], names: dict[str, str]) -> Table | None:
                 _share(s.get("offedit_share")), _number(s.get("extra_units_median")),
                 _number(s.get("extra_sites_median"))]  # fmt: skip
 
-    header = ["Tool", "Language", "Mutants", _head("With", "changes"), "Share", _head("Extra", "units"),
+    header = ["Tool", "Language", "Mutants", _head("With", "changes"), "Share", _head("Extra", "identities"),
               _head("Extra", "sites")]  # fmt: skip
     return Table(f"{DETECTION.slug}_offedit", ["mutation-scores.csv"], "llrrrrr", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip

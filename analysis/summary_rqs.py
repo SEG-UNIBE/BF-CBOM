@@ -966,7 +966,7 @@ GAP_TEXT = {
 def _registry(items: list[dict], registry: list[dict]) -> list[str]:
     """Normalization: the share of items that rest on a family the CycloneDX registry lacks (`registry` in
     items-run<i>.csv) and the complete delta (registry-run<i>.csv): every addition with its gap kind and the items
-    behind it, the units no vocabulary names, and the size of the identifier layer."""
+    behind it, the identities no vocabulary names, and the size of the identifier layer."""
     if not items and not registry:
         return []
     lines = ["### The registry and what it lacks", ""]
@@ -1040,7 +1040,7 @@ def _registry(items: list[dict], registry: list[dict]) -> list[str]:
     if unknown:
         shown = ", ".join(f"`{r['name']}` ({_n(_int(r['count']))}, {r['tools'].replace(';', ', ')})" for r in unknown)
         beyond += _text(
-            f"Units under no family at all: {shown}.",
+            f"Identities under no family at all: {shown}.",
             "Each is a tool's field value taken as written, never checked or dropped, or an algorithm the vocabulary "
             "lists under no family.",
         )
@@ -1862,7 +1862,7 @@ def _offedit(scores: list[dict]) -> list[str]:
                 floor,
             ]
         )
-    header = ["language", "tool", "mutants", "with changes", "share", "extra units", "extra sites", "noise floor"]
+    header = ["language", "tool", "mutants", "with changes", "share", "extra identities", "extra sites", "noise floor"]
     lines += md_table(header, table, "ll" + "r" * 6) + [""]
     lines += _check(CAVEAT, "This is a finding about the tools, never folded into recall, precision or F1.")
     lines += _columns(
@@ -1875,10 +1875,10 @@ def _offedit(scores: list[dict]) -> list[str]:
              "under precision instead.", "The original's findings moved by the insertion are not new.",
              "Lost findings are in `mutation.csv` (`lost_units`, `lost_sites`)."),
             ("share", "their share of the judged mutants."),
-            ("extra units", "the median over the mutants with changes, so how much changes when something does.",
-             "Empty without any."),
+            ("extra identities", "the median over the mutants with changes, so how much changes when something does.",
+             "Empty without any.", "The files call an item's identity `unit` (`extra_units`, `lost_units`)."),
             ("extra sites", "the same for located findings.", "A tool without locations has no sites, so it counts "
-             "units only."),
+             "identities only."),
             ("noise floor", "the same tool on unchanged code in a stability experiment (`--baseline`): the share of "
              "repositories whose repeated runs differ at all.",
              "In brackets the mean share of its items that come and go between runs (`flux` in that experiment's "

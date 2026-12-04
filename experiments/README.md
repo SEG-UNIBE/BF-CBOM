@@ -1035,7 +1035,7 @@ file.
 | `units-run<i>.csv` | per tool, from the records | tool |
 | `units-repo-run<i>.csv` | per tool, from the records | (tool, repository) |
 | `sources-run<i>.csv` | per tool, from the records | (tool, dimension, kind of source) |
-| `registry-run<i>.csv` | per tool, from the records | addition of `algorithms.yaml`, unit under no family, table of the identifier layer |
+| `registry-run<i>.csv` | per tool, from the records | addition of `algorithms.yaml`, identity under no family, table of the identifier layer |
 | `conformance-run<i>.csv` | per tool, from the records | (tool, scope, issue kind) |
 | `schema-run<i>.csv` | Content, see [`schema`](#schema) | CBOM |
 | `meaningful-run<i>.csv` | Content, see [`schema`](#schema) | (tool, asset type, dimension) |
@@ -1225,7 +1225,7 @@ The delta to the CycloneDX registry (Normalization). Three kinds of rows:
 
 - **`kind: addition`:** one per addition of `algorithms.yaml`: name, `gap` (missing-family, scheme-less,
   generic-marker, non-crypto), primitive, `count` (items resting on it), repos, tools, the reason.
-- **`kind: unknown`:** one per unit under no family.
+- **`kind: unknown`:** one per identity under no family.
 - **`kind: layer`:** one per table of the identifier layer, with its size.
 
 </details>
@@ -1427,7 +1427,7 @@ most of the mutant's runs.
 - repo, snapshot, language, variant, snippet, style, tool, voter_group, runs_mutant, runs_original, unit.
 - **kind:** `call` or `decoy`.
 - **status:** `ok`, or why it is not judged: the mutant's or the original's run missing or not ok.
-- **masked:** the original already has the unit: no repository-level value.
+- **masked:** the original already has the identity: no repository-level value.
 - found_repo, found_file.
 - **found_lines:** on one of the inserted lines, imports excluded, no window: the bar exam's rule, Detection's
   headline.
@@ -1435,12 +1435,12 @@ most of the mutant's runs.
 - **found_group:** lenient: same group on the inserted lines.
 - **false_positive:** for a decoy, a new record on its inserted lines.
 - **key_size, mode, padding, curve, digest, iterations, protocol_version:** the expected value on a new record of
-  the unit on the inserted lines; empty = not judged.
+  the expected identity on the inserted lines; empty = not judged.
 - **extra_units, lost_units, extra_sites, lost_sites:** other changes outside the edit, its import lines included
-  and widened by ±2. A new unit without a location counts; majority sets.
+  and widened by ±2. A new identity without a location counts; majority sets.
 - **new_records:** per run, records absent from the original at the same place, the original's lines shifted into
-  the mutant. A record is matched by its unit, or by its raw name when it has none, so a tool's identity-less import
-  markers are not new on every mutant.
+  the mutant. A record is matched by its identity, or by its raw name when it has none, so a tool's identity-less
+  import markers are not new on every mutant.
 
 </details>
 
@@ -1462,7 +1462,7 @@ most of the mutant's runs.
 - **recall_site:** call line ±2. recall_group.
 - **precision:** calls found on the lines / (those + decoys hit).
 - f1, f1_low, f1_high.
-- **offedit_mutants and offedit_share:** judged mutants, calls and decoys together, with a new unit or a new
+- **offedit_mutants and offedit_share:** judged mutants, calls and decoys together, with a new identity or a new
   located site outside the inserted lines; never folded into recall, precision or F1.
 - **extra_units_median and extra_sites_median:** over those mutants.
 - **baseline_flux and baseline_changed:** the tool's noise floor from `report --baseline <stability experiment>`:

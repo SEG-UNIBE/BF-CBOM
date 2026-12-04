@@ -63,8 +63,8 @@ only readable with its unit (counted as records, CryptoScan's 199 assets of one 
   vectors, configuration or documentation (one DefectDojo scan fixture alone held 13'759 of CryptoScan's). The
   analyses count these places like any other, because the tools are benchmarked on the repositories as they are,
   without a scope filter or a test-path heuristic.
-- **Two more words.** A *unit* is an L4 identity: the identity of an item (the `unit` column of
-  `items-run<i>.csv`) and the expected value of a mutant (`expected.unit`). A *site* is a record's file and line
+- **Two more words.** An item's *identity* is its L4 identity; field and column names call it `unit` (the `unit`
+  column of `items-run<i>.csv`, a mutant's `expected.unit`, `extra_units`). A *site* is a record's file and line
   (the call-site level, reported next to the repository level and never pooled with it). The micro ground truth's
   entries are *expected items* at site level, a known crypto call in a function of its own (`micro-items-run<i>.csv`;
   `experiments/corpus/micro/ground_truth.yaml`, generated from the snippet catalog, lists them under `assets`).
@@ -410,11 +410,11 @@ per asset type with that type's own field set.
 
 A mutant's CBOMs are normalized like every other, with the same specs and vocabulary; nothing in the normalizer knows
 about mutants. `analysis/mutation.py` compares each tool's records on a mutant with its records on the original and
-asks whether a new record of the snippet's expected unit (its L4 identity, as at the top of the ladder) appeared on
+asks whether a new record of the snippet's expected identity (L4, as at the top of the ladder) appeared on
 the inserted lines (imports excluded, no window: the bar exam's rule, an item's own lines; the headline), within two
 lines of the line naming the algorithm (stricter: a snippet of several statements, such as
 Go's `aes.NewCipher` and `cipher.NewGCM` with an `if err != nil` block between them, loses the tools that put the
-record on the other statement), in the file or in the repository. The expected units are written in the
+record on the other statement), in the file or in the repository. The expected identities are written in the
 vocabulary (`tests/test_mutation.py` checks them), so detection rests on the same normalization as the agreement
 numbers; a lenient column (`found_group`, the coarse group on the inserted lines) shows how much a stricter reading
 costs. An
