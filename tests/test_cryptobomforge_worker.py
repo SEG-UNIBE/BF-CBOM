@@ -1,6 +1,6 @@
-"""cryptobomforge worker: crypto query selection; the three commands of a scan; what the worker adds to CodeQL's
-SARIF before the tool reads it; an empty CodeQL result goes through cryptobom-forge like any other; the tool's input
-and output never come from the scanned repository."""
+"""cryptobomforge worker: crypto query selection; the three commands of a scan; CodeQL's SARIF reaches the tool as
+written; an empty CodeQL result goes through cryptobom-forge like any other; the tool's input and output never come
+from the scanned repository."""
 
 import json
 import subprocess
@@ -182,47 +182,29 @@ def test_the_language_is_the_one_with_the_most_source_files_outside_dependencies
     assert cw._detect_language(str(tmp_path / "docs")) is None
 
 
-def test_the_sarif_handed_to_cryptobom_forge_keeps_every_region_codeql_wrote(tmp_path):
-    """Before cryptobom-forge reads CodeQL's SARIF the worker fills in what a location lacks: a `contextRegion` next to
-    the region and one inside it, each a copy of the region, and an empty `snippet`. What CodeQL wrote stays: with
-    `--sarif-add-snippets` it writes region, context region and both snippets, so only the copy inside the region is
-    added and no line of a finding moves. A file that has everything is not rewritten."""
-    region = {"startLine": 12, "startColumn": 5, "endColumn": 30, "snippet": {"text": "h = hashlib.sha256()"}}
-    context = {"startLine": 10, "endLine": 14, "snippet": {"text": "..."}}
-    location = {"physicalLocation": {"artifactLocation": {"uri": "a.py"}, "region": dict(region),
-                                     "contextRegion": dict(context)}}  # fmt: skip
-    path = tmp_path / "codeql.sarif"
-    path.write_text(
-        json.dumps({"runs": [{"results": [{"ruleId": "py/x", "locations": [location]}]}]}), encoding="utf-8"
-    )
-    client = cw.CryptobomForgeClient(timeout_sec=30)
-    assert client._ensure_context_region(str(path)) is True
-    (result,) = json.loads(path.read_text())["runs"][0]["results"]
-    phys = result["locations"][0]["physicalLocation"]
-    assert result["ruleId"] == "py/x" and phys["artifactLocation"] == {"uri": "a.py"}
-    assert phys["contextRegion"] == context  # CodeQL's context window, as written
-    assert phys["region"] == {**region, "contextRegion": region}  # the one addition: the region again, inside itself
-    written = path.read_bytes()
-    assert client._ensure_context_region(str(path)) is False and path.read_bytes() == written  # nothing left to add
+def test_cryptobom_forge_reads_the_sarif_exactly_as_codeql_wrote_it(monkeypatch):
+    """Nothing stands between the two halves of the tool: the file CodeQL writes is the file cryptobom-forge reads,
+    byte for byte. (cryptobom-forge 1.1.0 reads the context region and the snippet that CodeQL writes with
+    `--sarif-add-snippets`, and nothing the worker could add.)"""
+    region = {"startLine": 12, "startColumn": 5, "endColumn": 30}
+    context = {"startLine": 10, "endLine": 14, "snippet": {"text": "h = hashlib.sha256()  # caf\u00e9"}}
+    location = {"physicalLocation": {"artifactLocation": {"uri": "a.py"}, "region": region, "contextRegion": context}}
+    written = json.dumps({"runs": [{"results": [{"ruleId": "py/x", "locations": [location]}]}]}, indent=3).encode()
+    read = []
 
-    bare = {"startLine": 7, "startColumn": 1, "endColumn": 9}
-    partial = {"runs": [{"results": [
-        {"locations": [{"physicalLocation": {"artifactLocation": {"uri": "b.py"}, "region": dict(bare)}}],
-         "relatedLocations": [{"physicalLocation": {"region": {"startLine": 3}}}, {"message": {"text": "no place"}}]},
-        {"locations": [{"physicalLocation": {"artifactLocation": {"uri": "c.py"}}}]}]}]}  # fmt: skip
-    path = tmp_path / "partial.sarif"
-    path.write_text(json.dumps(partial), encoding="utf-8")
-    assert client._ensure_context_region(str(path)) is True
-    first, second = json.loads(path.read_text())["runs"][0]["results"]
-    phys = first["locations"][0]["physicalLocation"]
-    assert phys["artifactLocation"] == {"uri": "b.py"}
-    assert {k: phys["region"][k] for k in bare} == bare and phys["region"]["snippet"] == {"text": ""}
-    assert {k: phys["contextRegion"][k] for k in bare} == bare and phys["contextRegion"]["snippet"] == {"text": ""}
-    related = first["relatedLocations"][0]["physicalLocation"]
-    assert related["region"]["startLine"] == related["contextRegion"]["startLine"] == 3
-    assert first["relatedLocations"][1] == {"message": {"text": "no place"}}
-    assert second == partial["runs"][0]["results"][1]  # no region: nothing to copy
+    def codeql(self, repo_path, lang, work_dir, trace):
+        sarif = Path(work_dir, "codeql-python-results.sarif")
+        sarif.write_bytes(written)
+        return str(sarif)
 
-    broken = tmp_path / "broken.sarif"
-    broken.write_text("{not json", encoding="utf-8")
-    assert client._ensure_context_region(str(broken)) is False and broken.read_text() == "{not json"
+    def cryptobom(self, sarif_path, output_path, trace):
+        read.append(Path(sarif_path).read_bytes())
+        Path(output_path).write_text('{"bomFormat": "CBOM"}', encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(cw, "clone_repo", _clone_with({"a.py": "import hashlib\n"}))
+    monkeypatch.setattr(cw.CryptobomForgeClient, "_run_codeql_scan", codeql)
+    monkeypatch.setattr(cw.CryptobomForgeClient, "_run_cryptobom", cryptobom)
+    trace = Trace()
+    cw.CryptobomForgeClient(timeout_sec=60).generate_cbom("http://git/x.git", main_language="python", trace=trace)
+    assert read == [written] and "codeql results: 1" in trace._items
