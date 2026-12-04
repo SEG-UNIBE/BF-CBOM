@@ -531,13 +531,17 @@ def test_smallest_clean_corpus_takes_the_smallest_repos_where_every_supported_to
     assert out["selected_from"] == {"Java": "corpus-x", "Python": "corpus-x"} and "smallest checkout" in out["rule"]
     assert out["short"] == {"Python": 1}  # Python has one clean repo, fewer than 2: taken, and said
 
-    # only the first run on the original decides: a failed second run or a failed mutant run excludes nothing
-    for variant, run in (("original", "run2"), ("ins-sha-256-direct-abc123", "run1")):
-        d = exp_dir / "o__b2@bbbbbbbbbbbb" / variant / "t1"
-        d.mkdir(parents=True, exist_ok=True)
-        (d / f"{run}.meta.json").write_text(json.dumps({"status": "error", "worker": "t1", "duration_sec": 9000.0}))
-    again = ex.smallest_clean_corpus([exp_dir], per_language=2, variants=10, registry=registry)
-    assert again["repos"] == out["repos"] and again["projection"] == out["projection"]
+    # only the first run on the original decides: with repeated runs a failed second run excludes nothing
+    twice = ex.spec_from_dict({"name": "corpus-z", "tools": ["t1"], "repetitions": 2, "repos": [repo("a9", "Java", 7)]})
+    repeated = tmp_path / "corpus-z"
+    ex.write_spec_copy(repeated, twice)
+    d = repeated / "o__a9@aaaaaaaaaaaa" / "original" / "t1"
+    d.mkdir(parents=True)
+    (d / "run1.meta.json").write_text(json.dumps({"status": "ok", "worker": "t1", "duration_sec": 360.0}))
+    (d / "run2.meta.json").write_text(json.dumps({"status": "error", "worker": "t1", "duration_sec": 7200.0}))
+    first = ex.smallest_clean_corpus([repeated], per_language=2, variants=10, registry=registry)
+    assert [r["full_name"] for r in first["repos"]] == ["o/a9"] and first["excluded"] == []
+    assert first["projection"]["hours"] == {"t1": [1.0, 1.0]}  # the first run's time, not the second's
 
     # a second draw of one language takes that language over: Python comes from corpus-y, Java stays corpus-x's
     second = [repo("a8", "Python", 20), repo("b9", "Python", 10), repo("c0", "Python", 5)]
