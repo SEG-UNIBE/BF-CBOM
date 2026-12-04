@@ -531,6 +531,14 @@ def test_smallest_clean_corpus_takes_the_smallest_repos_where_every_supported_to
     assert out["selected_from"] == {"Java": "corpus-x", "Python": "corpus-x"} and "smallest checkout" in out["rule"]
     assert out["short"] == {"Python": 1}  # Python has one clean repo, fewer than 2: taken, and said
 
+    # only the first run on the original decides: a failed second run or a failed mutant run excludes nothing
+    for variant, run in (("original", "run2"), ("ins-sha-256-direct-abc123", "run1")):
+        d = exp_dir / "o__b2@bbbbbbbbbbbb" / variant / "t1"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{run}.meta.json").write_text(json.dumps({"status": "error", "worker": "t1", "duration_sec": 9000.0}))
+    again = ex.smallest_clean_corpus([exp_dir], per_language=2, variants=10, registry=registry)
+    assert again["repos"] == out["repos"] and again["projection"] == out["projection"]
+
     # a second draw of one language takes that language over: Python comes from corpus-y, Java stays corpus-x's
     second = [repo("a8", "Python", 20), repo("b9", "Python", 10), repo("c0", "Python", 5)]
     spec = ex.spec_from_dict({"name": "corpus-y", "tools": ["t1"], "repos": second})
@@ -658,3 +666,18 @@ def test_a_mutation_block_names_only_snippets_a_catalog_has():
     assert ex._as_mutation_spec({"snippets": "all"}).snippets is None
     with pytest.raises(ex.ExperimentError, match="rsa-2048-keygn"):
         ex._as_mutation_spec({"snippets": ["rsa-2048-keygn"]})
+
+
+def test_the_planned_runs_are_variants_times_tools_times_repetitions(tmp_path: Path):
+    """Before the mutants exist the spec's own count stands; with them, their exact number per repository (a
+    repository without a host has none), times the tools and the repetitions."""
+    spec = ex.spec_from_dict({"name": "m", "tools": ["t1", "t2"], "repetitions": 3, "mutation": {"per_repo": 2},
+                              "repos": [{"full_name": "o/a", "language": "Java"},
+                                        {"full_name": "o/b", "language": "Java"}]})  # fmt: skip
+    exp_dir = tmp_path / "m"
+    assert ex.expected_jobs(spec, exp_dir) == spec.expected_jobs == 2 * (1 + 2 + 2) * 2 * 3
+    ex.save_mutants(exp_dir, {"repos": {"o/a": {"mutants": [{"id": "m1"}, {"id": "m2"}, {"id": "m3"}]},
+                                        "o/b": {"mutants": [], "notes": ["no host"]}}})  # fmt: skip
+    assert ex.expected_jobs(spec, exp_dir) == ((1 + 3) + (1 + 0)) * 2 * 3
+    plain = ex.spec_from_dict({"name": "c", "tools": ["t1"], "repetitions": 2, "repos": [{"full_name": "o/a"}]})
+    assert ex.expected_jobs(plain, exp_dir) == plain.expected_jobs == 2  # no mutation block: the file is not read

@@ -194,6 +194,31 @@ def test_build_corpus_excludes_repos_above_the_cap(monkeypatch):
     assert out["params"]["max_repo_size_mb"] == 1024 and out["params"]["size_bins_kb"] == [[300, 1024 * 1024]]
 
 
+def test_a_repo_exactly_at_the_cap_is_sampled(monkeypatch):
+    at = {"full_name": "at/cap", "git_url": "u", "branch": "main", "size_kb": 1024 * 1024, "stars": 1}
+    over = {"full_name": "over/cap", "git_url": "u", "branch": "main", "size_kb": 1024 * 1024 + 1, "stars": 1}
+    unknown = {"full_name": "no/size", "git_url": "u", "branch": "main", "size_kb": None, "stars": 1}
+    out = _build(monkeypatch, _params(per_cell=3, size_bins_kb=[(300, 3_000_000)]), [at, over, unknown])
+    assert sorted(r["full_name"] for r in out["repos"]) == ["at/cap", "no/size"]
+    assert [e["full_name"] for e in out["excluded"]] == ["over/cap"]
+
+
+def test_the_builders_defaults_are_the_parameters_of_the_papers_draw():
+    """`make corpus --per-cell 6` with nothing else gives the paper's corpus: seed, bins, size cap, name patterns and
+    the push window are the builder's defaults, as the committed corpus records them."""
+    recorded = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))["params"]
+    params = corpus.CorpusParams(per_cell=recorded["per_cell"], max_repo_size_mb=corpus.DEFAULT_MAX_REPO_SIZE_MB)
+    assert params.seed == recorded["seed"] == 20261015 and params.languages == recorded["languages"]
+    assert [list(b) for b in params.star_bins] == recorded["star_bins"]
+    clamped = corpus.clamp_size_bins(params.size_bins_kb, params.max_repo_size_mb)
+    assert [list(b) for b in clamped] == recorded["size_bins_kb"] and params.per_language == recorded["per_language"]
+    assert params.exclude_patterns == recorded["exclude_patterns"] and params.crypto_filter is recorded["crypto_filter"]
+    assert params.max_repo_size_mb == recorded["max_repo_size_mb"] and params.only is None
+    assert params.snippet_libraries is False and "snippet_libraries" not in recorded
+    window = date.fromisoformat(recorded["search_date"]) - date.fromisoformat(recorded["pushed_since"])
+    assert window == timedelta(days=params.pushed_within_days) == timedelta(days=365)
+
+
 def test_bins_are_half_open_configurable_and_the_quota_is_per_cell():
     assert corpus.parse_bins("50-300,300-2000,2000-") == [(50, 300), (300, 2000), (2000, None)]
     assert corpus.bin_query(50, 300) == "50..299" and corpus.bin_query(2000, None) == ">=2000"

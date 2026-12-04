@@ -175,3 +175,32 @@ def test_the_machines_git_config_reaches_no_patch_and_no_commit(tmp_path, monkey
         ensure_mutants(repo, commit, MutationSpec(per_repo=2), manifest, mirror_dir=mirror, log=lambda m: None)
         made.append([(m["id"], m["commit"], m["patch"]) for m in manifest["repos"][repo.full_name]["mutants"]])
     assert made[0] == made[1] and made[0][0][2].startswith("diff --git a/")
+
+
+@pytest.mark.parametrize("language", ["java", "python", "go"])
+def test_with_as_many_calls_as_snippets_every_snippet_is_injected_once_and_the_styles_evenly(tmp_path, language):
+    """Detection's design (`per_repo: 15`): a repository that can take every snippet gets each of the catalog's 15
+    once, five per style. With more calls the styles stay even and come first: every (snippet, style) pair is used at
+    most once, so a snippet is injected at most once per style."""
+    from collections import Counter
+
+    from mutation.catalog import load_catalog
+
+    snippets = [s.id for s in load_catalog(language).snippets]
+    mirror = tmp_path / "mirror"
+    repo, commit = _publish(MICRO / language, f"bfcbom/micro-{language}", language.title(), mirror)
+
+    def made(per_repo: int) -> list[dict]:
+        manifest: dict = {}
+        params = MutationSpec(per_repo=per_repo, decoys=0)
+        ensure_mutants(repo, commit, params, manifest, mirror_dir=mirror, log=lambda m: None)
+        assert manifest["repos"][repo.full_name]["notes"] == []
+        return manifest["repos"][repo.full_name]["mutants"]
+
+    once = made(len(snippets))
+    assert len(snippets) == 15 and sorted(m["snippet"] for m in once) == sorted(snippets)
+    assert Counter(m["style"] for m in once) == {"direct": 5, "wrapper": 5, "indirect": 5}
+    twice = made(2 * len(snippets))
+    assert Counter(m["style"] for m in twice) == {"direct": 10, "wrapper": 10, "indirect": 10}
+    assert {m["snippet"] for m in twice} == set(snippets)  # none is left out
+    assert max(Counter((m["snippet"], m["style"]) for m in twice).values()) == 1

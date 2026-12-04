@@ -112,6 +112,26 @@ def test_pyca_snippets_require_cryptography_and_stdlib_ones_nothing():
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_the_call_line_of_a_mutant_is_the_line_the_catalog_marks(language):
+    """`call_line` is what the strict reading of a hit measures from (`found_site`): in every style, also inside a
+    wrapper's helper, it is the template line marked `@call`, or the first line where a template marks none."""
+    import re
+
+    checked = 0
+    for snippet, style, _host, m in _mutants(language):
+        if snippet.decoy:  # a decoy has no call: it is judged on its inserted lines
+            continue
+        template = snippet.forms[m.form].templates["direct" if style == "wrapper" else style]
+        lines = [ln for ln in template.splitlines() if ln.strip()]
+        marked = next((ln for ln in lines if ln.rstrip().endswith("@call")), lines[0])
+        literal = [part.strip() for part in re.split(r"\$\w+", marked.replace("@call", "")) if part.strip()]
+        at = m.text.split("\n")[m.call_line - 1]
+        assert literal and all(part in at for part in literal), (snippet.id, style, at)
+        checked += 1
+    assert checked >= 3 * 15 - 3  # every snippet in every style it supports
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_every_snippet_and_style_parses_in_small_hosts(language):
     n = 0
     for snippet, style, host, m in _mutants(language):
