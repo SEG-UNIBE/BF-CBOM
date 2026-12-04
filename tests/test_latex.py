@@ -241,3 +241,14 @@ def test_a_ladder_cell_and_its_macro_print_the_same_share():
     cells = [latex._tex(c) for c in latex.ladder(levels, {}).rows[-1]]
     macros = {v.what: v.value for v in lv.findings(levels, [], [])}
     assert cells[-3:] == ["0.41", "0.59", "+0.17"] and macros["ConfirmedAfter"] == "0.59"
+
+
+def test_the_shared_items_macros_read_the_top_level():
+    from analysis import latex_values as lv
+
+    def level(name, k1, k4plus):
+        return {"level": name, "items": "1173", "k1": str(k1), "k4plus": str(k4plus)}
+
+    macros = {v.what: v.value for v in lv.agreement([level("L0", 577, 274), level("L4", 361, 446)])}
+    assert macros == {"DistinctItems": "1173", "SharedItems": "0.69", "WidelySharedItems": "0.38"}
+    assert lv.agreement([]) == []  # no table, no macro

@@ -166,6 +166,20 @@ def findings(levels: list[dict], items: list[dict], schema: list[dict]) -> list[
     return out
 
 
+def agreement(match: list[dict]) -> list[Value]:
+    """Agreement at the top level (matchlevels-run<i>.csv): the distinct algorithm items and the shares of them that at
+    least two and at least four tools report."""
+    top = next((r for r in match if r["level"] == LEVEL_ORDER[-1] and _int(r["items"])), None)
+    if top is None:
+        return []
+    v, level, items = _from("matchlevels-run<i>.csv"), top["level"], _int(top["items"])
+    return [
+        v("DistinctItems", items, f"distinct algorithm items ({level})"),
+        v("SharedItems", _share(items - _int(top["k1"]), items), f"share of them at least two tools report ({level})"),
+        v("WidelySharedItems", _share(_int(top["k4plus"]), items), f"share of them four or more report ({level})"),
+    ]
+
+
 def detection(mutants: list[dict], scores: list[dict]) -> list[Value]:
     """Detection (mutants.csv, mutation-scores.csv): the mutants, their injected calls and decoys, the variants of
     a repository when every repository has as many, and the range of F1 over tools and languages (all styles)."""
@@ -200,6 +214,7 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Value]:
         *design(rows("runs.csv")),
         *bar(rows("micro-run{i}.csv")),
         *findings(rows("levels-run{i}.csv"), rows("items-run{i}.csv"), rows("schema-run{i}.csv")),
+        *agreement(rows("matchlevels-run{i}.csv")),
         *detection(rows("mutants.csv"), rows("mutation-scores.csv")),
     ]
     return [Value(v.what, v.value, v.source.replace("<i>", str(run)), v.note) for v in values]

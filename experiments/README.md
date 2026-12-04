@@ -654,7 +654,7 @@ name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). The file name has under
 
 - One macro per line, each number a block under a comment naming the table it was read from.
 - Few on purpose: the design's counts, the bar exam, the items, the documents, the two ends of the ladder, the
-  mutants and the range of F1.
+  distinct items and how many tools share them, the mutants and the range of F1.
 
 **A noise floor from another experiment, `--baseline`**
 
