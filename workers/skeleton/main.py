@@ -7,7 +7,7 @@ from common.worker import build_handle_instruction, run_worker
 
 # Worker name and timeout settings
 NAME = os.path.basename(os.path.dirname(__file__))
-TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))  # default 6s
+TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

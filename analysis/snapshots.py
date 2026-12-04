@@ -85,7 +85,7 @@ class SnapshotStore:
     def __del__(self) -> None:
         try:
             self.close()
-        except Exception:  # noqa: BLE001  interpreter shutdown: nothing to report
+        except Exception:  # interpreter shutdown: nothing to report
             pass
 
     def _cat(self, bare: Path, spec: str) -> bytes | None:

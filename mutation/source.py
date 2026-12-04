@@ -16,7 +16,6 @@ from pathlib import Path, PurePosixPath
 
 REGULAR_MODES = ("100644", "100755")
 PY_DEPENDENCY_FILES = ("pyproject.toml", "setup.cfg", "setup.py", "Pipfile")
-_VERSION = re.compile(r"(\d+(?:\.\d+)*)")
 
 
 class SourceError(RuntimeError):

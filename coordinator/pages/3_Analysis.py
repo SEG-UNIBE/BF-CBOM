@@ -64,7 +64,6 @@ insp_id, _ = inspections[idx]
 
 meta = get_insp_meta(r, insp_id)
 name = meta.get("name", insp_id)
-status = meta.get("status", "?")
 workers = get_insp_workers(r, insp_id)
 repos = get_insp_repos(r, insp_id)
 
@@ -118,7 +117,7 @@ for repo in repos:
                 try:
                     payload = json.loads(raw)
                     cbom_text = payload.get("json", "{}")
-                    total, types, type_assets, type_asset_names = analyze_cbom_json(cbom_text, w)
+                    total, types, type_assets, type_asset_names = analyze_cbom_json(cbom_text)
                     comp_rows.append(
                         {
                             "repo": full,

@@ -414,11 +414,11 @@ def build_handle_instruction(
             raw_or_tuple = produce_cbom(instr, trace)
             # Allow producers to override duration by returning (raw, duration_sec)
             if isinstance(raw_or_tuple, tuple) and len(raw_or_tuple) == 2:
-                raw, override_duration = raw_or_tuple  # type: ignore[assignment]
+                raw, override_duration = raw_or_tuple
             else:
-                raw = raw_or_tuple  # type: ignore[assignment]
+                raw = raw_or_tuple
 
-            cbom_as_json, norm_err = normalize_json(raw)  # type: ignore[arg-type]
+            cbom_as_json, norm_err = normalize_json(raw)
             if norm_err is None:
                 status = "ok"
                 error_msg = None

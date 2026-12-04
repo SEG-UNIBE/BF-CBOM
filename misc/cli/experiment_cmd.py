@@ -377,7 +377,7 @@ def run(
     """Pin, mirror, enqueue and collect: everything missing on disk for the spec gets (re)run.
 
     Workers take one job at a time, so a batch's memory need is the sum of the limits of the workers that have
-    jobs queued. With a memory budget the tools are packed into waves (common/experiment.py:plan_waves); each
+    jobs queued. With a memory budget the tools are packed into waves (common/tools_registry.py:plan_waves); each
     wave is enqueued only after the previous one has been collected.
     """
     started_at = now_iso()  # the session includes pinning and mirroring
@@ -514,7 +514,6 @@ def run(
             "started_at": now_iso(),
             "expected_jobs": str(expected_jobs(spec, exp_dir)),
             "tool_jobs": json.dumps(Counter(j.tool for j in [*jobs, *pending.values()])),  # this session's
-            "issued_jobs": "0",
             "failed_jobs": "0",  # stored this session with a status other than ok (the stack board shows it)
             "skipped_jobs": str(skipped),
             "results_dir": str(exp_dir),
@@ -575,7 +574,6 @@ def _run_waves(
 ) -> int:
     """Enqueue wave by wave and collect each before the next; returns the number of results stored."""
     done = 0
-    issued = 0
     board = None if no_wait else _Board([*pending.values(), *jobs], waves=waves)
     for i, wave in enumerate(waves, 1):
         wave_jobs = [j for j in jobs if j.tool in wave]
@@ -585,10 +583,9 @@ def _run_waves(
             pipe.hset(JOB_ROUTING_KEY, job.job_id, _route_key(spec.name))
             pipe.hset(_pending_key(spec.name), job.job_id, _descriptor(job))
             pipe.rpush(f"jobs:{job.tool}", job.instruction().to_json())
-        issued += len(wave_jobs)
         pipe.hset(
             _status_key(spec.name),
-            mapping={"issued_jobs": str(issued), "wave": f"{i}/{len(waves)}", "updated_at": now_iso()},
+            mapping={"wave": f"{i}/{len(waves)}", "updated_at": now_iso()},
         )
         pipe.execute()
         wave_pending = {jid: j for jid, j in pending.items() if j.tool in wave}

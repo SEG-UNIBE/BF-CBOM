@@ -157,7 +157,7 @@ def test_python_mutants_run():
         exec(compile(m.text, "app.py", "exec"), ns)  # our own catalog's code, in small hosts
         try:
             ns["Box"]().run(1) if host.name == "run" else ns["main"]()
-        except Exception as e:  # noqa: BLE001 (any failure of a snippet is the finding)
+        except Exception as e:  # any failure of a snippet is the finding
             raise AssertionError((snippet.id, style, host.name)) from e
 
 
@@ -243,7 +243,7 @@ def test_python_imports_reuse_existing_and_alias_clashes():
     assert (
         "from cryptography.hazmat.primitives.asymmetric import padding as asymmetric_padding, rsa as asymmetric_rsa"
         in m.text
-    )  # noqa: E501
+    )
     lines = m.text.split("\n")
     assert lines[1] == "import os as operating_system" and lines[2].startswith("from cryptography")  # after the block
     m = mutate(f, run, catalog, catalog.get("aes-128-gcm"), 0, "direct", context={})

@@ -868,7 +868,7 @@ def _negatives(rows: list[dict], run: int) -> list[str]:
             ("empty runs", "runs that reported nothing."),
             ("max per repo", "the most `crypto assets` in one of them."),
         ]
-    )  # fmt: skip
+    )
     return lines
 
 
@@ -1232,7 +1232,7 @@ def _files(info: dict, run: int, *, llm: bool = False) -> list[str]:
             ("../_run-log.json", "one entry per runner session: times, host RAM and CPUs, budget, waves, peak RAM."),
             ("<snapshot>/<variant>/<tool>/run<i>.norm.json", "the normalized CBOM next to each stored one."),
         ]
-    )  # fmt: skip
+    )
     # `merge_llm` is a setting about the LLM workers: listed where one ran, or where it was set
     settings = {k: v for k, v in (info.get("settings") or {}).items() if k != "merge_llm" or v or llm}
     adapters = info.get("adapters") or {}

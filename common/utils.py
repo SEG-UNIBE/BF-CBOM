@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -50,10 +51,7 @@ def repo_dict_to_info(repo: dict) -> RepoInfo:
 
 def get_project_version_from_toml(toml_path="pyproject.toml") -> str:
     try:
-        import toml
-
-        data = toml.load(toml_path)
-        return data["project"]["version"]
+        return tomllib.loads(Path(toml_path).read_text(encoding="utf-8"))["project"]["version"]
     except Exception:
         return "?"
 

@@ -68,7 +68,7 @@ def scanoss_version() -> str | None:
     try:
         out = subprocess.run([BINARY, "version"], capture_output=True, text=True, timeout=30)
         text = (out.stdout or "") + (out.stderr or "")
-    except Exception as e:  # pragma: no cover - only when the binary is missing
+    except Exception as e:  # only when the binary is missing
         logger.warning("could not determine crypto-finder version: %s", e)
         text = ""
     return format_version(text, OPENGREP_VERSION, RULES_COMMIT)

@@ -32,21 +32,17 @@ registry's algorithm families, so the model can name them as a 1.7 generator sho
 from __future__ import annotations
 
 import json
-import logging
 import os
 import re
 import threading
 import time
 import uuid
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
 from .models import RepoInfo, Trace
-
-logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "2026-10-20.1"  # prompt + file-selection version (recorded in the CBOM metadata)
 ASSEMBLY_VERSION = "2026-10-20.1"  # how answers become CycloneDX (in the CBOM metadata)
@@ -177,7 +173,6 @@ class FileSelection:
     files: list[Path]
     candidates: int = 0  # source files of the language
     matched: int = 0  # files that matched the crypto pattern
-    skipped_large: int = 0
 
 
 def _language_key(language: str | None) -> str | None:
@@ -236,7 +231,6 @@ def select_files(
         sel.candidates += 1
         try:
             if p.stat().st_size > max_file_bytes:
-                sel.skipped_large += 1
                 continue
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -520,7 +514,7 @@ _SYNONYMS = {
         "keyderivation": "kdf",
         "keywrap": "key-wrap",
         "keywrapping": "key-wrap",
-    },  # fmt: skip
+    },
     "mode": {"cfb1": "cfb", "cfb8": "cfb", "cfb64": "cfb", "cfb128": "cfb"},
     "padding": {
         "pkcs5padding": "pkcs5",
@@ -532,7 +526,7 @@ _SYNONYMS = {
         "nopadding": "raw",
         "none": "raw",
         "oaeppadding": "oaep",
-    },  # fmt: skip
+    },
 }
 # related-crypto-material type from the asset name ("RSA private key" -> private-key), first match wins
 _MATERIAL_WORDS = (("private", "private-key"), ("public", "public-key"), ("secret", "secret-key"),
@@ -841,7 +835,6 @@ def generate_cbom(
     max_chunk_chars: int = LLM_MAX_CHUNK_CHARS,
     max_chunks: int = LLM_MAX_CHUNKS,
     deadline: float | None = None,
-    on_progress: Callable[[], None] | None = None,
     concurrency: int = LLM_CONCURRENCY,
 ) -> tuple[dict, GenerationStats]:
     """Select, chunk, query and assemble. `concurrency` requests are in flight at once; assets keep chunk order.
@@ -923,8 +916,6 @@ def generate_cbom(
                 found.extend(part)
         with lock:
             stats.assets_raw += len(found)
-        if on_progress:
-            on_progress()
         return found
 
     assets: list[dict] = []

@@ -10,7 +10,7 @@ from common.utils import clone_repo
 from common.worker import build_handle_instruction, run_worker
 
 NAME = os.path.basename(os.path.dirname(__file__))
-TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))  # default 6s
+TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "6"))
 # Each job's work dir in the temporary directory: the checkout (repo/), the CodeQL database, its SARIF and the CBOM
 # beside it, so nothing the repository ships can be taken for the tool's input or output. A killed job's work dir is
 # removed by the next job (common/deadline.py).

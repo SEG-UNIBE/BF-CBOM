@@ -515,7 +515,7 @@ def test_model_values_become_valid_cyclonedx_17(repo: Path):
                     "assetType": "algorithm",
                     "primitive": "pke",
                     "padding": "OAEPWithSHA-256AndMGF1Padding",
-                },  # fmt: skip
+                },
                 {
                     "name": "AES",
                     "assetType": "algorithm",

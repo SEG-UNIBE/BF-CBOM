@@ -112,7 +112,6 @@ class Inspection(DataClassJsonMixin):
     repo_count: int | None = None
     worker_count: int | None = None
     expected_jobs: int | None = None
-    issued_jobs: int | None = None
 
 
 @dataclass

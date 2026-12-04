@@ -29,7 +29,6 @@ from coordinator.utils import (
     set_query_insp_id,
 )
 
-print("[coordinator] Starting Streamlit app…")
 logger.info("Coordinator: starting Streamlit app (version=%s)", getattr(st, "__version__", "?"))
 
 ico_path = Path(get_favicon_path())
@@ -44,7 +43,6 @@ st.set_page_config(
 try:
     r = get_redis()
     ensure_scheduler()
-    print("[coordinator] Connected to Redis")
     logger.info(
         "Coordinator: connected to Redis host=%s port=%s",
         os.getenv("REDIS_HOST", "localhost"),

@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-from analysis import levels as lv, schema as sch
+from analysis import schema as sch
 from analysis.matchers import raqun as rq
 from analysis.matchers.base import MatchGroup
 from analysis.matchers.compare import compare
@@ -108,6 +108,3 @@ def match_snapshot(item: MatchItem) -> MatchResult:
         seconds["raqun"][level] = perf_counter() - start
     compared = {level: compare(exact[level], groups[level], "exact", "raqun") for level in levels}
     return exact, groups, compared, seconds
-
-
-LEVELS = lv.LEVELS  # the levels a MatchItem names, re-exported for the caller

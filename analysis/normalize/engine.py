@@ -321,7 +321,7 @@ class _Reader:
             vals, unmapped = self._ref_vals(ci, comp)
         elif kind == "extract":
             vals = EXTRACTORS[str(sdef.arg)](self, comp, occ, props)
-        else:  # pragma: no cover - specs.py validates kinds
+        else:  # never: specs.py validates kinds
             vals = []
         if sdef.only:
             vals = [v for v in vals if v.dim in sdef.only]

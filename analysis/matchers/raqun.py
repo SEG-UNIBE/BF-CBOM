@@ -17,7 +17,7 @@ Configured as in the RaQuN paper (Schultheiß et al. 2023): k = n neighbors per 
 repository) and the Jaccard index with threshold 0.75, its best F-measure.
 
 PyQuN comes with the `raqun` extra (our fork, pinned by its tag; the runner image and CI install it);
-`available()` is false only in a host venv without it, and the CLI then skips this matcher. The groups are
+`available()` is false only in a host venv without it, and `--raqun` then stops with an error. The groups are
 deterministic, whatever `PYTHONHASHSEED` is: ids are ints in a fixed order, the one-hot dimensions are sorted, and
 PyQuN >= 1.0.0 walks the elements by id and sorts the candidates by similarity with ties broken by id
 (tests/test_raqun.py).

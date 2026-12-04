@@ -89,10 +89,6 @@ class RepoSpec:
     source_bytes: int | None = None
 
     @property
-    def owner(self) -> str:
-        return self.full_name.split("/", 1)[0]
-
-    @property
     def name(self) -> str:
         return self.full_name.split("/", 1)[1]
 

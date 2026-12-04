@@ -34,7 +34,7 @@ def pqcheck_version() -> str | None:
         text = (out.stdout or "") + (out.stderr or "")
         m = re.search(r"\b(\d+\.\d+\.\d+)\b", text)
         return m.group(1) if m else (text.strip().splitlines() or [None])[0]
-    except Exception as e:  # pragma: no cover - only when the binary is missing
+    except Exception as e:  # only when the binary is missing
         logger.warning("could not determine pqcheck version: %s", e)
         return None
 

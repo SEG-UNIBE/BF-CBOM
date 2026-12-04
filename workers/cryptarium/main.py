@@ -34,7 +34,7 @@ def cryptarium_version() -> str | None:
         out = subprocess.run([BINARY, "--version"], capture_output=True, text=True, timeout=60)
         m = re.search(r"\b(\d+\.\d+\.\d+)\b", (out.stdout or "") + (out.stderr or ""))
         return m.group(1) if m else None
-    except Exception as e:  # pragma: no cover - only when the binary is missing
+    except Exception as e:  # only when the binary is missing
         logger.warning("could not determine the cryptarium version: %s", e)
         return None
 

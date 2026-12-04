@@ -45,7 +45,7 @@ def xbom_version() -> str | None:
         rules_commit = os.getenv("SEMGREP_RULES_COMMIT", "")[:12] or "unknown"
         rules = f"registry rules semgrep-rules@{rules_commit}" if rules_dir else "bundled rules only"
         return f"xbom {parts[0]} semgrep {parts[1]} ({rules})"
-    except Exception as e:  # pragma: no cover - only when the venv is missing
+    except Exception as e:  # only when the venv is missing
         logger.warning("could not determine xbom version: %s", e)
         return None
 

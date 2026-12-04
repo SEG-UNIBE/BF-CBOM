@@ -65,7 +65,7 @@ def shift(line: int, shifts: list[list[int]]) -> int:
     return line + sum(count for after, count in shifts if line > after)
 
 
-def _names_for(source: SourceFile, templates: list[str], plan: ImportPlan, taken: set[str]) -> dict[str, str]:
+def _names_for(templates: list[str], plan: ImportPlan, taken: set[str]) -> dict[str, str]:
     names = dict(plan.names)
     used = set(names.values()) | set(taken)
     for key in sorted(set().union(*(placeholders(t) for t in templates)) - SPECIAL - set(names)):
@@ -101,7 +101,7 @@ def mutate(
         (*form.imports, *(() if snippet.decoy else catalog.wrap_imports)), host, context=context
     )
     outer = [t for t in (wrap, scope) if t]
-    names = _names_for(source, [template, *outer], plan, source.local_taken(host, plan))
+    names = _names_for([template, *outer], plan, source.local_taken(host, plan))
     unit = host.unit
     body = render(template, names, unit=unit)
     if wrap:

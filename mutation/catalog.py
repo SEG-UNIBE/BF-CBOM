@@ -151,7 +151,7 @@ def load_catalog(language: str, directory: Path = CATALOG_DIR) -> Catalog:
                 forms=(form,),
                 decoy=True,
                 what=str(item.get("what") or ""),
-            )  # fmt: skip
+            )
         )
     ids = [s.id for s in (*snippets, *decoys)]
     if len(ids) != len(set(ids)):

@@ -181,7 +181,7 @@ def test_stability_jaccard_and_consensus():
                 _rec(0, "t", "AES", family="AES"),
                 _rec(1, "t", "RSA", family="RSA"),
                 _rec(2, "t", "MD5", family="MD5"),
-            ],  # fmt: skip
+            ],
             3: [_rec(0, "t", "AES", family="AES")],
         },
         ("s", "original", "once"): {1: [_rec(0, "once", "AES", family="AES")]},

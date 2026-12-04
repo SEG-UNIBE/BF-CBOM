@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -24,11 +25,6 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 VOCAB_FILE = DATA / "algorithms.yaml"
 REGISTRY_FILE = DATA / "cyclonedx" / "cryptography-defs.json"
 
-# Dimensions a parse or an API lookup can set.
-DIMS = (
-    "family", "algorithm", "group", "primitive", "functions", "mode", "padding", "curve", "key_size", "digest",
-    "param_set", "iterations", "protocol", "protocol_version", "material", "asset_type",
-)  # fmt: skip
 NO_INFO = frozenset({"other", "unknown", "none", "null", "n/a", ""})
 # What a recognized name is when it names no algorithm: `api` = a crypto API, library or key-management reference
 # (Cipher.getInstance, jca, HashiCorp Vault Path), `non-crypto` = a finding outside cryptography that a tool reports
@@ -52,7 +48,6 @@ _URI = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 _OID = re.compile(r"(?<!\d)\d+(?:\.\d+){3,}(?!\d)")  # four arcs or more (1.2.840.113549.1.1.1); a version 1.2.3 is none
 _SUITE_IANA = re.compile(r"^(?:TLS|SSL)_([A-Za-z0-9_]+)$")  # RFC 5246 A.5 / RFC 8446 B.4 (Java spells them SSL_ too)
 _SUITE_OPENSSL = re.compile(r"^[A-Z0-9]+(?:-[A-Z0-9]+)+$")  # openssl-ciphers(1): ECDHE-RSA-AES128-GCM-SHA256
-_PARAMETER_DIMS = ("key_size", "mode", "padding", "curve", "digest", "iterations")
 
 
 def fold(text) -> str:
@@ -184,7 +179,6 @@ class Vocabulary:
                 gap=(info or {}).get("gap"),
                 note=(info or {}).get("note"),
             )
-        self.registry_families = frozenset(n for n, f in self.families.items() if f.registry)
         self.family_alias: dict[str, str] = {fold(n): n for n in self.families}
         for canonical, aliases in (data.get("families") or {}).items():
             for a in aliases or []:
@@ -587,7 +581,7 @@ class Vocabulary:
             i += len(piece)
         return out if len(out) > 1 else None
 
-    def _parse_one(self, text: str, oids: list[str] = (), *, loose: bool = False) -> Parsed:  # type: ignore[assignment]
+    def _parse_one(self, text: str, oids: Sequence[str] = (), *, loose: bool = False) -> Parsed:
         """The token parser. `oids`: OIDs cut out of the text, read through `oid()`. A bare number is a key size only
         next to the algorithm or family it belongs to (`AES256`, `RSA-2048`; `loose`: anywhere, inside a cipher-suite
         name) and when `plausible_key_size` allows it; `number_keywords` announce one explicitly."""

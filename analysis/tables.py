@@ -79,7 +79,7 @@ GROUP_COLUMNS = GROUP_KEY_COLUMNS + [
     "parent",
     "n_elements",
     "similarity",
-]  # fmt: skip  (exact: sites/located/parent columns; raqun: n_elements, similarity)
+]  # exact: sites/located/parent columns; raqun: n_elements, similarity
 EXACT_GROUP_COLUMNS = GROUP_COLUMNS
 MEMBERS_COLUMNS = [
     "matcher", "snapshot", "variant", "run", "group_id", "record_id", "tool", "unit", "implied", "matched", "attached",

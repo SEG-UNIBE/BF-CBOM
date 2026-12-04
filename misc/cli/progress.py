@@ -199,7 +199,7 @@ def track(
 ) -> Iterator:
     """Yield `items` (sized, or with `total`), counting them on the step's line; `item(x)` names the one in work.
     `every` > 1 moves the line on every that many items only (a table's rows: a display update costs microseconds)."""
-    of = len(items) if total is None else total  # type: ignore[arg-type]
+    of = len(items) if total is None else total
     start = time.monotonic()
     task = line(name, total=of)
     done = 0

@@ -11,7 +11,7 @@ import requests
 import streamlit as st
 
 from common.config import EXPERIMENT_MEMORY_BUDGET_GB, GITHUB_CACHE_TTL_SEC, GITHUB_TOKEN
-from common.jobs import EXPERIMENT_ROUTE_PREFIX, JOB_ROUTING_KEY, tool_supports  # noqa: F401  re-exported
+from common.jobs import EXPERIMENT_ROUTE_PREFIX, JOB_ROUTING_KEY, tool_supports
 from common.models import Inspection
 from common.tools_registry import load_tools, plan_waves, tool_memory_gb
 from common.utils import repo_dict_to_info, resolve_remote_commit
@@ -560,7 +560,7 @@ def start_inspection(r: redis.Redis, insp_id: str) -> int:
             issued += 1
     pipe.hset(
         f"insp:{insp_id}",
-        mapping={"status": "running", "started_at": now_iso(), "issued_jobs": str(issued), **wave_fields(waves, 1)},
+        mapping={"status": "running", "started_at": now_iso(), **wave_fields(waves, 1)},
     )
     pipe.execute()
     if len(waves) > 1:
@@ -887,7 +887,7 @@ def retry_non_completed_inspection(r: redis.Redis, insp_id: str) -> int:
     if issued:
         pipe.hset(
             f"insp:{insp_id}",
-            mapping={"status": "running", "started_at": now_iso(), "issued_jobs": str(issued), **wave_fields(waves, 1)},
+            mapping={"status": "running", "started_at": now_iso(), **wave_fields(waves, 1)},
         )
     pipe.execute()
     return issued

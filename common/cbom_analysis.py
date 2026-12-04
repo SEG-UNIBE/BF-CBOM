@@ -220,7 +220,7 @@ def _asset_type_label(comp: dict) -> str:
     return label
 
 
-def analyze_cbom_json(raw_json: str, _tool: str) -> tuple[int, Counter, Counter, Counter]:
+def analyze_cbom_json(raw_json: str) -> tuple[int, Counter, Counter, Counter]:
     """
     Parse a CBOM JSON string and return
     ``(total_components, type_counter, combo_counter, detail_counter)``.
@@ -228,7 +228,7 @@ def analyze_cbom_json(raw_json: str, _tool: str) -> tuple[int, Counter, Counter,
     by ``(component type, asset type with optional primitive)``. ``detail_counter``
     aggregates by ``(component type, asset label, component name)`` to enable name-level
     tabulations in the UI.
-    This function is non-throwing; invalid input yields (0, empty Counter).
+    This function is non-throwing; invalid input yields 0 and empty counters.
     """
     obj = _safe_json_loads(raw_json or "")
     if obj is None:

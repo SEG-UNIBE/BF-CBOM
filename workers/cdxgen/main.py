@@ -11,7 +11,7 @@ from common.utils import clone_repo, delete_directory
 from common.worker import build_handle_instruction, run_worker
 
 NAME = os.path.basename(os.path.dirname(__file__))
-TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "120"))  # default 120s for repo scan
+TIMEOUT_SEC = int(os.getenv("WORKER_TIMEOUT_SEC", "120"))
 
 # cdxgen's code-level crypto analysis (the evidence step) runs for the project type given with -t. Without one, 13.x
 # picks the language from the packages the BOM lists and skips the step when it lists none ("Pass -t to choose the

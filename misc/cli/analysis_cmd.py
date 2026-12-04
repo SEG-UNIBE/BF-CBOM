@@ -790,7 +790,6 @@ def _stability_step(all_runs: list[Normalized], write: Writer, *, level: str) ->
 
 
 def _score_step(
-    exp_dir: Path,
     run: int,
     normalized: list[Normalized],
     groups_by_snapshot: dict[tuple[str, str], list],
@@ -876,7 +875,6 @@ def score_cmd(
     groups = {key: matcher.match(records) for key, records in _match_input(normalized, include_tailored).items()}
     sets = _stability_step(all_runs, write, level=level)
     _score_step(
-        exp_dir,
         run,
         normalized,
         groups,
@@ -1130,7 +1128,6 @@ def _report(
     )
     sets = _stability_step(originals, write, level=level)
     obs = _score_step(
-        exp_dir,
         run,
         normalized,
         groups,

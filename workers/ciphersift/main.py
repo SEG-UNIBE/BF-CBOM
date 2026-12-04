@@ -64,7 +64,7 @@ def ciphersift_version() -> str | None:
     try:
         out = subprocess.run([*java_command(), "--version"], capture_output=True, text=True, timeout=60)
         text = out.stdout
-    except Exception as e:  # pragma: no cover - only when the JRE or jar is missing
+    except Exception as e:  # only when the JRE or jar is missing
         logger.warning("could not determine ciphersift version: %s", e)
         text = ""
     return format_version(text, RELEASE)

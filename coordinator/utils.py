@@ -30,19 +30,11 @@ def get_favicon_path() -> str:
 
 
 def get_query_insp_id() -> str | None:
-    try:
-        return st.query_params.get("insp_id")  # Streamlit >= 1.33
-    except Exception:
-        q = st.experimental_get_query_params()
-        vals = q.get("insp_id", [])
-        return vals[0] if vals else None
+    return st.query_params.get("insp_id")
 
 
 def set_query_insp_id(insp_id: str) -> None:
-    try:
-        st.query_params["insp_id"] = insp_id
-    except Exception:
-        st.experimental_set_query_params(insp_id=insp_id)
+    st.query_params["insp_id"] = insp_id
 
 
 # ----- Repo input helpers -----
@@ -435,7 +427,7 @@ def _fetch_repo(full_name: str, token: str | None, timeout: int = 10) -> dict | 
 
 
 def enrich_repos_with_github(repos: list[dict], token: str | None = None) -> list[dict]:
-    """Return a new list of repos enriched with language, stars, size, default_branch.
+    """Return a new list of repos enriched with language, stars, size, default_branch, description, last push.
 
     - Non-destructive: original entries are copied and augmented when data is available
     - Public-only: uses unauthenticated calls if token is None (limited rate)
@@ -457,6 +449,8 @@ def enrich_repos_with_github(repos: list[dict], token: str | None = None) -> lis
         merged["stargazers_count"] = data.get("stargazers_count", merged.get("stargazers_count"))
         merged["size"] = data.get("size", merged.get("size"))  # KB
         merged["default_branch"] = data.get("default_branch", merged.get("default_branch"))
+        merged["description"] = data.get("description", merged.get("description"))
+        merged["pushed_at"] = data.get("pushed_at", merged.get("pushed_at"))
         merged["html_url"] = data.get("html_url", merged.get("html_url"))
         merged["clone_url"] = data.get("clone_url", merged.get("clone_url"))
         merged["ssh_url"] = data.get("ssh_url", merged.get("ssh_url"))

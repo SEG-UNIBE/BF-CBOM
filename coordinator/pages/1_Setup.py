@@ -85,7 +85,6 @@ with tab_individual:
 
     ind_col1, ind_mid, ind_col2 = st.columns([6, 0.5, 3], vertical_alignment="top")
 
-    # Render Notes column FIRST (before any st.stop() calls)
     with ind_col2:
         st.subheader("Notes")
         st.markdown(
@@ -129,7 +128,6 @@ with tab_individual:
             size_kb = repo_meta.get("size", 0)
             size_display = f"{size_kb / 1024:.1f} MB" if size_kb >= 1024 else f"{size_kb} KB"
             description = repo_meta.get("description", "")
-            default_branch = repo_meta.get("default_branch", "main")
             pushed_at = repo_meta.get("pushed_at", "")
 
             # Compact info line
@@ -188,7 +186,7 @@ with tab_individual:
 # TAB 2: Batch Inspection
 # ============================================================
 with tab_batch:
-    st.caption("Batch-inspect a multiple repositories using multiple CBOM generators (benchmark).")
+    st.caption("Batch-inspect multiple repositories using multiple CBOM generators (benchmark).")
 
     # Form area
     col1, mid, col2 = st.columns([6, 0.5, 3], vertical_alignment="top")
@@ -259,13 +257,7 @@ with tab_batch:
 
                 limit = st.slider("Number of repositories", min_value=1, max_value=200, value=50, step=1)
 
-                # Build base query parts (without language)
-                base_parts = [
-                    f"stars:{stars_min}..{stars_max}",
-                    f"size:{size_min}..{size_max}",
-                ]
                 pushed_date = (dt.datetime.now(dt.UTC) - dt.timedelta(days=int(days_since))).date().isoformat()
-                base_parts.append(f"pushed:>={pushed_date}")
 
                 params = {
                     "source": "github_search",

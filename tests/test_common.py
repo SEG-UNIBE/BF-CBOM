@@ -82,7 +82,7 @@ def test_excluded_component_types(value):
 
 
 def test_analyze_cbom_counts_fixture():
-    total, types, combos, details = analyze_cbom_json(_fixture("authlib_cbomkit.json"), "cbomkit")
+    total, types, combos, details = analyze_cbom_json(_fixture("authlib_cbomkit.json"))
     assert total == 26
     assert types == {"cryptographic-asset": 26}
     assert sum(combos.values()) == 26
@@ -91,9 +91,9 @@ def test_analyze_cbom_counts_fixture():
 
 
 def test_analyze_cbom_handles_wrapped_and_invalid_input():
-    assert analyze_cbom_json("not json", "x")[0] == 0
+    assert analyze_cbom_json("not json")[0] == 0
     wrapped = json.dumps({"bom": {"components": [{"type": "library", "name": "a"}]}})
-    assert analyze_cbom_json(wrapped, "x")[0] == 1
+    assert analyze_cbom_json(wrapped)[0] == 1
 
 
 def test_summarize_component_types_groups_by_worker():

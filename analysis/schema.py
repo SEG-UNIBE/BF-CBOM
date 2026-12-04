@@ -82,11 +82,9 @@ TRACE_COLUMNS = [
     "located_line", "file_exists", "line_in_range", "strong", "share_located_file", "share_located_line",
     "share_weak", "share_strong",
 ]  # fmt: skip
-_CRYPTO_TYPES = {"algorithm", "certificate", "protocol", "related-crypto-material"}
 _NO_INFO = {"other", "unknown", "none", ""}
 # Protocols of the vocabulary that CycloneDX's protocolProperties.type enum has no value for (they are `other` there)
 PROTOCOLS_TYPE_OTHER = frozenset({"SSL", "OpenPGP", "OTR"})
-_STANDARD_SRC = "cryptoProperties."
 _MAX_KINDS = 6
 
 

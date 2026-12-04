@@ -1002,7 +1002,7 @@ def _registry(items: list[dict], registry: list[dict]) -> list[str]:
                 ("share", "their share of the items."),
                 ("most used additions (items)", "the additions they rest on the most."),
             ]
-        )  # fmt: skip
+        )
         all_row = table[-1]
         lines += _example(
             f"`{all_row[3]}` for `all`: of the {_n(all_row[1])} items the tools report, {_n(all_row[2])} rest on a "
@@ -1106,7 +1106,7 @@ def _spellings(vocab: list[dict]) -> list[str]:
             ("per identity", "their ratio, 1.00 is one spelling per algorithm."),
             ("most spelled identity (spellings)", "the identity it spells the most ways, with the spellings."),
         ]
-    )  # fmt: skip
+    )
     first = table[0]
     lines += _example(
         f"{first[4]} for `{first[0]}`: among its {first[1]} identities, `{first[4].split(' (')[0]}` is the one it "

@@ -12,8 +12,8 @@ from typer.testing import CliRunner
 
 from common.jobs import JOB_ROUTING_KEY
 from common.models import JobResult, RepoInfo
-from coordinator import redis_io
-from coordinator.utils import build_minimal_config_dict, parse_repo_urls
+from coordinator import redis_io, utils
+from coordinator.utils import build_minimal_config_dict, enrich_repos_with_github, parse_repo_urls
 from misc.cli import cli
 
 SHA = "0" * 40
@@ -215,3 +215,10 @@ def test_cancel_refuses_an_inspection_that_is_not_running_and_status_counts_unsu
     summary = json.loads(result.stdout)
     assert (summary["done"], summary["total"], summary["counts"]["unsupported"], summary["counts"]["pending"]) == (
         1, 1, 1, 0)  # fmt: skip
+
+
+def test_enriched_repos_carry_what_the_setup_page_shows(monkeypatch):
+    github = {"description": "a library", "pushed_at": "2026-12-01T00:00:00Z", "stargazers_count": 5, "size": 10}
+    monkeypatch.setattr(utils, "_fetch_repo", lambda full_name, token: github)
+    (repo,) = enrich_repos_with_github([{"full_name": "a/b"}])
+    assert {k: repo[k] for k in github} == github

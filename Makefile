@@ -226,7 +226,7 @@ corpus-prune:
 	docker compose run --rm runner experiment corpus prune $(ARGS)
 
 # make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"  -> per language the 30
-# smallest repos (source size) where every supported tool's run was ok, at their pinned commits, and the projected
+# smallest repos (checkout size) where every supported tool's run was ok, at their pinned commits, and the projected
 # length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/)
 corpus-smallest:
 	docker compose run --rm runner experiment corpus smallest $(ARGS)
