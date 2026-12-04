@@ -186,7 +186,6 @@ ruff.toml
 
 .idea/
 notes.md
-CLAUDE.md
 
 experiments/results/*
 !experiments/results/.gitkeep
