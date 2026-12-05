@@ -1065,7 +1065,7 @@ ONLY_OPT = typer.Option(
     None,
     "--only",
     help="Draw only these of --languages (comma-separated); the cells of the others are passed over in the same "
-    "order, so a second draw from a frame goes through every cell as the full draw did",
+    "order, so a sample of one language goes through every cell as a draw of all languages does",
 )
 SNIPPET_LIBRARIES_OPT = typer.Option(
     False,
@@ -1218,7 +1218,7 @@ SMALLEST_FROM_OPT = typer.Option(
     ...,
     "--from",
     help="Corpus experiment whose record and runs the selection reads; given again, a later experiment takes over "
-    "the languages it holds (`--from corpus-main --from <a second draw of one language>`)",
+    "the languages it holds (`--from corpus-main --from corpus-pyca`: Python's hosts come from their own sample)",
 )
 SMALLEST_PER_LANGUAGE_OPT = typer.Option(30, "--per-language", help="Repositories per language")
 SMALLEST_VARIANTS_OPT = typer.Option(

@@ -408,6 +408,30 @@ def _source_share(repo: dict) -> float | None:
     return _int(source) / checkout if checkout and source not in (None, "") else None
 
 
+DRAW_PASSED_OVER = {  # a corpus file's `stats`: why the draw passed a candidate over
+    "no_crypto": "without cryptography in the pre-filter",
+    "no_libraries": "that do not declare the snippets' libraries",
+    "excluded": "excluded by name",
+    "unresolved": "without a commit at the draw's moment",
+    "clone_failed": "that could not be cloned",
+}
+
+
+def _draw(spec: dict, sampled: int) -> list[str]:
+    """How the corpus file was drawn (the record's `corpus_draw`): the candidates the draw went through, which are
+    the repositories it sampled and those it passed over, by reason."""
+    stats = (spec.get("corpus_draw") or {}).get("stats")
+    if not isinstance(stats, dict):
+        return []
+    passed = {k: _int(stats.get(k)) for k in DRAW_PASSED_OVER if _int(stats.get(k))}
+    why = ", ".join(f"{_n(n)} {DRAW_PASSED_OVER[k]}" for k, n in sorted(passed.items(), key=lambda kv: -kv[1]))
+    return _text(
+        f"The draw of the corpus file went through {_n(sampled + sum(passed.values()))} candidates and sampled "
+        f"{_n(sampled)} of them.",
+        f"It passed over {_n(sum(passed.values()))}: {why}." if passed else "",
+    )
+
+
 def _repositories(spec: dict) -> list[str]:
     """The repositories the record names, each at its pinned commit: flat with their sizes when the runner counted
     them into the record (`files`, `source_files`, `checkout_bytes`, `source_bytes`), flat with GitHub's size when
@@ -429,6 +453,7 @@ def _repositories(spec: dict) -> list[str]:
         "stratum.",
         "Mutants are variants of these repositories and are not listed.",
     )
+    lines += _draw(spec, len(repos))
     lines += _size_strata(repos)
     caption = f"{LIST} Repositories ({_n(len(repos))})"
     links = (
@@ -722,7 +747,11 @@ def _runs(rows: list[dict]) -> list[str]:
     workarounds = sorted((r for r in rows if r.get("workaround")), key=_by_tool)
     warned = sorted((r for r in rows if r.get("tool_warning")), key=_by_tool)
     if failed:
-        lines += _check(FAIL, f"{_n(len(failed))} run{'' if len(failed) == 1 else 's'} without a result.")
+        ran = {r["repo"] for r in rows if r["status"] != "unsupported"}
+        clean = ran - {r["repo"] for r in failed}
+        lines += _check(FAIL, f"{_n(len(failed))} run{'' if len(failed) == 1 else 's'} without a result.",
+                        f"{_n(len(clean))} of the {_n(len(ran))} repositories have a result from every run on "
+                        "them.")  # fmt: skip
     else:
         lines += _check(OK, "Every run that ran has a result.")
     if workarounds:

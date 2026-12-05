@@ -134,11 +134,12 @@ this file does not report them. Those repositories are excluded from the corpus
   ([below](#cdxgen-reads-one-go-module)).
 - **The mutation run's selection.** 13 repositories have a failed scan (6 Python, 5 Java, 2 Go), which leaves 48,
   49 and 52 clean ones. Java's and Go's 30 smallest checkouts are hosts of the mutation run.
-- **Python's hosts come from a second draw.** 8 of Python's 15 snippets call pyca `cryptography`, a snippet goes
-  only into a project that declares its library, and 8 of the 54 Python repositories here declare it. The second
-  draw of 2026-12-04 takes the same frame, seed, order and checks and keeps only the repositories that declare it:
-  54 of 858 candidates checked, 6 per cell, with those 8 among them. Its corpus run, `corpus-pyca`, took 49 min: of
-  378 scans 376 gave a CBOM, and CBOMkit ended with a parse error on 2 repositories (HazyResearch/minions,
+- **Python's hosts come from a sample of their own.** 8 of Python's 15 snippets call pyca `cryptography`, a snippet
+  goes only into a project that declares its library, and 8 of the 54 Python repositories here declare it, 4 of
+  them among the 30 smallest clean ones. The host sample is drawn from the same frame in the same way (seed, order
+  and checks) and keeps only the repositories that declare it: 54 of 858 candidates gone through, 6 per cell, with
+  those 8 among them. Scanned with every tool (`corpus-pyca`, 49 min), 376 of its 378 scans gave a CBOM, and
+  CBOMkit ended with a parse error on 2 repositories (HazyResearch/minions,
   PancrePal-xiaoyibao/PancrePal-xiaoyibao), which leaves 52 clean ones. The 30 smallest checkouts are Python's
   hosts, 4 of them also in `corpus-main`. The selection of all three languages is
   `experiments/corpus/mutation-main.yaml`.

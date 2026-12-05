@@ -311,8 +311,8 @@ def test_not_judged_counts_the_injected_calls_by_status():
     mutant = {"repo": "o/a", "language": "java", "kind": "call", "style": "direct", "variant": "m-1", "file": "A.java",
               "snippet": "sha-256", "call_line": 3, "host": "run", "patch": ""}  # fmt: skip
     statuses = (("a", "ok"), ("b", "unsupported"), ("c", "unsupported"), ("d", "original error"))
-    rows = [{"tool": t, "language": "java", "kind": "call", "style": "direct", "status": st}
-            for t, st in statuses]  # fmt: skip
+    rows = [{"tool": t, "language": "java", "kind": "call", "style": "direct", "status": st, "repo": "o/a",
+             "variant": "m-1", "snippet": "sha-256"} for t, st in statuses]  # fmt: skip
     text = "\n".join(sr._mutation([mutant], rows, []))
     assert f"{sb.CAVEAT} Not judged: 3 injected call × tool, by the status of the run on the mutant" in text
     assert "2 unsupported (a language the tool does not support), 1 original error." in text
@@ -490,3 +490,60 @@ def test_the_units_a_mutant_may_add_are_the_expected_one_its_also_and_what_they_
     assert mu._allowed_units(rsa, vocab) >= {"RSA", "CSPRNG"}
     assert "CSPRNG" not in mu._allowed_units({"expected": {"unit": "RSA", "family": "RSA"}}, vocab)
     assert "AES" not in mu._allowed_units(rsa, vocab)
+
+
+def _scan_row(repo, variant, snippet, style, tool, found, *, language="Python", kind="call", **more):
+    return {"repo": repo, "variant": variant, "snippet": snippet, "style": style, "tool": tool, "language": language,
+            "kind": kind, "status": "ok", "found_lines": found, **more}  # fmt: skip
+
+
+def test_calls_found_per_snippet_with_blind_hosts_shared_misses_and_styles():
+    """The table per snippet, the repositories in which a tool finds nothing, the calls no tool of the language
+    finds, and the snippets a tool finds in some styles only."""
+    mutants = [{"language": "Python", "snippet": s, "catalog_version": "none"} for s in ("md5", "md5", "sha-1")]
+    rows = [
+        _scan_row("o/a", "m1", "md5", "direct", "t1", True),
+        _scan_row("o/b", "m2", "md5", "indirect", "t1", False),
+        _scan_row("o/a", "m3", "sha-1", "direct", "t1", True),
+        _scan_row("o/a", "m1", "md5", "direct", "t2", True),
+        _scan_row("o/b", "m2", "md5", "indirect", "t2", False),
+        {**_scan_row("o/a", "m3", "sha-1", "direct", "t2", False), "status": "error"},  # not judged
+    ]
+    text = "\n".join(sr._snippets(mutants, rows, ["direct", "indirect"]))
+    assert "| language | snippet | library | calls | t1 | t2 |" in text
+    assert "| Python | md5 |  | 2 | 1 | 1 |" in text  # no catalog of that version: no library named
+    assert "| Python | sha-1 |  | 1 | 1 | – |" in text  # t2 has no judged call of the snippet
+    assert f"{sb.CAVEAT} Repositories in which a tool finds none of its injected calls: `t1` in Python 1 of 2, " in text
+    assert f"{sb.CAVEAT} 1 of the 3 injected calls are found by no tool of their language: Python `md5` indirect 1 "\
+           "of 1." in text  # fmt: skip
+    assert "Snippets a tool finds in some styles only (2)" in text and "| Python | t1 | md5 | 1/1 | 0/1 |" in text
+    found = [{**r, "found_lines": True} for r in rows]
+    assert f"{sb.OK} Every tool finds an injected call in every repository." in "\n".join(
+        sr._snippets(mutants, found, ["direct", "indirect"])
+    )
+    assert sr._snippets(mutants, [], ["direct"]) == []
+
+
+def test_the_library_of_a_snippet_is_read_from_the_catalog_of_the_mutants_version():
+    from mutation.catalog import load_catalog
+
+    version = load_catalog("python").version
+    calls = [{"language": "Python", "snippet": "md5", "catalog_version": version}]
+    libraries = sr._snippet_libraries(calls)
+    assert libraries[("Python", "md5")] == "standard library" and libraries[("Python", "aes-256-gcm")] == "cryptography"
+    assert sr._snippet_libraries([{**calls[0], "catalog_version": "1999-01-01.1"}]) == {}
+    go = sr._snippet_libraries([{"language": "Go", "snippet": "md5", "catalog_version": load_catalog("go").version}])
+    assert go[("Go", "pbkdf2-hmac-sha256")] == "standard library, golang.org/x/crypto"  # Go 1.24 has it itself
+
+
+def test_decoys_hit_are_listed_by_kind_for_the_tools_with_a_hit():
+    rows = [
+        _scan_row("o/a", "d1", "comment", "direct", "loud", None, kind="decoy", false_positive=True),
+        _scan_row("o/a", "d2", "comment", "direct", "loud", None, kind="decoy", false_positive=False),
+        _scan_row("o/a", "d3", "url", "direct", "loud", None, kind="decoy", false_positive=False),
+        _scan_row("o/a", "d1", "comment", "direct", "quiet", None, kind="decoy", false_positive=False),
+    ]
+    text = "\n".join(sr._decoys_hit(rows))
+    assert "| language | tool | decoys | hit | comment |" in text and "| Python | loud | 3 | 1 | 1/2 |" in text
+    assert "quiet" not in text
+    assert sr._decoys_hit([r for r in rows if r["tool"] == "quiet"]) == []

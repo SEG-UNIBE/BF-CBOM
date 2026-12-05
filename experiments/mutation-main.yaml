@@ -1,9 +1,9 @@
 # The paper's mutation run (Detection): per language the 30 repositories with the smallest checkout (all files at the
 # pinned commit, which every tool scans) among those where every supported tool's run on the original was ok (one
 # failure of any kind excludes a repository for every tool), at their pinned commits. Java's and Go's hosts are
-# repositories of corpus-main. Python's are repositories of corpus-pyca, the second draw from the corpus's frame: a
+# repositories of corpus-main. Python's are repositories of corpus-pyca, a separate sample of the corpus's frame: a
 # snippet goes only into a project that declares its library, 8 of Python's 15 snippets call pyca `cryptography`, and
-# 8 of corpus-main's 54 Python repositories declare it, so the second draw keeps the repositories that do. The full
+# 8 of corpus-main's 54 Python repositories declare it, so the host sample holds only repositories that do. The full
 # mutation offering: every catalog snippet once, five per style, and as many decoys, so 1 + 15 + 15 = 31 variants per
 # repository, in one repetition. Detection's numbers hold for small repositories; the reason is the length of a mutation
 # run over the whole corpus, which the selection step projects from the corpus runs' measured times. The selection is

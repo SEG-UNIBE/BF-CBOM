@@ -2,8 +2,9 @@ r"""The paper's key numbers as LaTeX macros, rendered only from what `analysis r
 `_ANALYSIS/latex/val_<experiment>.tex` (`val_corpus_main.tex`), one block per number.
 
 A macro is named `\<Kind><What>`, the kind being the first part of the experiment's name (`Bar`, `Corpus`,
-`Mutation`), so the files of several experiments load side by side, and a name defined twice stops LaTeX. Each number
-has two macros. `\CorpusScans` prints it as the paper prints numbers, through siunitx's `\num`, so the thousands
+`Mutation`), so the files of several experiments load side by side, and a name defined twice stops LaTeX. Two
+experiments whose names start alike need a `latex_prefix` in the spec of one (`HostSample` for `corpus-pyca`). Each
+number has two macros. `\CorpusScans` prints it as the paper prints numbers, through siunitx's `\num`, so the thousands
 separator is the preamble's everywhere, and ends in `\xspace` like the paper's other text macros. `\CorpusScansRaw` is
 the bare value, digits and a decimal point, for arithmetic. A whole number below 100 has two more, the count spelled
 out: `\BarPassedWord` (eleven) and `\BarPassedWordCap` (Eleven, at the start of a sentence), written as plain text,
@@ -98,7 +99,24 @@ def design(runs: list[dict]) -> list[Value]:
         v("ScansOk", ok, "scans that gave a CBOM"),
         v("ScansFailed", len(ran) - ok, "scans that failed, timed out or ran out of memory"),
     ]
+    unclean = {r["repo"] for r in ran if r["status"] != "ok"}
+    out.append(v("ReposClean", len({r["repo"] for r in ran} - unclean), "repositories on which every scan gave a CBOM"))
     return out
+
+
+DRAW_PASSED_OVER = ("excluded", "no_crypto", "clone_failed", "unresolved", "no_libraries")  # a corpus file's `stats`
+
+
+def draw(spec: dict) -> list[Value]:
+    """The draw of the corpus file (the record's `corpus_draw`): the candidates it went through, which are the
+    repositories it sampled and those it passed over (`DRAW_PASSED_OVER`)."""
+    stats = (spec.get("corpus_draw") or {}).get("stats")
+    repos = [r for r in spec.get("repos") or [] if r.get("full_name")]
+    if not isinstance(stats, dict) or not repos:
+        return []
+    v = _from("_experiment.yaml")
+    passed = sum(_int(stats.get(k)) for k in DRAW_PASSED_OVER)
+    return [v("Candidates", len(repos) + passed, "candidates the draw went through: sampled or passed over")]
 
 
 def bar(micro: list[dict]) -> list[Value]:
@@ -180,21 +198,25 @@ def agreement(match: list[dict]) -> list[Value]:
     ]
 
 
-def detection(mutants: list[dict], scores: list[dict]) -> list[Value]:
+def detection(mutants: list[dict], scores: list[dict], spec: dict | None = None) -> list[Value]:
     """Detection (mutants.csv, mutation-scores.csv): the mutants, their injected calls and decoys, the variants of
-    a repository when every repository has as many, and the range of F1 over tools and languages (all styles)."""
+    a repository by design (the record's `mutation` block), and the range of F1 over tools and languages (all
+    styles)."""
     if not mutants:
         return []
     v = _from("mutants.csv")
-    per_repo = Counter(r["repo"] for r in mutants)
     out = [
         v("Mutants", len(mutants), "mutants"),
         v("InjectedCalls", sum(r.get("kind") == "call" for r in mutants), "mutants with an injected call"),
         v("InjectedDecoys", sum(r.get("kind") == "decoy" for r in mutants), "mutants with an injected decoy"),
     ]
-    if len(set(per_repo.values())) == 1:
-        variants = next(iter(per_repo.values())) + 1
-        out.append(v("VariantsPerRepo", variants, "variants of a repository: the original and its mutants"))
+    design = (spec or {}).get("mutation") or {}
+    if design.get("per_repo"):
+        calls = _int(design["per_repo"])
+        decoys = calls if design.get("decoys") == "equal" else _int(design.get("decoys"))
+        note = ("variants of a repository by design: the original, its injected calls and its injected decoys (a "
+                "repository with too few hosts has fewer: the Mutants macro counts the mutants made)")  # fmt: skip
+        out.append(Value("VariantsPerRepo", str(1 + calls + decoys), "_experiment.yaml", note))
     f1 = [f for s in scores if s.get("style") == "all" and _lang(s) and (f := _float(s.get("f1"))) is not None]
     if f1:
         v = _from("mutation-scores.csv")
@@ -203,19 +225,27 @@ def detection(mutants: list[dict], scores: list[dict]) -> list[Value]:
     return out
 
 
+def record(analysis_dir: Path) -> dict:
+    """The experiment's record next to the analysis folder (`_experiment.yaml`), empty without one."""
+    spec_file = spec_path(Path(analysis_dir).parent)
+    return (yaml.safe_load(spec_file.read_text(encoding="utf-8")) if spec_file.exists() else None) or {}
+
+
 def build(analysis_dir: Path, *, run: int = 1) -> list[Value]:
-    """Every value the folder's CSVs have data for, in the paper's order."""
+    """Every value the folder's CSVs and the record have data for, in the paper's order."""
     analysis_dir = Path(analysis_dir)
+    spec = record(analysis_dir)
 
     def rows(name: str) -> list[dict]:
         return read_csv(analysis_dir / name.format(i=run))
 
     values = [
+        *draw(spec),
         *design(rows("runs.csv")),
         *bar(rows("micro-run{i}.csv")),
         *findings(rows("levels-run{i}.csv"), rows("items-run{i}.csv"), rows("schema-run{i}.csv")),
         *agreement(rows("matchlevels-run{i}.csv")),
-        *detection(rows("mutants.csv"), rows("mutation-scores.csv")),
+        *detection(rows("mutants.csv"), rows("mutation-scores.csv"), spec),
     ]
     return [Value(v.what, v.value, v.source.replace("<i>", str(run)), v.note) for v in values]
 
@@ -239,10 +269,11 @@ def spelled(value: str) -> str | None:
     return _TENS[tens - 2] + (f"-{_ONES[ones]}" if ones else "")
 
 
-def render(experiment: str, values: list[Value]) -> str:
+def render(experiment: str, values: list[Value], prefix: str | None = None) -> str:
     """The file: what the macros are and need, then one block per number: its source and meaning as a comment, its
-    printed macro, its bare twin and the two word macros of a small count, one per line."""
-    prefix = kind(experiment)
+    printed macro, its bare twin and the two word macros of a small count, one per line. `prefix`: the record's
+    `latex_prefix`, else the kind of the experiment's name."""
+    prefix = prefix or kind(experiment)
     names = [prefix + v.what for v in values]
     words = [spelled(v.value) for v in values]
     every = names + [n + RAW for n in names]
@@ -293,9 +324,8 @@ def write(analysis_dir: Path, out_dir: Path, *, run: int = 1) -> Path | None:
     values = build(analysis_dir, run=run)
     if not values:
         return None
-    spec_file = spec_path(analysis_dir.parent)
-    spec = (yaml.safe_load(spec_file.read_text(encoding="utf-8")) if spec_file.exists() else None) or {}
+    spec = record(analysis_dir)
     experiment = spec.get("name") or analysis_dir.parent.name
     target = Path(out_dir) / file_name(experiment)
-    target.write_text(render(experiment, values), encoding="utf-8")
+    target.write_text(render(experiment, values, spec.get("latex_prefix")), encoding="utf-8")
     return target

@@ -486,7 +486,7 @@ def test_commit_as_of_is_the_branch_at_that_moment(tmp_path):
 
 @pytest.mark.parametrize("name", ["corpus-pc6", "corpus-pc6-pyca"])
 def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch, name):
-    """The paper's corpus and the second draw of Python's hosts can be repeated from what the repository holds,
+    """The paper's corpus and Python's host sample can be repeated from what the repository holds,
     without one request: the frame, the seed and the exclusions give the committed file, and none of its repositories
     is in a pilot set."""
     committed = yaml.safe_load((CORPUS_DIR / f"{name}.yaml").read_text(encoding="utf-8"))
@@ -507,29 +507,29 @@ def test_the_committed_corpus_is_the_frozen_draw_from_its_frame(monkeypatch, nam
     assert pilots and not [r["full_name"] for r in committed["repos"] if r["full_name"].lower() in pilots]
 
 
-def test_the_second_draw_is_the_first_one_with_one_more_criterion():
+def test_the_host_sample_is_drawn_like_the_corpus_with_one_more_criterion():
     """Python's hosts: the parameters of the paper's corpus, one language, and only repositories that declare the
     snippets' libraries. The Python repositories of the corpus that declare them are in it, at the same commits."""
-    first = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))
-    second = yaml.safe_load((CORPUS_DIR / "corpus-pc6-pyca.yaml").read_text(encoding="utf-8"))
+    main = yaml.safe_load((CORPUS_DIR / "corpus-pc6.yaml").read_text(encoding="utf-8"))
+    sample = yaml.safe_load((CORPUS_DIR / "corpus-pc6-pyca.yaml").read_text(encoding="utf-8"))
     extra = {"only": ["Python"], "snippet_libraries": True}
-    assert {k: v for k, v in second["params"].items() if k not in extra} == first["params"]
-    assert {k: second["params"][k] for k in extra} == extra
-    assert len(second["repos"]) == 54 and {r["language"] for r in second["repos"]} == {"Python"}
-    assert all(c["sampled"] == c["quota"] == 6 for c in second["cells"]) and len(second["cells"]) == 9
-    pinned = {r["full_name"]: r["commit"] for r in second["repos"]}
-    shared = [r for r in first["repos"] if r["full_name"] in pinned]
+    assert {k: v for k, v in sample["params"].items() if k not in extra} == main["params"]
+    assert {k: sample["params"][k] for k in extra} == extra
+    assert len(sample["repos"]) == 54 and {r["language"] for r in sample["repos"]} == {"Python"}
+    assert all(c["sampled"] == c["quota"] == 6 for c in sample["cells"]) and len(sample["cells"]) == 9
+    pinned = {r["full_name"]: r["commit"] for r in sample["repos"]}
+    shared = [r for r in main["repos"] if r["full_name"] in pinned]
     assert len(shared) == 8 and all(pinned[r["full_name"]] == r["commit"] for r in shared)
-    reasons = {e["reason"] for e in second["excluded"]}
-    assert "does not declare the snippets' libraries" in reasons and second["stats"]["no_libraries"] == 315
+    reasons = {e["reason"] for e in sample["excluded"]}
+    assert "does not declare the snippets' libraries" in reasons and sample["stats"]["no_libraries"] == 315
 
 
-# ----- a second draw from the same frame: one language, one more criterion -----
+# ----- a host sample from the same frame: one language, one more criterion -----
 
 
 def test_a_draw_of_one_language_goes_through_its_cells_in_the_order_of_the_full_draw(monkeypatch):
     """`only` passes over the other languages' cells but shuffles them, so the one language's candidates come in the
-    order they had in the full draw: a longer draw of it starts with the full draw's repositories."""
+    order they have in a draw of all languages: a longer draw of it starts with that draw's repositories."""
     population = [{"full_name": f"o/r{i:02d}", "git_url": f"u{i}", "branch": "main", "size_kb": 500, "stars": 60}
                   for i in range(30)]  # fmt: skip
     frame: dict = {}

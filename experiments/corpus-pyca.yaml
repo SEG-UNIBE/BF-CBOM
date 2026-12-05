@@ -1,13 +1,16 @@
-# The corpus run of Python's hosts for Detection: the second draw from the frame of the corpus, 6 repos per (star bin x
-# size bin) cell, 54 Python repositories that declare pyca `cryptography`, so that every snippet of the catalog can be
-# injected into them (experiments/corpus/corpus-pc6-pyca.yaml). The eligible tools once: 540 tool/repository pairs, 378
-# of them supported (the 7 tools that read Python); the rest are recorded as unsupported without scanning. Its record and
-# runs are what `make corpus-smallest` selects Python's hosts from. Run on the paper's VM like corpus-main:
+# Python's host sample for Detection, scanned once: a separate sample from the corpus's frame, drawn like the corpus
+# (same seed, order and checks, 6 repos per star bin x size bin cell) with one more criterion, that the repository
+# declares pyca `cryptography`, so that every snippet of the catalog can be injected into it
+# (experiments/corpus/corpus-pc6-pyca.yaml, 54 Python repositories). It is part of selecting the hosts of
+# mutation-main and no experiment of the paper: `make corpus-smallest` reads its record and runs for Python's hosts.
+# The eligible tools once: 540 tool/repository pairs, 378 of them supported (the 7 tools that read Python); the rest
+# are recorded as unsupported without scanning. Run on the paper's VM like corpus-main:
 #   make up-prod
 #   make experiment EXP=experiments/corpus-pyca.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"
 #   make experiment-export NAME=corpus-pyca BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
 name: corpus-pyca
-description: the second draw of 2026-12-04 from the corpus's frame, 54 Python repos that declare cryptography
+latex_prefix: HostSample  # its LaTeX value macros are \HostSample..., next to corpus-main's \Corpus...
+description: "Python's host sample for Detection: 54 Python repos of the corpus's frame that declare cryptography"
 tools: [cbomkit, cdxgen, cipherradar, cryptobomforge, cryptoscan, pqcheck, qdarpan, scanoss, securin-xbom, xgrep]  # as corpus-main
 tool_languages:  # as corpus-main: cdxgen is eligible in Go only
   cdxgen: [go]

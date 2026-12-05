@@ -1626,6 +1626,7 @@ def _mutation(
         return []
     calls = [m for m in mutants if m.get("kind") != "decoy"]
     decoys = [m for m in mutants if m.get("kind") == "decoy"]
+    decoy_rows = [r for r in rows if r.get("kind") == "decoy"]
     rows = [r for r in rows if r.get("kind") != "decoy"]  # the detection table judges the injected calls
     styles = list(dict.fromkeys(m["style"] for m in calls))
     by_lang: dict[str, int] = defaultdict(int)
@@ -1716,7 +1717,9 @@ def _mutation(
             f"`{c}` under `{st}` for `{row[1]}` in {row[0]}: `{row[1]}` reported the inserted algorithm on the "
             f"inserted lines in {detected} of the {judged} judged {st} mutant(s)."
         )
+    lines += _snippets(calls, rows, styles)
     lines += _mutation_scores(scores or [])
+    lines += _decoys_hit(decoy_rows)
     lines += _offedit(scores or [])
     lines += _bridge(bridge or [])
     patches: list[str] = []
@@ -1757,6 +1760,144 @@ def _snippet_balance(calls: list[dict]) -> list[str]:
             "The pooled recall below weighs the frequent snippets more.",
         )
     return _check(OK, f"Every snippet is injected about equally often: calls per snippet {', '.join(spans)}.")
+
+
+STYLE_GAP = 0.5  # a tool finds a snippet "in some styles only" when its recall differs this much between two styles
+
+
+def _snippet_libraries(calls: list[dict]) -> dict[tuple[str, str], str]:
+    """Per (language, snippet) the library its call comes from, as the catalog names it (`requires`): a package the
+    host has to declare, else the standard library. Read from the catalog only when it is the mutants' version."""
+    from mutation.catalog import CatalogError, load_catalog  # the catalog is data: no harness runs here
+
+    out: dict[tuple[str, str], str] = {}
+    for lang, version in sorted({(m["language"], m.get("catalog_version") or "") for m in calls}):
+        try:
+            catalog = load_catalog(lang)
+        except (CatalogError, OSError):
+            continue
+        if catalog.version != version:
+            continue
+        for s in catalog.snippets:
+            packages = sorted({k for form in s.forms for k in form.requires if k != catalog.language})
+            standard = any(not set(form.requires) - {catalog.language} for form in s.forms)
+            out[(lang, s.id)] = ", ".join((["standard library"] if standard else []) + packages)
+    return out
+
+
+def _snippets(calls: list[dict], rows: list[dict], styles: list[str]) -> list[str]:
+    """Injected calls found per snippet (mutation.csv, the judged calls): one row per language and snippet with the
+    library of its call and one column per tool, then the hosts in which a tool finds nothing, the calls no tool of
+    their language finds, and the snippets a tool finds in some styles only (`STYLE_GAP`)."""
+    judged = [r for r in rows if r.get("status") == "ok"]
+    if not judged:
+        return []
+    tools = sorted({r["tool"] for r in judged})
+    injected = Counter((m["language"], m["snippet"]) for m in calls)
+    library = _snippet_libraries(calls)
+    found: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])  # (language, snippet, tool) -> [found, judged]
+    by_style: dict[tuple, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    host: dict[tuple, int] = defaultdict(int)  # (language, tool, repo) -> calls found
+    by_call: dict[tuple, bool] = defaultdict(bool)  # (language, snippet, style, repo, variant) -> found by a tool
+    for r in judged:
+        hit = _true(r.get("found_lines"))
+        for cell in (found[(r["language"], r["snippet"], r["tool"])], by_style[(r["language"], r["tool"],
+                     r["snippet"])][r["style"]]):  # fmt: skip
+            cell[0] += hit
+            cell[1] += 1
+        host[(r["language"], r["tool"], r["repo"])] += hit
+        by_call[(r["language"], r["snippet"], r["style"], r["repo"], r["variant"])] |= hit
+
+    def cell(lang: str, snippet: str, tool: str) -> str:
+        hit, n = found.get((lang, snippet, tool), (0, 0))
+        return "–" if not n else _n(hit) if n == injected[(lang, snippet)] else f"{_n(hit)}/{_n(n)}"
+
+    order = sorted(injected, key=lambda ls: (_lang_key(ls[0] or ""), ls[1]))
+    table = [[lang, snippet, library.get((lang, snippet), ""), injected[(lang, snippet)],
+              *(cell(lang, snippet, t) for t in tools)] for lang, snippet in order]  # fmt: skip
+    lines = ["### Injected calls found per snippet", ""]
+    lines += _text("Which snippets does a tool find?", "One row per language and snippet, one column per tool.")
+    lines += md_table(["language", "snippet", "library", "calls", *tools], table, "lll" + "r" * (1 + len(tools))) + [""]
+    hosts = Counter((lang, tool) for (lang, tool, _), n in host.items())
+    blind = Counter((lang, tool) for (lang, tool, _), n in host.items() if not n)
+    if blind:
+        listed = ", ".join(f"`{tool}` in {lang} {_n(n)} of {_n(hosts[(lang, tool)])}" for (lang, tool), n in sorted(
+            blind.items(), key=lambda kv: (_lang_key(kv[0][0] or ""), kv[0][1])))  # fmt: skip
+        lines += _check(CAVEAT, f"Repositories in which a tool finds none of its injected calls: {listed}.")
+    else:
+        lines += _check(OK, "Every tool finds an injected call in every repository.")
+    missed = Counter(key[:3] for key, hit in by_call.items() if not hit)
+    per_style = Counter(key[:3] for key in by_call)
+    if missed:
+        ordered = sorted(missed.items(), key=lambda kv: (_lang_key(kv[0][0] or ""), kv[0][1], kv[0][2]))
+        listed = ", ".join(f"{lang} `{snippet}` {style} {_n(n)} of {_n(per_style[(lang, snippet, style)])}"
+                           for (lang, snippet, style), n in ordered)  # fmt: skip
+        lines += _check(CAVEAT, f"{_n(sum(missed.values()))} of the {_n(len(by_call))} injected calls are found by "
+                                f"no tool of their language: {listed}.")  # fmt: skip
+    else:
+        lines += _check(OK, "Every injected call is found by a tool of its language.")
+    lines += _columns(
+        [
+            (
+                "library",
+                "where the snippet's call comes from, as the catalog names it (`requires`).",
+                "A snippet with a package goes only into a repository that declares the package.",
+            ),
+            ("calls", "the injected calls of the snippet in the language."),
+            (
+                f"{tools[0]} … {tools[-1]}" if len(tools) > 1 else tools[0],
+                "the calls the tool finds on the inserted lines, imports excluded.",
+                "`found/judged` where the tool has fewer judged calls than were injected.",
+                "`–`: the tool does not run in the language.",
+            ),
+        ]
+    )
+    uneven = []
+    for (lang, tool, snippet), per in sorted(by_style.items(), key=lambda kv: (_lang_key(kv[0][0] or ""), kv[0][1:])):
+        rates = [hit / n for hit, n in per.values() if n]
+        if rates and max(rates) - min(rates) >= STYLE_GAP:
+            uneven.append([lang, tool, snippet, *(f"{_n(per[st][0])}/{_n(per[st][1])}" if per[st][1] else ""
+                                                  for st in styles)])  # fmt: skip
+    if uneven:
+        body = _text(f"A tool and a snippet whose recall differs by {STYLE_GAP} or more between two styles, as "
+                     "`found/judged` per style.")  # fmt: skip
+        body += md_table(["language", "tool", "snippet", *styles], uneven, "lll" + "r" * len(styles))
+        lines += _details(f"{LIST} Snippets a tool finds in some styles only ({_n(len(uneven))})", body)
+    return lines
+
+
+def _decoys_hit(rows: list[dict]) -> list[str]:
+    """The decoys a tool reports, by decoy kind (mutation.csv, the judged decoys): one row per language and tool with
+    a hit, one column per kind."""
+    judged = [r for r in rows if r.get("status") == "ok"]
+    hit: dict[tuple, Counter] = defaultdict(Counter)
+    seen: dict[tuple, Counter] = defaultdict(Counter)
+    for r in judged:
+        seen[(r["language"], r["tool"])][r["snippet"]] += 1
+        hit[(r["language"], r["tool"])][r["snippet"]] += _true(r.get("false_positive"))
+    pairs = sorted((k for k, c in hit.items() if sum(c.values())), key=lambda k: (_lang_key(k[0] or ""), k[1]))
+    if not pairs:
+        return []
+    kinds = sorted({kind for k in pairs for kind, n in hit[k].items() if n})
+    table = [[lang, tool, sum(seen[(lang, tool)].values()), sum(hit[(lang, tool)].values()),
+              *(f"{_n(hit[(lang, tool)][kind])}/{_n(seen[(lang, tool)][kind])}" if hit[(lang, tool)][kind] else ""
+                for kind in kinds)] for lang, tool in pairs]  # fmt: skip
+    lines = ["### Decoys hit, by kind", ""]
+    lines += _text("Which decoys does a tool report?", "One row per language and tool with a hit.")
+    lines += md_table(["language", "tool", "decoys", "hit", *kinds], table, "ll" + "r" * (2 + len(kinds))) + [""]
+    lines += _columns(
+        [
+            ("decoys", "the judged injected decoys of the tool in the language."),
+            ("hit", "those with a new crypto record on their inserted lines, imports excluded."),
+            (
+                f"{kinds[0]} … {kinds[-1]}" if len(kinds) > 1 else kinds[0],
+                "the hits of that decoy kind as `hit/judged`, empty without a hit.",
+                "A hit says that a record lies on the decoy's lines: `mutation.csv` and the tool's CBOM show whether "
+                "it reports the decoy or a call next to it.",
+            ),
+        ]
+    )
+    return lines
 
 
 def _mutation_scores(scores: list[dict]) -> list[str]:

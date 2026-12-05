@@ -1056,6 +1056,24 @@ def test_runs_without_a_result_are_listed_by_tool_then_repository():
         "- `alpha` on `o/b` (original, run 1): error, `boom`",
         "- `zeta` on `o/a` (original, run 1): error, `boom`",
     ]
+    assert "1 of the 3 repositories have a result from every run on them." in lines  # o/c
+
+
+def test_the_repositories_section_states_the_draw_of_a_drawn_corpus():
+    from analysis.summary import _draw, _repositories
+
+    stats = {"searched": 53694, "requests": 0, "excluded": 4, "no_crypto": 481, "clone_failed": 0, "unresolved": 4,
+             "no_libraries": 315}  # fmt: skip
+    lines = _draw({"corpus_draw": {"stats": stats}}, 54)
+    assert lines[0] == "The draw of the corpus file went through 858 candidates and sampled 54 of them."
+    passed_over = ("It passed over 804: 481 without cryptography in the pre-filter, 315 that do not declare the "
+                   "snippets' libraries, 4 excluded by name, 4 without a commit at the draw's moment.")  # fmt: skip
+    assert lines[1] == passed_over
+    assert _draw({}, 54) == []  # a hand-made corpus
+    repos = [{"full_name": "o/a", "language": "Go", "commit": "ab" * 20}]
+    assert lines[0].replace("54", "1").replace("858", "805") in _repositories(
+        {"repos": repos, "corpus_draw": {"stats": stats}}
+    )
 
 
 def test_memory_failure_names_why_a_failed_run_may_have_failed_for_memory():

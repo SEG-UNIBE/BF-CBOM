@@ -75,7 +75,7 @@ make corpus ARGS="--frame /data/results/corpus/corpus-frame.yaml --per-cell 2 --
 # repeat the paper's draw exactly (a frozen redraw, see "Corpus sampling")
 make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as-of 2026-10-30T15:05:23Z --per-cell 6 --out /data/results/corpus/corpus-pc6.yaml"
 
-# a second draw from the same frame: one language, in the full draw's order, only repositories that declare the
+# Python's host sample from the same frame: one language, in the corpus's order, only repositories that declare the
 # libraries their snippets need (see "Corpus sampling")
 make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as-of 2026-10-30T15:05:23Z --per-cell 6 --only Python --snippet-libraries --out /data/results/corpus/corpus-pc6-pyca.yaml"
 
@@ -120,7 +120,7 @@ The name says the kind of spec, then what it runs on.
 | `corpus-pilot-medium.yaml` | the 10 eligible tools (cdxgen in Go only), once | 60 manually selected projects, 20 each in Java, Python and Go (`experiments/corpus/pilot-2026-10-22.yaml`) | second pilot, pinned to default-branch HEADs on 2026-10-22; 600 tool/repository pairs |
 | `corpus-icpc.yaml` | the 10 eligible tools (cdxgen in Go only) | 23 projects of the ICPC 2026 paper (`experiments/corpus/icpc-2026.yaml`, HEAD of 2026-10-18) | a pilot set: no tool or spec was tuned on these repos, but their review prompted a few vocabulary entries; six are marked `expect_crypto: low` (negative cases) |
 | `corpus-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | the stratified GitHub sample of 2026-10-30 (`experiments/corpus/corpus-pc6.yaml`): 54 repos each in Java, Python and Go, 6 per cell | the paper's corpus run (Content, Normalization, Agreement); 1620 tool/repository pairs, 1134 supported scans |
-| `corpus-pyca.yaml` | the 10 eligible tools (cdxgen in Go only), once | the second draw of 2026-12-04 from the corpus's frame (`experiments/corpus/corpus-pc6-pyca.yaml`): 54 Python repos that declare pyca `cryptography`, 6 per cell | the corpus run of Python's hosts: clean runs and checkout sizes for `make corpus-smallest`; 540 tool/repository pairs, 378 supported scans |
+| `corpus-pyca.yaml` | the 10 eligible tools (cdxgen in Go only), once | Python's host sample (`experiments/corpus/corpus-pc6-pyca.yaml`): 54 Python repos of the corpus's frame that declare pyca `cryptography`, 6 per cell | part of selecting mutation-main's hosts, no experiment of the paper: clean runs and checkout sizes for `make corpus-smallest`; 540 tool/repository pairs, 378 supported scans |
 | `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants and 3 decoys each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
 | `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos with the smallest checkout where every supported tool ran ok, at their pinned commits: Java's and Go's of corpus-main, Python's of corpus-pyca (`make corpus-smallest` after both) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
 | `mutation-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), once | 9 pinned pilot-medium repos, 3 per language | mutation pilot: every catalog snippet once per repo (15 calls, 5 per style) and 15 decoys; 2790 results, 1953 of them supported scans |
@@ -139,12 +139,13 @@ The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.
 `mutation-main.yaml`, takes its hosts from the records of two runs: Java's and Go's from corpus-main, Python's from
 `corpus-pyca.yaml`.
 
-Python's hosts have a run of their own because a snippet goes only into a project that declares its library
+Python's hosts have a sample of their own because a snippet goes only into a project that declares its library
 ([Mutants](#mutants-mutation)). 8 of Python's 15 snippets call pyca `cryptography`, and 8 of corpus-main's 54 Python
-repositories declare it, so hosts from corpus-main would take the seven standard-library snippets far more often than
-the others. `corpus-pyca.yaml` runs the second draw from the corpus's frame
-(`experiments/corpus/corpus-pc6-pyca.yaml`, [Corpus sampling](#corpus-sampling)): the same frame, seed, order and
-checks, and one more criterion, that the repository declares the snippets' libraries. Java's snippets need no
+repositories declare it, 4 of them among its 30 smallest clean ones. So Python's hosts come from a separate sample
+of the corpus's frame, drawn in the same way (the same seed, order and checks) with one more criterion, that the
+repository declares the snippets' libraries (`experiments/corpus/corpus-pc6-pyca.yaml`,
+[Corpus sampling](#corpus-sampling)). `corpus-pyca.yaml` scans it with every tool, and the same selection rule
+applies. That is part of selecting the hosts: its scans enter no result of the paper. Java's snippets need no
 library, and Go's hosts of corpus-main take every snippet in 29 of 30 repositories.
 
 1. After corpus-main and corpus-pyca, run
@@ -254,6 +255,7 @@ Each spec is one `experiments/<name>.yaml`. An example with every field:
 ```yaml
 name: corpus-example       # [A-Za-z0-9._-]
 description: what the experiment is for   # one line, shown by `make experiment-list` and in the summary
+latex_prefix: Example      # optional: the prefix of its LaTeX value macros (letters only; default: from the name)
 tools: [cbomkit, cdxgen, cryptobomforge, cryptoscan]
 repetitions: 3             # run_index 1..n per (repo, variant, tool)
 tool_languages:            # optional: narrow a tool to these languages in this experiment, by hand (e.g. after
@@ -354,12 +356,13 @@ enqueued (`mutation/mutants.py`).
 
 There is no topic targeting: the crypto-use pre-filter is the one content criterion.
 
-**A second draw from the same frame**
+**A sample of one language with one more criterion**
 
-Two options draw again from a stored frame (`--frame`, with `--as-of` at the commits of the first draw's moment):
+Two options draw the host sample of a language from a stored frame (`--frame`, with `--as-of` at the commits of the
+corpus's moment):
 
 - `--only Python` draws one language. The cells of the other languages are shuffled and passed over, so every cell
-  is gone through in the order of the full draw: the repositories of the full draw come first.
+  is gone through in the order of a draw of all languages: the corpus's repositories come first.
 - `--snippet-libraries` adds a fourth check on the same clone: the repository declares the libraries its language's
   snippets need, so that every snippet can be injected into it ([Mutants](#mutants-mutation)). For Python that is
   pyca `cryptography`, for Go version 1.24 or `golang.org/x/crypto`; Java's snippets need none. A first-party source
@@ -428,6 +431,9 @@ One file answers which repos an experiment used: its record, `_experiment.yaml`.
 - **The sizes.** `files` and `source_files` (the latter of the repository's language), `checkout_bytes` and
   `source_bytes` (the blobs without history). They are counted from the mirror, so an export carries the size the
   run-time table scales by and the summary's "Repositories" table lists.
+- **The draw.** For a corpus file that `make corpus` drew, `corpus_draw` holds the file's `generated_at`, `params` and
+  `stats`, so the summary's "Repositories" section and the key numbers state how many candidates the draw went
+  through.
 - **When it is written.** `experiment run` writes it once the snapshots resolve. A resumed run (without
   `--overwrite-old`) keeps its commits for every repo the spec still names, so it never moves to a newer upstream
   commit halfway. A repo the spec dropped leaves the record, and `mutants.json` holds the mutants of exactly the
@@ -674,8 +680,10 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 **The key numbers as macros, `val_<experiment>.tex`**
 
 Written next to the tables: the paper's key numbers as LaTeX macros, named by the first part of the experiment's
-name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). The file name has underscores for the hyphens
-(`val_corpus_main.tex`), and every macro ends in `\xspace`, so the paper loads `xspace` besides `siunitx`.
+name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). Two experiments whose names start alike would define the
+same macros, so the spec of one names its prefix: `corpus-pyca.yaml` has `latex_prefix: HostSample`
+(`\HostSampleScans`). The file name has underscores for the hyphens (`val_corpus_main.tex`), and every macro ends in
+`\xspace`, so the paper loads `xspace` besides `siunitx`.
 
 | Macro | Prints | Use |
 |---|---|---|
@@ -685,8 +693,11 @@ name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). The file name has under
 | `\BarPassedWordCap` | the same with a capital (Eleven) | at the start of a sentence |
 
 - One macro per line, each number a block under a comment naming the table it was read from.
-- Few on purpose: the design's counts, the bar exam, the items, the documents, the two ends of the ladder, the
-  distinct items and how many tools share them, the mutants and the range of F1.
+- Few on purpose: the candidates of a drawn corpus, the design's counts, the bar exam, the items, the documents, the
+  two ends of the ladder, the distinct items and how many tools share them, the mutants and the range of F1.
+- `\MutationVariantsPerRepo` is the design (the original, the injected calls and the injected decoys per repository,
+  from the spec's `mutation` block). A repository with too few hosts has fewer, and `\MutationMutants` counts the
+  mutants made.
 
 **A noise floor from another experiment, `--baseline`**
 

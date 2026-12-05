@@ -218,8 +218,8 @@ experiment-export-all:
 # corpus-frame.yaml --per-cell 2 --out /data/results/corpus/corpus-pc2.yaml" redraws from it without searching
 # (without --out the redraw replaces corpus.yaml); with --as-of <the first draw's moment> the redraw repeats that
 # draw exactly: recorded commits stand, and only what the exclusions changed since is replaced; with --only Python
-# --snippet-libraries the redraw takes one language, in the full draw's order, and only repositories that declare the
-# libraries their snippets need
+# --snippet-libraries it samples one language, in the order of a draw of all languages, and only repositories that
+# declare the libraries their snippets need (Python's host sample)
 corpus: ensure-env
 	docker compose run --rm runner experiment corpus build $(ARGS)
 

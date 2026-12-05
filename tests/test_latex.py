@@ -197,6 +197,7 @@ def test_the_key_numbers_are_macros_named_by_the_experiments_kind():
     assert (design["Repos"], design["ReposJava"], design["ReposGo"], design["ReposPerLanguage"]) == ("2", "1", "1", "1")
     assert (design["Tools"], design["ToolsJava"], design["ToolsGo"], design["Pairs"]) == ("2", "1", "2", "3")
     assert (design["Scans"], design["ScansOk"], design["ScansFailed"]) == ("3", "2", "1")
+    assert design["ReposClean"] == "1"  # a/g has a scan without a CBOM
     assert "ReposPython" not in design  # a value only when its data is there
 
     def cell(tool, verdict, lenient):
@@ -252,3 +253,29 @@ def test_the_shared_items_macros_read_the_top_level():
     macros = {v.what: v.value for v in lv.agreement([level("L0", 577, 274), level("L4", 361, 446)])}
     assert macros == {"DistinctItems": "1173", "SharedItems": "0.69", "WidelySharedItems": "0.38"}
     assert lv.agreement([]) == []  # no table, no macro
+
+
+def test_the_record_gives_the_macros_their_prefix_the_draw_and_the_design_of_the_mutants():
+    """An experiment whose name starts like another's names its prefix in the spec; the draw's candidates and the
+    variants of a repository are the record's, so a repository with fewer mutants does not drop the design's count."""
+    from analysis import latex_values as lv
+
+    spec = {"repos": [{"full_name": f"o/r{i}"} for i in range(54)],
+            "corpus_draw": {"stats": {"searched": 53694, "requests": 0, "excluded": 4, "no_crypto": 481,
+                                      "clone_failed": 0, "unresolved": 4, "no_libraries": 315}}}  # fmt: skip
+    (candidates,) = lv.draw(spec)
+    assert (candidates.what, candidates.value) == ("Candidates", "858")
+    assert lv.draw({"repos": spec["repos"]}) == [] and lv.draw({}) == []  # a hand-made corpus has no draw
+    text = lv.render("corpus-pyca", lv.draw(spec), "HostSample")
+    assert r"\newcommand{\HostSampleCandidates}{\num{858}\xspace}" in text and "\\Corpus" not in text
+    assert r"\newcommand{\CorpusCandidates}" in lv.render("corpus-pyca", lv.draw(spec))
+
+    mutants = [{"repo": "o/a", "kind": k} for k in ("call", "call", "decoy")] + [{"repo": "o/b", "kind": "call"}]
+    design = {"mutation": {"per_repo": 15, "decoys": "equal"}}
+    values = {v.what: v.value for v in lv.detection(mutants, [], design)}
+    assert (values["Mutants"], values["InjectedCalls"], values["InjectedDecoys"]) == ("4", "3", "1")
+    assert values["VariantsPerRepo"] == "31"  # by design, although the two repositories have 3 and 1 mutants
+    assert {v.what: v.value for v in lv.detection(mutants, [], {"mutation": {"per_repo": 10, "decoys": 4}})}[
+        "VariantsPerRepo"
+    ] == "15"
+    assert "VariantsPerRepo" not in {v.what for v in lv.detection(mutants, [], {})}

@@ -55,6 +55,28 @@ def test_spec_parsing_and_corpus_merge(tmp_path: Path):
     assert [r.full_name for r in spec.repos] == ["a/b", "c/d"]
     assert spec.repos[0].source_url == "https://github.com/a/b.git"
     assert spec.expected_jobs == (1 + 2) * 1 * 2
+    assert spec.corpus_draw is None and spec.latex_prefix is None  # a hand-made corpus file records no draw
+    assert not {"corpus_draw", "latex_prefix"} & set(ex.spec_to_dict(spec))
+
+
+def test_the_record_keeps_how_the_corpus_was_drawn_and_the_prefix_of_the_macros(tmp_path: Path):
+    """A drawn corpus file has `stats`: the record carries them with the draw's parameters, and reads them again from
+    a record, which names no corpus file. `latex_prefix` is letters only, because it starts the names of macros."""
+    drawn = {"generated_at": "2026-11-01T10:00:00Z", "params": {"per_cell": 6, "only": ["Python"]},
+             "stats": {"searched": 9, "excluded": 1, "no_crypto": 2}, "cells": [],
+             "repos": [{"full_name": "a/b", "language": "Python"}]}  # fmt: skip
+    (tmp_path / "corpus.yaml").write_text(yaml.safe_dump(drawn))
+    base = {"name": "corpus-two", "tools": ["x"], "corpus": "corpus.yaml", "latex_prefix": "HostSample"}
+    spec = ex.spec_from_dict(base, base_dir=tmp_path)
+    record = ex.spec_to_dict(spec)
+    assert record["latex_prefix"] == "HostSample"
+    assert record["corpus_draw"] == {k: drawn[k] for k in ("generated_at", "params", "stats")}
+    again = ex.spec_from_dict(record)  # the record: repos listed, no corpus file
+    assert (again.corpus_draw, again.latex_prefix) == (spec.corpus_draw, "HostSample")
+    with pytest.raises(ex.ExperimentError, match="latex_prefix"):
+        ex.spec_from_dict({**base, "latex_prefix": "Host-Sample2"}, base_dir=tmp_path)
+    paper = ex.load_spec(Path(__file__).resolve().parents[1] / "experiments" / "corpus-pyca.yaml")
+    assert paper.latex_prefix == "HostSample" and paper.corpus_draw["stats"]["no_libraries"] == 315
 
 
 def test_branch_is_always_a_string():
@@ -543,7 +565,7 @@ def test_smallest_clean_corpus_takes_the_smallest_repos_where_every_supported_to
     assert [r["full_name"] for r in first["repos"]] == ["o/a9"] and first["excluded"] == []
     assert first["projection"]["hours"] == {"t1": [1.0, 1.0]}  # the first run's time, not the second's
 
-    # a second draw of one language takes that language over: Python comes from corpus-y, Java stays corpus-x's
+    # the run of one language's host sample takes that language over: Python comes from corpus-y, Java stays corpus-x's
     second = [repo("a8", "Python", 20), repo("b9", "Python", 10), repo("c0", "Python", 5)]
     spec = ex.spec_from_dict({"name": "corpus-y", "tools": ["t1"], "repos": second})
     other = tmp_path / "corpus-y"

@@ -174,6 +174,8 @@ class ExperimentSpec:
     description: str = ""
     mutation: MutationSpec | None = None
     tool_languages: dict[str, list[str]] = field(default_factory=dict)  # tool -> the languages it runs in here
+    latex_prefix: str | None = None  # the prefix of the experiment's LaTeX value macros (default: from its name)
+    corpus_draw: dict | None = None  # how the corpus file was drawn: its `generated_at`, `params` and `stats`
 
     @property
     def expected_jobs(self) -> int:
@@ -253,6 +255,10 @@ def spec_from_dict(data: dict, *, base_dir: Path | None = None) -> ExperimentSpe
     if repetitions < 1:
         raise ExperimentError("repetitions must be >= 1")
     repos_raw = list(data.get("repos") or [])
+    corpus_draw = data.get("corpus_draw") if isinstance(data.get("corpus_draw"), dict) else None  # a record read again
+    latex_prefix = _opt_str(data.get("latex_prefix"))
+    if latex_prefix and not re.fullmatch(r"[A-Za-z]+", latex_prefix):
+        raise ExperimentError("'latex_prefix' must be letters only (it starts the names of LaTeX macros)")
     corpus_ref = data.get("corpus")
     if corpus_ref:
         corpus_path = Path(corpus_ref)
@@ -260,6 +266,8 @@ def spec_from_dict(data: dict, *, base_dir: Path | None = None) -> ExperimentSpe
             corpus_path = base_dir / corpus_path
         corpus = yaml.safe_load(corpus_path.read_text(encoding="utf-8")) or {}
         repos_raw = list(corpus.get("repos") or []) + repos_raw
+        if isinstance(corpus.get("stats"), dict):  # a drawn corpus: the record keeps how it was drawn
+            corpus_draw = {k: corpus[k] for k in ("generated_at", "params", "stats") if k in corpus}
     if not repos_raw:
         raise ExperimentError("experiment needs 'repos' or a 'corpus' file with repos")
     repos = [_as_repo_spec(r, base_dir=base_dir) for r in repos_raw]
@@ -284,6 +292,8 @@ def spec_from_dict(data: dict, *, base_dir: Path | None = None) -> ExperimentSpe
         description=str(data.get("description") or ""),
         mutation=mutation,
         tool_languages=tool_languages,
+        latex_prefix=latex_prefix,
+        corpus_draw=corpus_draw,
     )
 
 
@@ -1008,7 +1018,7 @@ def smallest_clean_corpus(
     where every supported tool's first run on the original is stored `ok`. One error, timeout or OOM kill, or a
     missing run, excludes the repository for every tool (listed under `excluded`). The repos keep their pinned
     commits, so the mutants are made on the code the corpus run scanned. A language comes from the last of `exp_dirs`
-    that holds repositories of it (a second draw of one language takes it over from the corpus run), and
+    that holds repositories of it (the run of a language's host sample takes it over from the corpus run), and
     `selected_from` names the experiment per language. `projection`: per tool the
     summed hours of its runs times `variants` (the runs a repository gets in the mutation experiment), over every
     repository and over the selection, so the length of a tool's lane with one container. `short`: every language
@@ -1077,9 +1087,11 @@ def spec_to_dict(spec: ExperimentSpec) -> dict:
     return {
         "name": spec.name,
         "description": spec.description,
+        **({"latex_prefix": spec.latex_prefix} if spec.latex_prefix else {}),
         "tools": list(spec.tools),
         "repetitions": spec.repetitions,
         **({"tool_languages": {t: list(ls) for t, ls in spec.tool_languages.items()}} if spec.tool_languages else {}),
+        **({"corpus_draw": spec.corpus_draw} if spec.corpus_draw else {}),
         "repos": [{k: v for k, v in asdict(r).items() if v not in (None, [], "")} for r in spec.repos],
         **({"mutation": spec.mutation.to_dict()} if spec.mutation is not None else {}),
     }

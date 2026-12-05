@@ -32,10 +32,11 @@ is pinned at the last commit of its default branch at or before `as_of` and chec
 exactly from frame, seed and exclusions, and a changed exclusion list changes only what it excludes: the next
 candidate of the cell moves up.
 
-A second draw from the same frame: `only` draws some of the languages and passes over the cells of the others in
-the same order, so every cell is gone through as in the full draw, and `snippet_libraries` adds one criterion: the
-repository declares the libraries its language's snippets need (mutation/catalog: pyca `cryptography` for Python),
-so that every snippet can be injected into it. Both are recorded in the corpus `params`, the check in the frame.
+A host sample from the same frame: `only` draws some of the languages and passes over the cells of the others in
+the same order, so every cell is gone through as in a draw of all languages, and `snippet_libraries` adds one
+criterion: the repository declares the libraries its language's snippets need (mutation/catalog: pyca
+`cryptography` for Python), so that every snippet can be injected into it. Both are recorded in the corpus `params`,
+the check in the frame.
 
 Repo size cap: the corpus never samples repos above CORPUS_MAX_REPO_SIZE_MB (default DEFAULT_MAX_REPO_SIZE_MB, below;
 GitHub's `size` is the packed repository size in KB). The cap is recorded in the corpus `params` and the search cells
@@ -502,7 +503,7 @@ def build_corpus(
     population, and the first `per_cell` candidates that pass the exclusions, the size cap and the crypto pre-filter
     (with `params.snippet_libraries` also the check for the snippets' libraries) are taken, so the sample is uniform
     over the eligible repos of the cell. With `params.only` the cells of the other languages are shuffled and passed
-    over, so a draw of one language goes through its cells in the order of the full draw. Exclusions default to
+    over, so a draw of one language goes through its cells in the order of a draw of all. Exclusions default to
     experiments/corpus/exclusions.yaml and the registry's `tailored_on`; every excluded candidate is listed
     with its reason.
     `status(language, picked, now)` follows the search (the CLI's progress line): `now` is the cell searched or the
@@ -583,7 +584,7 @@ def build_corpus(
             stats["requests"] += n_requests
             candidates.sort(key=lambda c: c["full_name"])  # the API's order varies; the seed decides the draw
             rng.shuffle(candidates)
-            if language not in drawn:  # shuffled all the same: the next cell's order is the full draw's
+            if language not in drawn:  # shuffled all the same: the next cell's order is that of a draw of all
                 if n_requests:
                     time.sleep(pause)
                 continue
