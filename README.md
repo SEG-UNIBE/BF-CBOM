@@ -364,9 +364,9 @@ By default the tools run in waves, with a memory budget made for a laptop ([how 
 | Experiment | What it scans | Time | Review |
 |---|---|---|---|
 | `bar-micro` | the 3 micro projects, with 14 workers | 1 min | [bar exam](docs/findings.md#bar-exam-bar-micro) |
-| `corpus-main` | 162 GitHub repositories, with 10 tools | 7.5 h | [corpus run](docs/findings.md#corpus-run-corpus-main) |
-| `mutation-main` | 90 repositories and their 2'693 mutants, with the same tools | 10.5 h | [mutation run](docs/findings.md#mutation-run-mutation-main) |
-| `stability-pilot` | 13 repositories, three times, with the same tools | 35 min | [repeated scans](docs/findings.md#repeated-scans-stability-pilot) |
+| `corpus-main` | 162 GitHub repositories, with 10 tools | 7.5 h | [corpus experiment](docs/findings.md#corpus-experiment-corpus-main) |
+| `mutation-main` | 90 repositories and their 2'693 mutants, with the same tools | 10.5 h | [mutation experiment](docs/findings.md#mutation-experiment-mutation-main) |
+| `stability-pilot` | 13 repositories, three times, with the same tools | 36 min | [repeated scans](docs/findings.md#repeated-scans-stability-pilot) |
 
 The commands, in order, are in the [experiment guide](experiments/README.md#reproducing-the-paper).
 
