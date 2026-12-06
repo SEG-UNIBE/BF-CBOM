@@ -6,13 +6,15 @@ about our own setup. The paper reports three experiments, each run once, on the 
 
 | Experiment | Run on | Review |
 |---|---|---|
-| `bar-micro`, the bar exam | 2026-12-03 | [Bar exam](#bar-exam-bar-micro-2026-12-03) |
-| `corpus-main`, the corpus run | 2026-12-03, on the corpus of 2026-11-18 | [Corpus run](#corpus-run-corpus-main-2026-12-03) |
-| `mutation-main`, the mutation run | 2026-12-03, on the 30 smallest clean repositories per language of `corpus-main` | [Mutation run](#mutation-run-mutation-main-2026-12-03) |
+| `bar-micro`, the bar exam | 2026-12-05 | [Bar exam](#bar-exam-bar-micro) |
+| `corpus-main`, the corpus run | 2026-12-05, on the corpus of 2026-11-18 | [Corpus run](#corpus-run-corpus-main) |
+| `mutation-main`, the mutation run | 2026-12-05 to 2026-12-06, on the 30 smallest clean repositories per language | [Mutation run](#mutation-run-mutation-main) |
 
-All three ran on the same build of BF-CBOM, `6f02ae65e08a`, which also wrote their reports. A fourth experiment on that
-build, `stability-pilot`, scans a small set three times: it is no result of the paper and backs its statement that
-repeated scans give the same output ([Repeated scans](#repeated-scans-stability-pilot-2026-12-04)).
+All three ran one after the other on the same build of BF-CBOM, `f09021d5273e`, which also wrote their reports. Two
+more runs are on that build and are no result of the paper. `corpus-pyca` scans Python's host sample and is part of
+selecting the mutation run's hosts ([Corpus run](#corpus-run-corpus-main)). `stability-pilot` scans a small set three
+times and backs the paper's statement that repeated scans give the same output
+([Repeated scans](#repeated-scans-stability-pilot)).
 
 Pilot runs on separate sets of repositories served to build the instrument. None of their results is a finding, and
 this file does not report them. Those repositories are excluded from the corpus
@@ -34,6 +36,10 @@ this file does not report them. Those repositories are excluded from the corpus
   `-t go`, since 13.x picks the language from the packages the BOM lists and skips its code analysis when none is
   listed. CipherRadar runs from a working directory outside the clone, so a `.cradar.yml` committed in a scanned
   repository cannot change the scan.
+- **CBOMkit runs as its server**, the tool's documented way: one server process takes all of CBOMkit's scans of a
+  run, with a Java heap of 16 GiB in a container of 20 GiB. A failed scan (the time limit, an error, a lost
+  connection) ends with a new server, so that it cannot go on beside the next scan. Between two scans that gave a
+  CBOM the server is never restarted.
 - **Memory limits differ per tool** (`memory_gb` in `common/tools.yaml`), each set above the peaks seen before the
   runs. An OOM kill counts as the tool's failure, and each review lists every run that reached its limit.
 - **A debug rerun diagnoses and never replaces.** A rerun with debug output explains an empty or a failed result.
@@ -42,9 +48,9 @@ this file does not report them. Those repositories are excluded from the corpus
   30 repositories with the smallest checkout among those where every supported tool's run was ok, Java's and Go's
   from `corpus-main` and Python's from `corpus-pyca`.
 
-## Bar exam (bar-micro, 2026-12-03)
+## Bar exam (bar-micro)
 - **Run.** 14 workers (13 tools, CBOMkit in both of its distributions) on the three micro projects, build
-  `6f02ae65e08a`, 42 runs in 36 s: 32 ok, 10 unsupported (the language is outside the tool's declared ones), none
+  `f09021d5273e`, 42 runs in 53 s: 32 ok, 10 unsupported (the language is outside the tool's declared ones), none
   failed. Every run recorded the version the registry names.
 - **Verdicts.** The bar is 7 of the 14 known calls in one language, counted leniently. 11 of the 14 pass. Ten pass
   in every language they were scored in. cdxgen passes in Go only: in Java it finds 0 calls, because its Java
@@ -93,12 +99,11 @@ this file does not report them. Those repositories are excluded from the corpus
   `generated_at`): every repository the frame has a check for keeps that commit and result, and a candidate the
   first draw never reached is pinned at its default branch's last commit at or before that moment and checked
   there. Same frame, same seed: the shuffle of every cell is the one of 2026-10-30.
-- **Result.** Exactly the two repositories left, and the next candidates of their cells moved up, both in the cell
-  of 2'000 stars or more and 3'000 to 30'000 KiB: in Java `bethington/ghidra-mcp` (branch `dev`, commit
-  `f86152842c81`, 6'014 stars, JCA) and in Python `rust-lang/this-week-in-rust` (commit `cc58c5660ecf`, 2'654 stars, pyca and other). Both
-  passed the crypto pre-filter at the first try. The other 160 repositories are identical in every field, in the
-  same order, 54 per language as before. The nested draws pc1 to pc5 were redrawn the same way and carry pc6's
-  commits.
+- **Result.** Exactly the two repositories left, and the next candidates of their cells moved up, both in the cell of
+  2'000 stars or more and 3'000 to 30'000 KiB: in Java `bethington/ghidra-mcp` (branch `dev`, commit `f86152842c81`,
+  6'014 stars, JCA) and in Python `rust-lang/this-week-in-rust` (commit `cc58c5660ecf`, 2'654 stars, pyca and other).
+  Both passed the crypto pre-filter at the first try. The other 160 repositories are identical in every field, in the
+  same order, 54 per language as before. The nested draws pc1 to pc5 were redrawn the same way and carry pc6's commits.
 - **Checked.** With the exclusions of 2026-10-30 the frozen redraw gives the corpus file of that day exactly, without
   a request. A test replays the committed pc6 from the zipped frame, the seed and the exclusions
   (`tests/test_corpus.py`).
@@ -107,55 +112,67 @@ this file does not report them. Those repositories are excluded from the corpus
   repository would have been dropped as free of cryptography. The draw of 2026-10-30 ran in the runner and is not
   affected. The check refuses a git that cannot read its patterns.
 
-## Corpus run (corpus-main, 2026-12-03)
-- **Run.** The 10 tools on the 162 repositories, 54 per language, in one wave without replicas, in 6 h 48 min. Of
+## Corpus run (corpus-main)
+- **Run.** The 10 tools on the 162 repositories, 54 per language, in one wave without replicas, in 7 h 25 min. Of
   the 1'620 pairs of a tool and a repository, 486 are unsupported (the language is outside the tool's) and 1'134
-  are scans: 6 tools scan Java, 7 Python and 8 Go. 1'120 scans gave a CBOM, 9 ended in an error and 5 at the
-  one-hour limit. The scans sum to 15.7 tool-hours, and CBOMkit's queue, 6.7 h, sets the run's length. Every run
+  are scans: 6 tools scan Java, 7 Python and 8 Go. 1'119 scans gave a CBOM, 9 ended in an error and 6 at the
+  one-hour limit. The scans sum to 17.2 tool-hours, and CBOMkit's queue, 7.4 h, sets the run's length. Every run
   recorded the version the registry names.
 - **Failures, all the tools' own.** CBOMkit ends with a parse error on 6 Python repositories (ASPP/pelita,
   Blizaine/Maestro, PancrePal-xiaoyibao/PancrePal-xiaoyibao, QingyangZhang/EMPO, jeshraghian/snntorch,
-  real-stanford/universal_manipulation_interface) and reaches the hour on 4 (badvision/lawless-legends,
-  OctoGramApp/OctoGram, hashicorp/terraform-provider-azuread, Gaurav-Gosain/tuios). CipherRadar's Java pass crashes
-  on 3 (`java.resolveFirstArg`: Tencent/TencentKona-11, google/j2objc, yuchuangu85/Android_Framework_Source), and
-  it reaches the hour on OctoGram.
-- **CBOMkit's timeouts vary at the margin.** In an earlier run of the same experiment (2026-11-19) it finished
-  lawless-legends after 54 minutes and reached the hour on stanfordnlp/CoreNLP, which now took 25 minutes. Each of the
-  two holds one cryptographic asset. Every other scan ended with the same status in both runs.
+  real-stanford/universal_manipulation_interface) and reaches the hour on 5 (badvision/lawless-legends,
+  OctoGramApp/OctoGram, stanfordnlp/CoreNLP, hashicorp/terraform-provider-azuread, Gaurav-Gosain/tuios).
+  CipherRadar's Java pass crashes on 3 (`java.resolveFirstArg`: Tencent/TencentKona-11, google/j2objc,
+  yuchuangu85/Android_Framework_Source), and it reaches the hour on OctoGram.
+- **CBOMkit's timeouts vary at the margin.** stanfordnlp/CoreNLP reached the hour here. In a run of the same experiment
+  on an earlier build (`6f02ae65e08a`, 2026-12-03) CBOMkit finished it after 25 minutes, with one cryptographic asset.
+  Every other scan ended with the same status in both runs.
 - **Memory.** No run was OOM-killed. One counts events at its limit and finished: CBOMkit on
-  ossf/malicious-packages, with a working set of 18.1 of 20 GiB. The other highest peaks are cdxgen's 18.7 of 24 GiB
-  (guardian-nexus/AuditKit-Community-Edition), CipherRadar's 11.0 of 16 (OctoGram, the scan that reached the hour) and
-  xgrep's 6.7 of 8. The VM peaked at 44.1 of 121.5 GiB.
-- **As shipped.** CBOMkit reports no cryptography in 43 of its 48 completed Python scans, since it covers pyca
-  only. CipherRadar's 1'289 `unread` places lie inside archives (`<archive>!/<path>`, JAR and ZIP files), which a
-  checkout does not unpack. 295'188 of CryptoScan's 410'230 records come from ossf/malicious-packages, a repository
-  of OSV data files.
+  ossf/malicious-packages, with a working set of 18.2 of 20 GiB. The other highest peaks are cdxgen's 19.1 of 24 GiB
+  (guardian-nexus/AuditKit-Community-Edition), CipherRadar's 11.2 of 16 (OctoGram, the scan that reached the hour) and
+  xgrep's 6.8 of 8. The VM peaked at 45.5 of 121.5 GiB.
+- **As shipped.** CBOMkit reports no cryptography in 43 of its 48 completed Python scans, since it covers pyca only.
+  1'298 of CipherRadar's records name a file that is not in the checkout, and all of them lie inside archives
+  (`<archive>!/<path>`, JAR and ZIP files), which a checkout does not unpack. 295'188 of CryptoScan's 410'230 records
+  come from ossf/malicious-packages, a repository of OSV data files.
 - **cdxgen in Go.** It reports no cryptography in 5 repositories where six or seven other tools do
   ([below](#cdxgen-reads-one-go-module)).
-- **The mutation run's selection.** 13 repositories have a failed scan (6 Python, 5 Java, 2 Go), which leaves 48,
-  49 and 52 clean ones. Java's and Go's 30 smallest checkouts are hosts of the mutation run.
+- **The mutation run's selection.** 14 repositories have a failed scan (6 Python, 6 Java, 2 Go), which leaves 48,
+  48 and 52 clean ones. Java's and Go's 30 smallest checkouts are hosts of the mutation run.
 - **Python's hosts come from a sample of their own.** 8 of Python's 15 snippets call pyca `cryptography`, a snippet
   goes only into a project that declares its library, and 8 of the 54 Python repositories here declare it, 4 of
   them among the 30 smallest clean ones. The host sample is drawn from the same frame in the same way (seed, order
   and checks) and keeps only the repositories that declare it: 54 of 858 candidates gone through, 6 per cell, with
-  those 8 among them. Scanned with every tool (`corpus-pyca`, 49 min), 376 of its 378 scans gave a CBOM, and
+  those 8 among them. Scanned with every tool (`corpus-pyca`, 44 min), 376 of its 378 scans gave a CBOM, and
   CBOMkit ended with a parse error on 2 repositories (HazyResearch/minions,
   PancrePal-xiaoyibao/PancrePal-xiaoyibao), which leaves 52 clean ones. The 30 smallest checkouts are Python's
   hosts, 4 of them also in `corpus-main`. The selection of all three languages is
   `experiments/corpus/mutation-main.yaml`.
 
-## Mutation run (mutation-main, 2026-12-03)
-- **Run.** 90 repositories, 30 per language, each in 31 variants: the original, 15 with an injected call and 15
-  with an injected decoy. That is 2'700 mutants, 1'350 calls and 1'350 decoys, from the catalog versions
-  `2026-12-03.1` (Java) and `2026-10-29.1` (Python and Go). All of them can be made again, identically
-  (`make experiment-verify-mutants NAME=mutation-main`).
-  Of the 27'900 pairs of a tool and a variant, 8'370 are unsupported and 19'530 are scans, and every scan gave a
-  CBOM. The run took 10 h 04 min and 53.0 tool-hours, the longest queue being CipherRadar's (9.7 h). The VM peaked
-  at 31.1 of 121.5 GiB.
-- **Memory.** No scan failed and none was OOM-killed. 44 scans count events at their limit and finished. CBOMkit's
-  32 are on two repositories (CloudNetService/CloudNet, runfinch/finch), with a working set of up to 18.5 of 20 GiB.
-  cdxgen's 12 are on two Go repositories (googleapis/gapic-showcase, turbot/steampipe), with a working set of 6.8 to
-  11.5 of 24 GiB.
+## Mutation run (mutation-main)
+- **Run.** 90 repositories, 30 per language, each in up to 31 variants: the original, 15 with an injected call and
+  15 with an injected decoy. A decoy kind goes into a host function once, and UlionTse/translators has one function
+  that can host, so it takes 8 of its 15 decoys. That is 2'693 mutants, 1'350 calls and 1'343 decoys, from the
+  catalog versions `2026-12-03.1` (Java) and `2026-10-29.1` (Python and Go). All of them can be made again,
+  identically (`make experiment-verify-mutants NAME=mutation-main`).
+  Of the 27'830 pairs of a tool and a variant, 8'349 are unsupported and 19'481 are scans. 19'480 scans gave a CBOM
+  and one failed. The run took 10 h 28 min and 56.4 tool-hours, the longest queue being CipherRadar's (10.3 h). The
+  VM peaked at 33.1 of 121.5 GiB.
+- **CBOMkit's server ran out of heap once.** One server process takes CBOMkit's 2'783 scans ([How the runs are
+  made](#how-the-runs-are-made)). Scan 611 in the order they started, a decoy variant of the Python host
+  Ciiceronee/Ciiceronee, failed: the server ended with an OutOfMemoryError at its 16 GiB heap (`backend_oom`). The
+  container had stood at 16 GiB or more since scan 225. Over the 21 variants of that repository before the failed one, a
+  scan's time rose from 16 s to 142 s and its CPU use from 7 to 34 busy cores, and the failed scan ended after 159 s.
+  With the new server the repository's last 9 variants took 14 to 24 s at a working set of 3.6 to 5.2 GiB, and the 2'172
+  scans after the failure stayed between 3.6 and 10.8 GiB. So the memory a CBOMkit scan needs depends on the scans its
+  server took before. What the server keeps is not established: no heap profile was taken. The failure follows the order
+  of the scans: a run of the same experiment on the build before (`7597450098bf`, 2026-12-04), with the same hosts,
+  mutants and order, failed in the same repository four scans later. The scan stays failed and changes no score, since
+  442 of CBOMkit's 443 Python decoys are judged. A new server for every repository would avoid the failure, hide this
+  behavior and change CBOMkit's scan times.
+- **Memory.** No scan was OOM-killed. 19 scans count events at their limit and finished. CBOMkit's 5 are on
+  CloudNetService/CloudNet, with a working set of 17.9 of 20 GiB. cdxgen's 14 are on two Go repositories
+  (googleapis/gapic-showcase, turbot/steampipe), with a working set of 7.2 to 12.0 of 24 GiB.
   The limit also counts the container's file cache, which the kernel reclaims first, so cdxgen's events are cache
   reclaim.
 - **The hit rule.** An injected call counts as detected when the tool reports its algorithm
@@ -164,36 +181,50 @@ this file does not report them. Those repositories are excluded from the corpus
   loses the tools that put the record on another statement of the snippet (`cipher.NewGCM` four lines below
   `aes.NewCipher`): xgrep 0.70 against 0.94, CBOMkit 0.63 against 0.83, CipherRadar 0.63 against 0.72, pqcheck 0.65
   against 0.72, every other Go tool within 0.03. In Java and Python both readings give the same recall.
-- **Scores.** F1 ranges from 0.07 (CBOMkit in Python) to 1.00 (xgrep in Python): xgrep 0.97 to 1.00, SCANOSS 0.99
-  (Go), CBOMkit 0.95 (Java) and 0.91 (Go). Precision is 1.00 for every tool but two. CipherRadar (0.75 to 0.80)
-  reports the algorithms named in comments and log messages, 109 to 111 of the 110 to 111 such decoys per language,
-  and no other decoy kind. CryptobomForge (0.99) has one hit, and it is no report on the decoy: its records carry
-  CodeQL's context window, the finding ±2 lines, and a hex-constant decoy inserted two lines above a SHA-256 call
-  becomes the first line of that call's window.
+- **Scores.** F1 ranges from 0.46 (CBOMkit in Python) to 0.99 (xgrep in Java and Python, SCANOSS in Go): xgrep 0.97
+  to 0.99, CBOMkit 0.95 (Java) and 0.91 (Go). Precision is 1.00 for every tool but two. CipherRadar (0.75 to 0.78)
+  reports the algorithms named in comments and log messages, 110 to 112 of the 111 to 114 such decoys per language,
+  and no other decoy kind. CryptobomForge (0.98) has four hits in Python, and none is a report on the decoy: its
+  records carry CodeQL's context window, the finding ±2 lines, and a decoy inserted next to a call lies in that
+  call's window.
 - **Changes off the edit.** Only two tools report anything new outside the inserted lines. xgrep does in 0.02
-  (Java), 0.10 (Python) and 0.11 (Go) of its mutants: the injected algorithm again at the callers of the host
-  function ("resolved via wrapper"), at up to 114 places in one mutant, as on the micro projects. Q-DARPAN does in
-  0.04 of its Go mutants: it reports the added import on the `import (` line, a few lines above the inserted one.
-- **Python's snippet mix.** 4 of the 30 Python repositories declare `cryptography`, so 418 of the 450 Python calls
-  are the seven standard-library snippets (hashlib, hmac, PBKDF2, ssl). CBOMkit covers pyca only and finds 16 of
-  the 32 pyca calls, a recall of 0.04.
+  (Java), 0.08 (Python) and 0.11 (Go) of its mutants: the injected algorithm again at the callers of the host
+  function ("resolved via wrapper"), at up to 114 places in one mutant, as on the micro projects. 13 of its 74
+  Python mutants with such changes are no effect of the edit: they are the scans of William-Lu-stack/Flawless in
+  which xgrep reports 25 places more ([Repeated scans](#repeated-scans-stability-pilot)). Q-DARPAN does in 0.04 of
+  its Go mutants: it reports the added import on the `import (` line, a few lines above the inserted one.
+- **Python's snippets.** 8 of Python's 15 snippets call pyca `cryptography` and 7 the standard library (hashlib,
+  hmac, PBKDF2, ssl). Every Python host declares `cryptography`, so each of the 15 snippets is injected into each
+  of the 30 hosts.
+- **CBOMkit in Python follows the project layout.** Its recall is 0.30. It finds none of the 210 calls of the seven
+  standard-library snippets, since it covers pyca only, and none of the 30 RSA-OAEP calls. Of the 210 calls of the
+  other seven pyca snippets it finds 135: all 126 in a file below a directory with a `pyproject.toml`, `setup.py`
+  or `setup.cfg`, and 9 of the 84 elsewhere (7 in a file at the root of spyboy-productions/CloakQuest3r, 2 in
+  thewhiteh4t/FinalRecon). In 10 of the 30 hosts it finds no call at all. This reading comes from the hosts' file
+  trees at their pinned commits and CBOMkit's results. Neither CBOMkit's source nor a debug scan confirms it. The
+  worker scans the repository root, as for every tool.
+- **Calls no tool finds.** 12 of the 1'350 calls are found by no tool of their language: in Python 5 of the 8
+  indirect Ed25519 signatures and 1 of the 10 direct RSA-OAEP calls, in Go 6 of the 9 indirect 3DES-CBC calls. The
+  indirect Ed25519 signature is missed by xgrep, CipherRadar and securin-xbom in all 8 repositories that have it
+  (22 of 30 each). 41 pairs of a tool and a snippet differ by 0.5 or more in recall between two styles.
 - **Intervals of width 0.** CipherRadar and securin-xbom find the same number of Java calls in every repository (13
-  and 8 of the 15), so their interval over repositories collapses. CryptoScan comes close: it misses the same three
-  snippets everywhere and one TLS call in one repository. The snippets are a fixed set and not a sample: the interval
-  measures the effect of the host code, which is all but none for these three.
+  and 8 of the 15), and CryptoScan the same number of Python calls (12), so their interval over repositories
+  collapses. CryptoScan comes close in Java: it misses the same three snippets everywhere and one TLS call in one
+  repository. The snippets are a fixed set and not a sample: the interval measures the effect of the host code,
+  which is all but none for these.
 - **Insertion styles and snippets.** Each call gets its style by the draw, so a tool that never finds a snippet has a
   lower recall in the style that snippet landed in more often. CryptoScan's Java recall is 0.74 direct, 0.81 in a
   wrapper and 0.85 indirect, and 0.99 to 1.00 in all three without the snippets it never finds.
-- **CBOMkit's low repositories.** It finds 0 of 15 calls in google/copybara (a Bazel project) and in
+- **CBOMkit's low repositories in Java.** It finds 0 of 15 calls in google/copybara (a Bazel project) and in
   jakgor471/BSPEntSpy and 8 in heroku/webapp-runner: it indexes a directory as a module only with a build file and
   a `src/` directory ([How the runs are made](#how-the-runs-are-made)).
 - **cdxgen in Go.** 35 of the 450 injected Go calls sit in modules it does not read
   ([below](#cdxgen-reads-one-go-module)).
 
-## Repeated scans (stability-pilot, 2026-12-04)
+## Repeated scans (stability-pilot)
 - **Run.** The 10 tools, three times each, on 13 repositories: the three micro projects and ten pilot
   repositories (4 Go, 3 Python, 2 Java, 2 C, one TypeScript and one JavaScript). 234 scans, every one with a CBOM,
-  in 38 min on build `6f02ae65e08a`, without replicas.
+  in 36 min on build `f09021d5273e`, without replicas.
 - **Result.** 78 pairs of a tool and a repository have three scans each. In every pair the three scans report the
   same findings: their records agree in asset type, algorithm, parameters, file and line, record for record. The
   CBOM files themselves are never identical byte for byte. They differ in what a run generates: the order of the
@@ -201,6 +232,18 @@ this file does not report them. Those repositories are excluded from the corpus
   location strings.
 - **Scope.** The check covers 13 repositories and three repetitions, and four of its repositories are outside
   the paper's languages. The paper's three experiments each ran once.
+- **Outside this set, a few scans of one input differ.** Two runs of an experiment on different builds scan the
+  same commits with the same tool versions, so they show it.
+  - The host sample (`corpus-pyca`, also run on build `e31726472267`, 2026-12-04): all 33'704 records are the same.
+  - The corpus run (also run on build `6f02ae65e08a`, 2026-12-03): 5 of the 1'119 scans count other numbers of
+    cryptographic assets. securin-xbom has one more on three repositories (Blizaine/Maestro, OctoGramApp/OctoGram,
+    tinystruct/tinystruct), xgrep four fewer on OctoGramApp/OctoGram and pqcheck one fewer on pdfcpu/pdfcpu.
+  - The mutation run (also run on build `7597450098bf`, 2026-12-04): of the 25'129 records on the 90 originals, one of
+    securin-xbom differs (tinystruct/tinystruct). xgrep's scans of William-Lu-stack/Flawless come in two versions:
+    13 of the 30 mutants, 8 of them decoys, carry 25 SHA-256 places more in `backend/app/application.py`, a file of
+    more than 20'000 lines (7 calls of `hashlib.sha256` and 18 callers of functions that hold one), and the
+    original and the other 17 mutants do not. Which variants carry them differs between the two runs, in 14 of
+    the 30.
 
 ## cdxgen reads one Go module
 A Go repository can hold several modules, each a folder with its own `go.mod`. cdxgen's dependency inventory covers
@@ -222,14 +265,13 @@ The debug runs diagnose and replace no result.
   paths): of the 54 Go repositories, 27 are one root module, 18 have a root module and nested ones, and 9 have no
   root module. Of those 9, 4 hold one module in a subfolder and 5 hold several, and one has a `go.work` at the root
   (sigstore/scaffolding).
-- **In the corpus run.** In the 18 repositories with a root module and nested ones, every algorithm cdxgen locates
-  lies in the root module. The other seven Go tools report 2'439 algorithm records in files of the nested modules,
-  in 10 of the 18 repositories, which is 6 % of their 42'378 records in Go files. Without a root module cdxgen does
-  report from the modules below, in riffpad/riffpad from three of them. It reports no cryptography in 5
-  repositories where six or seven other tools report 76 of the corpus's 453 Go items: imulab/go-scim and
-  sigstore/scaffolding (above), ovn-kubernetes/ovn-kubernetes (four modules, none at the root), and
-  gardener/gardener and Gaurav-Gosain/tuios, which have a root module, nested ones and a `go.work`. The debug runs
-  do not cover the last three.
+- **In the corpus run.** In the 18 repositories with a root module and nested ones, every algorithm cdxgen locates lies
+  in the root module. The other seven Go tools report 2'451 records in Go files of the nested modules, in 10 of the 18
+  repositories, which is 6 % of their 42'564 records in the corpus's Go files. Without a root module cdxgen does report
+  from the modules below, in riffpad/riffpad from three of them. It reports no cryptography in 5 repositories where six
+  or seven other tools report 76 of the corpus's 453 Go items: imulab/go-scim and sigstore/scaffolding (above),
+  ovn-kubernetes/ovn-kubernetes (four modules, none at the root), and gardener/gardener and Gaurav-Gosain/tuios, which
+  have a root module, nested ones and a `go.work`. The debug runs do not cover the last three.
 - **In the mutation run.** 35 of the 450 injected Go calls sit in modules cdxgen does not read: 20 in nested
   modules below a root module (imulab/go-scim 14, reugn/go-streams 5, go-gorm/gen 1) and the 15 of
   sigstore/scaffolding. cdxgen finds none of them, while the other seven Go tools find 66 to 97 % of them. Of the

@@ -356,17 +356,17 @@ make board                                       # watch it from a second termin
 make experiment-export NAME=bar-micro            # -> experiments/results/bar-micro.zip
 ```
 
-Unzip the export, open `bar-micro/_ANALYSIS/_SUMMARY.md` and compare its verdicts with those of [the paper's run](docs/findings.md#bar-exam-bar-micro-2026-12-03).
+Unzip the export, open `bar-micro/_ANALYSIS/_SUMMARY.md` and compare its verdicts with those of [the paper's run](docs/findings.md#bar-exam-bar-micro).
 By default the tools run in waves, with a memory budget made for a laptop ([how to change it](experiments/README.md#parallelism-and-memory)).
 
 **Then the paper's experiments.** They ran on a VM with 64 CPUs and 121.5 GiB of memory:
 
 | Experiment | What it scans | Time | Review |
 |---|---|---|---|
-| `bar-micro` | the 3 micro projects, with 14 workers | 1 min | [bar exam](docs/findings.md#bar-exam-bar-micro-2026-12-03) |
-| `corpus-main` | 162 GitHub repositories, with 10 tools | 7 h | [corpus run](docs/findings.md#corpus-run-corpus-main-2026-12-03) |
-| `mutation-main` | 90 of them and their 2'700 mutants, with the same tools | 10 h | [mutation run](docs/findings.md#mutation-run-mutation-main-2026-12-03) |
-| `stability-pilot` | 13 repositories, three times, with the same tools | 40 min | [repeated scans](docs/findings.md#repeated-scans-stability-pilot-2026-12-04) |
+| `bar-micro` | the 3 micro projects, with 14 workers | 1 min | [bar exam](docs/findings.md#bar-exam-bar-micro) |
+| `corpus-main` | 162 GitHub repositories, with 10 tools | 7.5 h | [corpus run](docs/findings.md#corpus-run-corpus-main) |
+| `mutation-main` | 90 repositories and their 2'693 mutants, with the same tools | 10.5 h | [mutation run](docs/findings.md#mutation-run-mutation-main) |
+| `stability-pilot` | 13 repositories, three times, with the same tools | 35 min | [repeated scans](docs/findings.md#repeated-scans-stability-pilot) |
 
 The commands, in order, are in the [experiment guide](experiments/README.md#reproducing-the-paper).
 

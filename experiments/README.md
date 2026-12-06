@@ -172,10 +172,10 @@ the VM (the tools' memory caps alone sum to 94 GiB, see
 ```sh
 make up-prod NO_BOARD=1
 make experiment EXP=experiments/bar-micro.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"        # ~1 min
-make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7 h
-make experiment EXP=experiments/corpus-pyca.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~50 min
-make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10 h
-make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~40 min
+make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7.5 h
+make experiment EXP=experiments/corpus-pyca.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~45 min
+make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10.5 h
+make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~35 min
 make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g   # ~50 min, 4 GB unzipped
 make experiment-verify-mutants NAME=mutation-main
 ```
