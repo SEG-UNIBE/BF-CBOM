@@ -359,7 +359,7 @@ make experiment-export NAME=bar-micro            # -> experiments/results/bar-mi
 Unzip the export, open `bar-micro/_ANALYSIS/_SUMMARY.md` and compare its verdicts with those of [the paper's run](docs/findings.md#bar-exam-bar-micro).
 By default the tools run in waves, with a memory budget made for a laptop ([how to change it](experiments/README.md#parallelism-and-memory)).
 
-**Then the paper's experiments.** They ran on a VM with 64 CPUs and 121.5 GiB of memory:
+**Then the paper's experiments.** They ran on a VM with 64 CPUs and 128 GiB of memory, of which the system reports 121.5 GiB:
 
 | Experiment | What it scans | Time | Review |
 |---|---|---|---|

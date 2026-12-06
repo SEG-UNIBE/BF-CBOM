@@ -7,7 +7,7 @@ How to run BF-CBOM's batch experiments and what they produce.
   the host.
 - Every command that runs or builds an experiment runs inside the `runner` container through `make`, never through
   plain `docker compose`. An exported copy can also be analyzed on the host (`uv run bf-cbom analysis ...`, below).
-- *The VM* is the host of the paper's runs, with 64 CPUs and 121.5 GiB of RAM.
+- *The VM* is the host of the paper's runs, with 64 CPUs and 128 GiB of RAM, of which the system reports 121.5 GiB.
 
 ```
 experiments/
