@@ -124,9 +124,6 @@ this file does not report them. Those repositories are excluded from the corpus
   OctoGramApp/OctoGram, stanfordnlp/CoreNLP, hashicorp/terraform-provider-azuread, Gaurav-Gosain/tuios).
   CipherRadar's Java pass crashes on 3 (`java.resolveFirstArg`: Tencent/TencentKona-11, google/j2objc,
   yuchuangu85/Android_Framework_Source), and it reaches the hour on OctoGram.
-- **CBOMkit's timeouts vary at the margin.** stanfordnlp/CoreNLP reached the hour here. In a run of the same experiment
-  on an earlier build (`6f02ae65e08a`, 2026-12-03) CBOMkit finished it after 25 minutes, with one cryptographic asset.
-  Every other scan ended with the same status in both runs.
 - **Memory.** No run was OOM-killed. One counts events at its limit and finished: CBOMkit on
   ossf/malicious-packages, with a working set of 18.2 of 20 GiB. The other highest peaks are cdxgen's 19.1 of 24 GiB
   (guardian-nexus/AuditKit-Community-Edition), CipherRadar's 11.2 of 16 (OctoGram, the scan that reached the hour) and
@@ -165,11 +162,9 @@ this file does not report them. Those repositories are excluded from the corpus
   scan's time rose from 16 s to 142 s and its CPU use from 7 to 34 busy cores, and the failed scan ended after 159 s.
   With the new server the repository's last 9 variants took 14 to 24 s at a working set of 3.6 to 5.2 GiB, and the 2'172
   scans after the failure stayed between 3.6 and 10.8 GiB. So the memory a CBOMkit scan needs depends on the scans its
-  server took before. What the server keeps is not established: no heap profile was taken. The failure follows the order
-  of the scans: a run of the same experiment on the build before (`7597450098bf`, 2026-12-04), with the same hosts,
-  mutants and order, failed in the same repository four scans later. The scan stays failed and changes no score, since
-  442 of CBOMkit's 443 Python decoys are judged. A new server for every repository would avoid the failure, hide this
-  behavior and change CBOMkit's scan times.
+  server took before. What the server keeps is not established: no heap profile was taken. The scan stays failed and
+  changes no score, since 442 of CBOMkit's 443 Python decoys are judged. A new server for every repository would
+  avoid the failure, hide this behavior and change CBOMkit's scan times.
 - **Memory.** No scan was OOM-killed. 19 scans count events at their limit and finished. CBOMkit's 5 are on
   CloudNetService/CloudNet, with a working set of 17.9 of 20 GiB. cdxgen's 14 are on two Go repositories
   (googleapis/gapic-showcase, turbot/steampipe), with a working set of 7.2 to 12.0 of 24 GiB.
@@ -190,9 +185,12 @@ this file does not report them. Those repositories are excluded from the corpus
 - **Changes off the edit.** Only two tools report anything new outside the inserted lines. xgrep does in 0.02
   (Java), 0.08 (Python) and 0.11 (Go) of its mutants: the injected algorithm again at the callers of the host
   function ("resolved via wrapper"), at up to 114 places in one mutant, as on the micro projects. 13 of its 74
-  Python mutants with such changes are no effect of the edit: they are the scans of William-Lu-stack/Flawless in
-  which xgrep reports 25 places more ([Repeated scans](#repeated-scans-stability-pilot)). Q-DARPAN does in 0.04 of
-  its Go mutants: it reports the added import on the `import (` line, a few lines above the inserted one.
+  Python mutants with such changes are no effect of the edit. They are mutants of William-Lu-stack/Flawless, 8 of
+  them decoys, in which xgrep reports 25 SHA-256 places more than in the original, all in
+  `backend/app/application.py`, a file of more than 20'000 lines (7 calls of `hashlib.sha256` and 18 callers of
+  functions that hold one). A decoy adds no such call, and of the two CRC32, hex-constant and log-message decoys of
+  that host one carries the 25 places and the other does not. Q-DARPAN does in 0.04 of its Go mutants: it reports
+  the added import on the `import (` line, a few lines above the inserted one.
 - **Python's snippets.** 8 of Python's 15 snippets call pyca `cryptography` and 7 the standard library (hashlib,
   hmac, PBKDF2, ssl). Every Python host declares `cryptography`, so each of the 15 snippets is injected into each
   of the 30 hosts.
@@ -232,18 +230,6 @@ this file does not report them. Those repositories are excluded from the corpus
   location strings.
 - **Scope.** The check covers 13 repositories and three repetitions, and four of its repositories are outside
   the paper's languages. The paper's three experiments each ran once.
-- **Outside this set, a few scans of one input differ.** Two runs of an experiment on different builds scan the
-  same commits with the same tool versions, so they show it.
-  - The host sample (`corpus-pyca`, also run on build `e31726472267`, 2026-12-04): all 33'704 records are the same.
-  - The corpus run (also run on build `6f02ae65e08a`, 2026-12-03): 5 of the 1'119 scans count other numbers of
-    cryptographic assets. securin-xbom has one more on three repositories (Blizaine/Maestro, OctoGramApp/OctoGram,
-    tinystruct/tinystruct), xgrep four fewer on OctoGramApp/OctoGram and pqcheck one fewer on pdfcpu/pdfcpu.
-  - The mutation run (also run on build `7597450098bf`, 2026-12-04): of the 25'129 records on the 90 originals, one of
-    securin-xbom differs (tinystruct/tinystruct). xgrep's scans of William-Lu-stack/Flawless come in two versions:
-    13 of the 30 mutants, 8 of them decoys, carry 25 SHA-256 places more in `backend/app/application.py`, a file of
-    more than 20'000 lines (7 calls of `hashlib.sha256` and 18 callers of functions that hold one), and the
-    original and the other 17 mutants do not. Which variants carry them differs between the two runs, in 14 of
-    the 30.
 
 ## cdxgen reads one Go module
 A Go repository can hold several modules, each a folder with its own `go.mod`. cdxgen's dependency inventory covers
