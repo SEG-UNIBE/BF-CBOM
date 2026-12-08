@@ -51,8 +51,9 @@ SCORE_COLUMNS = [
     "rank", "ds_support",
     "ds_sensitivity", "ds_specificity",
 ]  # fmt: skip
-LOO_COLUMNS = ["dimension", "level", "left_out", "kendall_tau", "ranking"]
-GROUPING_COLUMNS = ["dimension", "level", "grouping", "voter_groups", "ranked", "kendall_tau", "ranking"]
+LOO_COLUMNS = ["dimension", "level", "left_out", "kendall_tau", "rate_change", "rate_change_tool", "ranking"]
+GROUPING_COLUMNS = ["dimension", "level", "grouping", "voter_groups", "ranked", "kendall_tau", "rate_change",
+                    "rate_change_tool", "ranking"]  # fmt: skip
 
 AgreeSet = dict[str, set]  # tool -> the items it reports inside one group (a cluster, or a call-site group)
 
@@ -346,24 +347,35 @@ def spearman(a: dict[str, float], b: dict[str, float]) -> float | None:
     return cov / (va * vb) ** 0.5
 
 
+def largest_rate_change(base: dict[str, list[float]], other: dict[str, list[float]]) -> tuple[float | None, str | None]:
+    """The largest change of a tool's confirmation rate (the mean of its per-repository rates) from `base` to
+    `other`, with its sign, and that tool, among the tools with a rate in both: what a check moves in the rate
+    itself, next to what it moves in the order."""
+    changes = [(macro(other[t]) - macro(base[t]), t) for t in sorted(base) if base[t] and other.get(t)]
+    if not changes:
+        return None, None
+    return max(changes, key=lambda c: abs(c[0]))
+
+
 def leave_one_out(obs: Observations, dim: str, *, min_repos: int = MIN_REPOS, min_items: int = MIN_ITEMS) -> list[dict]:
-    """Rankings without each voter group and their Kendall tau against the full ranking."""
-    full = ranking(repo_rates(obs, dim), confirmation(obs, dim), min_repos=min_repos, min_items=min_items)
+    """Rankings without each voter group and their Kendall tau against the full ranking, with the largest change of
+    a remaining tool's confirmation rate."""
+    rates = repo_rates(obs, dim)
+    full = ranking(rates, confirmation(obs, dim), min_repos=min_repos, min_items=min_items)
     rows = []
     for voter in sorted({obs.voter(t) for t in obs.tools}):
         reduced = obs.without(voter, dim)
-        order = ranking(
-            repo_rates(reduced, dim),
-            confirmation(reduced, dim),
-            min_repos=min_repos,
-            min_items=min_items,
-        )
+        reduced_rates = repo_rates(reduced, dim)
+        order = ranking(reduced_rates, confirmation(reduced, dim), min_repos=min_repos, min_items=min_items)
+        change, tool = largest_rate_change(rates, reduced_rates)
         rows.append(
             {
                 "dimension": dim,
                 "level": obs.level,
                 "left_out": voter,
                 "kendall_tau": kendall_tau([t for t in full if obs.voter(t) != voter], order),
+                "rate_change": change,
+                "rate_change_tool": tool,
                 "ranking": order,
             }
         )
@@ -388,23 +400,26 @@ def same_grouping(a: dict[str, str], b: dict[str, str], tools: Iterable[str]) ->
 def grouping_rows(
     by_grouping: dict[str, Observations], *, min_repos: int = MIN_REPOS, min_items: int = MIN_ITEMS
 ) -> list[dict]:
-    """The ranking per dimension under each voter grouping (the sensitivity check of the voter groups) and its
-    Kendall tau against the first grouping's (the declared one). The matcher's groups are the same under every
-    grouping; only who may confirm whom changes, so a different ranking is the grouping's effect alone."""
+    """The ranking per dimension under each voter grouping (the sensitivity check of the voter groups), its Kendall
+    tau against the first grouping's (the declared one) and the largest change of a tool's confirmation rate against
+    it. The matcher's groups are the same under every grouping; only who may confirm whom changes, so a different
+    ranking or rate is the grouping's effect alone."""
     names = list(by_grouping)
     rows = []
     for dim in DIMS:
-        orders = {}
+        orders, rates = {}, {}
         for name, obs in by_grouping.items():
             pooled = confirmation(obs, dim)
             if any(n for n, _, _ in pooled.values()):
-                orders[name] = ranking(repo_rates(obs, dim), pooled, min_repos=min_repos, min_items=min_items)
+                rates[name] = repo_rates(obs, dim)
+                orders[name] = ranking(rates[name], pooled, min_repos=min_repos, min_items=min_items)
         if names[0] not in orders:
             continue
         for name in names:
             if name not in orders:
                 continue
             obs = by_grouping[name]
+            change, tool = largest_rate_change(rates[names[0]], rates[name])
             rows.append(
                 {
                     "dimension": dim,
@@ -413,6 +428,8 @@ def grouping_rows(
                     "voter_groups": len({obs.voter(t) for t in obs.tools}),
                     "ranked": len(orders[name]),
                     "kendall_tau": kendall_tau(orders[names[0]], orders[name]),
+                    "rate_change": change,
+                    "rate_change_tool": tool,
                     "ranking": orders[name],
                 }
             )

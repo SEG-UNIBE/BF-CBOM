@@ -37,6 +37,7 @@ from .summary_blocks import (
     _true,
     fixed,
     md_table,
+    signed,
 )
 from .tables import LOCATION_KINDS, RUNTIME_BOOTSTRAP, RUNTIME_MIN_REPOS
 
@@ -1576,20 +1577,27 @@ def _leave_one_out(loo: list[dict], dims: list[str]) -> list[str]:
         ]
         if taus:
             lo = min(taus)
-            table.append([dim, f"{fixed(lo[0], 2)} (without {lo[1]})", fixed(statistics.mean(t for t, _ in taus), 2)])
+            moved = [(_float(r.get("rate_change")), r.get("rate_change_tool"), r["left_out"])
+                     for r in by_dim.get(dim, []) if _float(r.get("rate_change")) is not None]  # fmt: skip
+            most = max(moved, key=lambda m: abs(m[0])) if moved else None
+            table.append([dim, f"{fixed(lo[0], 2)} (without {lo[1]})", fixed(statistics.mean(t for t, _ in taus), 2),
+                          f"{signed(most[0], 2)} ({most[1]}, without {most[2]})" if most else ""])  # fmt: skip
     if not table:
         return []
     lines = ["#### Leave one tool out", ""]
     lines += _text(
-        "Does the ranking depend on one tool?",
-        "Each tool is left out in turn and the others ranked again, one row per dimension.",
+        "Do the rates depend on one tool?",
+        "Each tool is left out in turn and the others scored and ranked again, one row per dimension.",
     )
-    lines += md_table(["dimension", "lowest tau", "mean tau"], table, "lll") + [""]
+    lines += md_table(["dimension", "lowest tau", "mean tau", "largest rate change"], table, "llll") + [""]
     lines += _columns(
         [
             ("lowest tau", "Kendall's tau between that ranking and the full one, with the tool whose removal changes "
              "the order most.", "1 is the same order, 0 unrelated, -1 reversed."),
             ("mean tau", "the mean over all removals."),
+            ("largest rate change", "the largest change of a remaining tool's confirmation rate over all removals, "
+             "with that tool and the removal that causes it.",
+             "The rate is the mean of the tool's per-repository rates, as in the tables above."),
         ]
     )  # fmt: skip
     return lines
@@ -1620,6 +1628,21 @@ def _groupings(rows: list[dict], *, llm: bool = False) -> list[str]:
         "The matcher's groups stay the same, so a change is the grouping's effect alone.",
     )
     lines += md_table(["dimension", *names], table, "l" + "l" * len(names)) + [""]
+    moved = []
+    for dim in dict.fromkeys(r["dimension"] for r in rows):
+        cells = []
+        for g in names:
+            r = by.get((dim, g)) or {}
+            change = _float(r.get("rate_change"))
+            cells.append(f"{signed(change, 2)} ({r.get('rate_change_tool')})" if change is not None else "")
+        if any(cells):
+            moved.append([dim, *cells])
+    if moved:
+        lines += _text(
+            "The largest change of a tool's confirmation rate under each grouping against the declared one, with "
+            "that tool (the mean of its per-repository rates, as in the tables above).",
+        )
+        lines += md_table(["dimension", *names], moved, "l" + "l" * len(names)) + [""]
     if algo and algo.get("ranking"):
         lines += _text(f"Algorithm ranking with every tool on its own: {algo['ranking'].replace(';', ', ')}.")
     labels = {

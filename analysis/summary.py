@@ -147,7 +147,8 @@ FILES = {
     "pair Jaccard, each matcher's seconds",
     "score-run{i}.csv": "per tool, dimension and level: items, confirmation (CI), exclusivity, coverage, rank, "
     "Dawid-Skene",
-    "loo-run{i}.csv": "the order without each tool and its Kendall tau against the full order",
+    "loo-run{i}.csv": "the order without each tool, its Kendall tau against the full order and the largest change "
+    "of a remaining tool's confirmation rate",
     "grouping-run{i}.csv": "the order under the declared grouping of the tools and under each other one that groups "
     "this experiment's tools differently (every tool on its own, the tools of one pattern engine family as one), with "
     "its Kendall tau against the declared one",

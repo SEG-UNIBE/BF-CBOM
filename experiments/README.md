@@ -828,8 +828,8 @@ matcher's groups so that a group is never counted twice.
 | rank | only for tools with items in at least 3 repositories and 10 items in total; others show their rate without a rank or CI |
 | Dawid-Skene | on the algorithm dimension, a weighted support: an EM without labels estimates every tool's sensitivity and specificity, and a tool's support is the mean posterior of its items |
 
-- **Leave one out.** `loo-run<i>.csv` recomputes the ranking without each tool, with Kendall's tau against the full
-  ranking.
+- **Leave one out.** `loo-run<i>.csv` recomputes the rates and the ranking without each tool, with Kendall's tau
+  against the full ranking and the largest change of a remaining tool's confirmation rate.
 - **Merged tools.** `grouping-run<i>.csv` ranks the tools under the declared grouping and again under each other
   one that groups the tools that ran differently: every tool on its own (`per-tool`), the LLM workers as one
   (`llm-merged`), the tools of one pattern engine family as one (`engine-merged`). A grouping that changes nothing
@@ -1382,7 +1382,10 @@ records at one call site.
 - **rank:** only with items in ≥ 3 repos and ≥ 10 items.
 - **ds_support, ds_sensitivity, ds_specificity:** algorithm dimension only.
 
-`loo-run<i>.csv`: dimension, level, left_out, kendall_tau, ranking.
+`loo-run<i>.csv`: dimension, level, left_out, kendall_tau, rate_change, rate_change_tool, ranking.
+
+- **rate_change, rate_change_tool:** the largest change of a remaining tool's confirmation rate (the mean of its
+  per-repository rates) without the left-out tool, with its sign, and that tool.
 
 `grouping-run<i>.csv`: how far the ranking depends on which tools count as one (the evidence for the declared
 grouping is in `analysis/README.md`).
@@ -1392,6 +1395,8 @@ grouping is in `analysis/README.md`).
   and `engine-merged` (the tools of one pattern engine family as one) that groups the tools that ran differently
   from `declared`. A grouping that changes nothing for the experiment is not written.
 - **kendall_tau:** against `declared`.
+- **rate_change, rate_change_tool:** the largest change of a tool's confirmation rate against `declared`, with its
+  sign, and that tool.
 
 </details>
 
