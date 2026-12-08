@@ -6,7 +6,8 @@ workers). Per tool, dimension and ladder level:
 - **confirmation rate:** the share of the tool's items that at least one other voter group reports too. The point
   estimate is the **mean of the per-repository rates** (the repository is the unit of analysis; a
   repository with 800 items weighs as much as one with 8), the pooled rate is reported next to it;
-- **exclusivity:** the share no other voter group reports at all (pooled);
+- **exclusivity:** the share of the tool's items no other voter group reports at all, as the **mean of the
+  per-repository shares** like the confirmation rate, with the pooled share next to it;
 - **weighted support:** a Dawid-Skene-style EM without labels over the repository-level items (algorithm
   dimension): every voter group is an annotator with a sensitivity and a specificity, every item has a posterior
   probability of being real; a tool's support is the mean posterior of its items. Seeded from the majority vote;
@@ -46,7 +47,8 @@ MIN_REPOS = 3  # a tool is ranked only with items in at least this many reposito
 MIN_ITEMS = 10  # ... and at least this many items in total
 SCORE_COLUMNS = [
     "dimension", "level", "tool", "voter_group", "repos", "items", "confirmed", "rate", "rate_pooled", "ci_low",
-    "ci_high", "exclusive", "exclusivity", "majority_items", "majority_covered", "coverage", "rank", "ds_support",
+    "ci_high", "exclusive", "exclusivity", "exclusivity_pooled", "majority_items", "majority_covered", "coverage",
+    "rank", "ds_support",
     "ds_sensitivity", "ds_specificity",
 ]  # fmt: skip
 LOO_COLUMNS = ["dimension", "level", "left_out", "kendall_tau", "ranking"]
@@ -227,6 +229,18 @@ def repo_rates(obs: Observations, dim: str, snapshots: list[str] | None = None) 
         for tool, t in obs.tallies(snapshot, dim).items():
             if tool in out and t.items:
                 out[tool].append(len(t.confirmed) / len(t.items))
+    return out
+
+
+def repo_exclusivity(obs: Observations, dim: str, snapshots: list[str] | None = None) -> dict[str, list[float]]:
+    """{tool: the exclusive share of its items per snapshot with at least one item}, in snapshot order: the same
+    base as `repo_rates`."""
+    snapshots = sorted(obs.snapshots) if snapshots is None else snapshots
+    out: dict[str, list[float]] = {t: [] for t in obs.tools}
+    for snapshot in snapshots:
+        for tool, t in obs.tallies(snapshot, dim).items():
+            if tool in out and t.items:
+                out[tool].append(len(t.exclusive) / len(t.items))
     return out
 
 
@@ -493,7 +507,8 @@ def score_rows(
 ) -> tuple[list[dict], list[dict]]:
     """(score rows, leave-one-out rows) for every dimension; Dawid-Skene columns on the algorithm dimension. `rate`
     is the mean per-repository confirmation rate (the point estimate, with its bootstrap CI), `rate_pooled` the
-    pooled share; `rank` and the CI are given only to tools with enough support (`supported`)."""
+    pooled share; `exclusivity` and `exclusivity_pooled` are the same two readings of the exclusive share; `rank`
+    and the CI are given only to tools with enough support (`supported`)."""
     ds = dawid_skene(obs)
     rows, loo = [], []
     for dim in DIMS:
@@ -501,6 +516,7 @@ def score_rows(
         if not any(n for n, _, _ in pooled.values()):
             continue
         rates = repo_rates(obs, dim)
+        exclusive = repo_exclusivity(obs, dim)
         coverage = majority_coverage(obs, dim)
         order = ranking(rates, pooled, min_repos=min_repos, min_items=min_items)
         cis = bootstrap_ci(obs, dim, samples=samples, seed=seed) if samples else {}
@@ -525,7 +541,8 @@ def score_rows(
                 "ci_low": ci[0],
                 "ci_high": ci[1],
                 "exclusive": e,
-                "exclusivity": e / n,
+                "exclusivity": macro(exclusive[tool]) or 0.0,
+                "exclusivity_pooled": e / n,
                 "majority_items": sum(total for _, total in cov),
                 "majority_covered": sum(c for c, _ in cov),
                 "coverage": statistics.mean(c / total for c, total in cov) if cov else None,

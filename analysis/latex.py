@@ -803,8 +803,9 @@ def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
 
 def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:
     """The per-tool rates (score-run<i>.csv), one table per dimension: the repositories and items, the confirmation
-    rate (the mean of the per-repository rates) with its bootstrap interval, exclusivity and majority coverage. In
-    the one order of every table: the paper makes no ranking claim from them."""
+    rate (the mean of the per-repository rates) with its bootstrap interval, exclusivity (the mean of the
+    per-repository shares too) and majority coverage. In the one order of every table: the paper makes no ranking
+    claim from them."""
     tables = []
     for dim in dict.fromkeys(r["dimension"] for r in scores):
         by = {r["tool"]: r for r in scores if r["dimension"] == dim}

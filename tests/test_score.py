@@ -157,8 +157,8 @@ def test_score_rows_cover_every_dimension_with_items():
     dims = {r["dimension"] for r in rows}
     assert dims == {"algorithm", "key_size", "location"} and {r["dimension"] for r in loo} == dims
     a = next(r for r in rows if r["tool"] == "a" and r["dimension"] == "algorithm")
-    got = (a["repos"], a["items"], a["rate"], a["rate_pooled"], a["exclusivity"])
-    assert got == pytest.approx((2, 3, 0.75, 2 / 3, 1 / 3))
+    got = (a["repos"], a["items"], a["rate"], a["rate_pooled"], a["exclusivity"], a["exclusivity_pooled"])
+    assert got == pytest.approx((2, 3, 0.75, 2 / 3, 0.25, 1 / 3))  # per repository 1/2 and 0/1 exclusive: mean 0.25
     assert a["rank"] is None and a["ci_low"] is None  # two repositories: below the support for a rank and a CI
     assert a["ds_support"] is not None and a["ds_sensitivity"] is not None
     assert all(r["ds_support"] is None for r in rows if r["dimension"] != "algorithm")

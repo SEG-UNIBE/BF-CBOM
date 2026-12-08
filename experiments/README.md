@@ -817,7 +817,7 @@ matcher's groups so that a group is never counted twice.
 | confirmation rate | the share of the tool's items another tool reports too: the same algorithm per repository, the same parameter value, a shared call site |
 | `rate` | the point estimate: the mean of the per-repository rates, with a bootstrap CI of that mean over repositories (`--samples`, default 200) |
 | `rate_pooled` | the share over all items |
-| exclusivity | the share no other tool reports at all |
+| exclusivity | the share no other tool reports at all: `exclusivity` is the mean of the per-repository shares, `exclusivity_pooled` the share over all items |
 | rank | only for tools with items in at least 3 repositories and 10 items in total; others show their rate without a rank or CI |
 | Dawid-Skene | on the algorithm dimension, a weighted support: an EM without labels estimates every tool's sensitivity and specificity, and a tool's support is the mean posterior of its items |
 
@@ -1368,7 +1368,8 @@ records at one call site.
 - **repos:** those with items.
 - **rate:** the mean of the per-repository confirmation rates. rate_pooled.
 - **ci_low, ci_high:** bootstrap of the mean over repositories; only with enough support.
-- exclusive, exclusivity.
+- exclusive.
+- **exclusivity:** the mean of the per-repository exclusive shares. exclusivity_pooled.
 - **majority_items, majority_covered, coverage:** of the repository's majority items (those at least half of the
   tools that ran there report), the share the tool reports, mean over repositories: a recall proxy.
 - **rank:** only with items in ≥ 3 repos and ≥ 10 items.

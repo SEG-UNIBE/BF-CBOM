@@ -1472,6 +1472,7 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
                 f"{_pct(r['rate'])}{ci}",
                 _pct(r["rate_pooled"]),
                 _pct(r["exclusivity"]),
+                _pct(r["exclusivity_pooled"]),
                 _pct(r["coverage"]) if r.get("coverage") not in (None, "") else "",
             ]
             if dim == "algorithm":
@@ -1484,13 +1485,13 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
                     f"Resampling the repositories puts that average between {_pct(r['ci_low'])} and "
                     f"{_pct(r['ci_high'])}.",
                     f"Over all its {_n(r['items'])} items at once the share is {_pct(r['rate_pooled'])}, and no other "
-                    f"tool reports {_pct(r['exclusivity'])} of them at all.",
+                    f"tool reports {_pct(r['exclusivity_pooled'])} of them at all.",
                 )
         header = ["rank", "tool", COUNTS_AS, "repos", "items", "rate [95 % CI]", "pooled", "exclusivity",
-                  "coverage"]  # fmt: skip
+                  "exclusivity pooled", "coverage"]  # fmt: skip
         if dim == "algorithm":
             header += ["DS support", "DS sens. / spec."]
-        lines += [f"#### {dim}", ""] + md_table(header, table, "rllrrrrrr" + "rr" * (dim == "algorithm")) + [""]
+        lines += [f"#### {dim}", ""] + md_table(header, table, "rllrrrrrrr" + "rr" * (dim == "algorithm")) + [""]
     lines += _check(CAVEAT, "The order is no ranking claim: a tool that reports little and only the obvious has a "
                             "high rate, so `coverage` stands next to it.",
                             f"The ranking by F1 is {DETECTION.id}'s.")  # fmt: skip
@@ -1516,9 +1517,11 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
              "that holds the middle 95 % of the averages.", "A wide range means few repositories or very different "
              "ones."),
             ("pooled", "the same share over all the tool's items at once, so large repositories weigh more."),
-            ("exclusivity", "the share of its items no other tool reports at all (pooled).",
+            ("exclusivity", "the share of its items no other tool reports at all.",
+             "Like `rate` it is computed per repository and then averaged over the repositories.",
              f"Agreement cannot tell whether these are findings the others miss or false positives, {DETECTION.id} "
              "can."),
+            ("exclusivity pooled", "the same share over all the tool's items at once."),
             ("coverage", "of the repository's majority items (those at least half of the tools that ran there "
              "report), the share the tool reports, averaged over the repositories.",
              "A recall proxy next to `rate`'s precision proxy.",
