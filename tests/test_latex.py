@@ -336,5 +336,5 @@ def test_the_ladder_chart_stacks_each_levels_gain_and_ends_at_the_last_share():
     bars = [line[len(start)] for line in chart.lines if line.startswith(start)][5:]  # after the legend's five
     assert bars[:4] == ["0", "2", "3", "4"]  # the first tool gains nothing at L1
     assert r"{\tool{Tool A}}" in text and r"{\textbf{all tools}}" in text and "{1.00}" in text and "{0.90}" in text
-    assert "{0.25}" in text and "{0.50}" in text and "{Items}" in text and "{12}" in text  # first shares, the base
+    assert "{Items}" in text and "{12}" in text and "{0.1}" in text  # the base, a tick at every tenth
     assert latex.ladder_chart(levels[:3], {"a": "Tool A"}) is None  # not every level

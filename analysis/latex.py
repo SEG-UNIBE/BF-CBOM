@@ -778,7 +778,8 @@ LADDER_LEGEND = {"L0": "identical names", "L1": "case and separators", "L2": "st
 LADDER_FILLS = ["EDEDED", "DC5460", "F6C445", "62BE8E", "2E5A9E"]
 # The chart's text: the paper's own font at the size of its tables and captions.
 LADDER_FONT = r"\small"
-LADDER_TICKS = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
+LADDER_TICKS = tuple(i / 10 for i in range(11))  # labeled, each with a grid line
+LADDER_MINOR_TICKS = tuple(i / 20 for i in range(1, 20, 2))  # short marks halfway between them
 LADDER_AXIS = "Share of confirmed items"
 LADDER_ITEMS = "Items"  # the title of the column that gives each bar's base
 
@@ -822,10 +823,11 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     table: one bar per tool in the order of the tables and one for all tools, set off by a little space. A bar's
     first segment is the share of the tool's items that another voter group also reports at the first level, each
     further segment what the next level adds (a level only adds matches), so the bar ends at the share of the last
-    level, which is printed behind it. The share of the first level is printed inside its segment where it fits, and
-    a column at the right gives the items the shares are of. Every segment and legend swatch has a black edge, and
-    the plot has a left and a lower axis line with ticks and a light grid behind the bars. A tool stands under its
-    name in the paper's badge, all tools in bold, and the text is set in the paper's font at the size of its tables."""
+    level, which is printed behind it. A column at the right gives the items the shares are of. Every segment and
+    legend swatch has a black edge, and the plot has a left and a lower axis line and a light grid behind the bars,
+    with a labeled tick at every tenth and a short one halfway, so that a segment's ends can be read off the axis.
+    A tool stands under its name in the paper's badge, all tools in bold, and the text is set in the paper's font
+    at the size of its tables."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
     counted = {(r["tool"], r["level"]): r.get("items") for r in rows_in}
@@ -838,7 +840,7 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     if all(by.get(("all", lv)) is not None for lv in lvls):
         bars.append((Tex(r"\textbf{all tools}", "all tools", _glyphs("all tools") * 1.08), "all"))
 
-    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 7.0, 9.8, 3.5, 10.0, 5.4, 0.5
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 3.5, 10.0, 5.4, 0.5
     label_w = max(_width(label) for label, _ in bars)
     x0 = label_w + 7.0  # the left axis line, where the bars start
     items = {tool: _count(counted.get((tool, lvls[0]))) for _, tool in bars}
@@ -880,6 +882,9 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
             out.append(rf"\draw[black!13,line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(top)});")
         out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
         out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 9.8)}) {{{fixed(tick, 1)}}};")
+    for tick in LADDER_MINOR_TICKS:
+        x = x0 + tick * scale
+        out.append(rf"\draw[line width=0.4pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 1.5)});")
     out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(LADDER_AXIS)}}};")
     # the title of the items column, on the last line above the plot
     out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(top + 5.6)}) {{{_tex(LADDER_ITEMS)}}};")
@@ -898,10 +903,6 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
             if share > reached:
                 out.append(box(i, x0 + reached * scale, low, x0 + share * scale, high))
             reached = share
-        first = by[(tool, lvls[0])]
-        if first * scale >= _glyphs("0.00") + 6.0:  # the first level's share inside its segment, at its end
-            out.append(rf"\node[anchor=base east] at ({_pt(x0 + first * scale - 3.0)},{_pt(base)}) "
-                       rf"{{{_share(first)}}};")  # fmt: skip
         out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(items[tool])}}};")
         # the share behind the bar, on white where it stands on a grid line
         out.append(rf"\node[anchor=base west,fill=white,inner xsep=1.5pt,inner ysep=0.6pt] at "
