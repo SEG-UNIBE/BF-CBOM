@@ -2,7 +2,7 @@ r"""LaTeX tables for the paper, rendered only from what `analysis report` writes
 `_SUMMARY.md`: `_ANALYSIS/latex/tab_<part>_<what>.tex`, one file per table, each written when its data is there. The
 part is where the paper uses it: the three tables of the subject selection carry the paper's own file names
 (`candidate_tools`, `decoy_types`, `bar_exam_results`), then `design_corpus` and the questions by their titles
-(analysis/rqs.py `slug`: `content_assets` first, what the tools wrote, as written, from runs.csv; then
+(analysis/rqs.py `slug`: `content_overview` first, then `content_assets`, what the tools wrote, as written; then
 `normalization_`, `agreement_` and `detection_`), so a renumbering renames no file. A table that includes RaQuN
 ends in `_raqun` and is written only when the report ran it (`--raqun`); every other table is the exact matcher's.
 
@@ -459,29 +459,88 @@ def corpus(spec: dict) -> Table | None:
 # ----- Content -----
 
 
+ASSET_KINDS = ["crypto_assets", "algorithm_assets", "certificate_assets", "protocol_assets", "material_assets"]
+
+
+def _scans(runs: list[dict], run: int) -> dict[str, list[dict]]:
+    """Each tool's scans of one repetition on the original variants (runs.csv without the unsupported pairs), empty
+    when no scan gave a CBOM."""
+    rows = [r for r in runs if _int(r.get("run")) == run and (r.get("variant") or "original") == "original"]
+    if not any(r.get("status") == "ok" for r in rows):
+        return {}
+    by_tool: dict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        if r.get("status") != "unsupported":
+            by_tool[r["tool"]].append(r)
+    return by_tool
+
+
+def _outcomes(scans: list[dict]) -> list[Tex]:
+    """A tool's scans as three cells: with a CBOM, of those the ones with no cryptographic asset, and failed."""
+    ok = [r for r in scans if r["status"] == "ok"]
+    return [_count(len(ok)), _count(sum(_int(r.get("crypto_assets")) == 0 for r in ok)), _count(len(scans) - len(ok))]
+
+
+def _asset_counts(scans: list[dict]) -> list[Tex]:
+    """The cryptographic assets of a tool's CBOMs: all, then by the CycloneDX asset type they declare."""
+    return [_count(sum(_int(r.get(k)) for r in scans if r["status"] == "ok")) for k in ASSET_KINDS]
+
+
 def assets(runs: list[dict], names: dict[str, str], run: int = 1) -> Table | None:
     """What each tool wrote, as written (runs.csv, the original variants of one repetition): the repositories with an
     ok run, the ok runs with no cryptographic asset, the failed runs, and the cryptographic assets by the CycloneDX
     asset type they declare. Asset counts follow each tool's packaging, so they compare output formats; the volume
     table counts findings in records and items."""
-    rows = [r for r in runs if _int(r.get("run")) == run and (r.get("variant") or "original") == "original"]
-    if not any(r.get("status") == "ok" for r in rows):
+    by_tool = _scans(runs, run)
+    if not by_tool:
         return None
-    by_tool: dict[str, list[dict]] = defaultdict(list)
-    for r in rows:
-        if r.get("status") != "unsupported":
-            by_tool[r["tool"]].append(r)
-    kinds = ["crypto_assets", "algorithm_assets", "certificate_assets", "protocol_assets", "material_assets"]
-    table = []
-    for tool in _order(by_tool, names):
-        rs = by_tool[tool]
-        ok = [r for r in rs if r["status"] == "ok"]
-        table.append([_badge(names.get(tool, tool)), _count(len(ok)),
-                      _count(sum(_int(r.get("crypto_assets")) == 0 for r in ok)), _count(len(rs) - len(ok)),
-                      *(_count(sum(_int(r.get(k)) for r in ok)) for k in kinds)])  # fmt: skip
+    table = [[_badge(names.get(tool, tool)), *_outcomes(by_tool[tool]), *_asset_counts(by_tool[tool])]
+             for tool in _order(by_tool, names)]  # fmt: skip
     header = ["Tool", "ok", "empty", "failed", "all", "algorithm", "cert.", "proto.", "material"]
     return Table(f"{CONTENT.slug}_assets", ["runs.csv"], "lrrrrrrrr", header, table,
                  [(2, 4, "Scans"), (5, 9, "Crypto assets")])  # fmt: skip
+
+
+def _algorithm_trace(trace: list[dict]) -> dict[str, list[dict]]:
+    """Each tool's traceability rows of the asset type `algorithm`."""
+    traced: dict[str, list[dict]] = defaultdict(list)
+    for r in trace:
+        if (r.get("asset_type") or "") == "algorithm":
+            traced[r["tool"]].append(r)
+    return traced
+
+
+def _strong(traced: list[dict]) -> Tex | str:
+    """Of a tool's algorithm records with a file and a line, in repositories whose source was read, the share whose
+    lines hold a cryptographic word."""
+    checked = [r for r in traced if r.get("source")]
+    return _ratio(sum(_int(r["strong"]) for r in checked), sum(_int(r["located_line"]) for r in checked))
+
+
+def overview(runs: list[dict], units: list[dict], trace: list[dict], names: dict[str, str],
+             run: int = 1) -> Table | None:  # fmt: skip
+    """What the tools report, in one table (runs.csv, units-run<i>.csv, traceability-run<i>.csv): each tool's scans
+    with a CBOM and, of those, the ones with no cryptographic asset; the cryptographic assets of its CBOMs by asset
+    type (algorithms, certificates, protocols, key material); and its algorithm findings as records and items, with the
+    strong share of the located ones. The columns are the assets table's and the volume table's, which hold the rest
+    (the failed scans, all assets, the packaging, the items per repository, the located and the outside-code share).
+    Ten columns fit the text width with short heads only: `emp.` (empty), `str.` (strong), and the asset types as
+    `alg.`, `cert.`, `prot.` and `keym.`."""
+    by_tool = _scans(runs, run)
+    if not by_tool or not units:
+        return None
+    traced = _algorithm_trace(trace)
+    unit = {u["tool"]: u for u in units}
+    rows = []
+    for tool in _order(by_tool, names):
+        u = unit.get(tool)
+        counts = [_count(u["records"]), _count(u["items"])] if u else [DASH, DASH]
+        rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool])[:2], *_asset_counts(by_tool[tool])[1:],
+                     *counts, _strong(traced.get(tool, []))])  # fmt: skip
+    header = ["Tool", "ok", "emp.", "alg.", "cert.", "prot.", "keym.", "records", "items", "str."]
+    sources = ["runs.csv", "units-run<i>.csv", "traceability-run<i>.csv"]
+    return Table(f"{CONTENT.slug}_overview", sources, "l" + "r" * 9, header, rows,
+                 [(2, 3, "Scans"), (4, 7, "Crypto assets"), (8, 10, "Algorithm findings")])  # fmt: skip
 
 
 def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: dict[str, str]) -> Table | None:
@@ -494,16 +553,12 @@ def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: 
     per_repo: dict[str, list[int]] = defaultdict(list)
     for r in unit_repos:
         per_repo[r["tool"]].append(_int(r["items"]))
-    traced: dict[str, list[dict]] = defaultdict(list)
-    for r in trace:
-        if (r.get("asset_type") or "") == "algorithm":
-            traced[r["tool"]].append(r)
+    traced = _algorithm_trace(trace)
     by_tool = {u["tool"]: u for u in units}
     rows = []
     for tool in _order(by_tool, names):
         u, rs = by_tool[tool], traced.get(tool, [])
         located = sum(_int(u.get(f"loc_{k}")) for k in LOCATION_KINDS if k != "none")  # records with a place
-        checked = [r for r in rs if r.get("source")]
         rows.append(
             [
                 _badge(names.get(tool, tool)),
@@ -512,7 +567,7 @@ def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: 
                 _count(u["items"]),
                 _number(_median(per_repo.get(tool, []))),
                 _ratio(sum(_int(r["located_line"]) for r in rs), sum(_int(r["records"]) for r in rs)),
-                _ratio(sum(_int(r["strong"]) for r in checked), sum(_int(r["located_line"]) for r in checked)),
+                _strong(rs),
                 _ratio(u.get("outside_code"), located) if "outside_code" in u else DASH,
             ]
         )
@@ -850,6 +905,7 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         decoys(load_catalog("java").decoys),
         bar(rows("micro-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         corpus(_spec(analysis_dir)),
+        overview(rows("runs.csv"), rows("units-run{i}.csv"), rows("traceability-run{i}.csv"), names, run),
         assets(rows("runs.csv"), names, run),
         volume(rows("units-run{i}.csv"), rows("units-repo-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         cost(rows("runtime.csv"), names),
