@@ -318,7 +318,7 @@ def test_report_command_writes_every_table_and_the_summary(tmp_path, monkeypatch
     assert "RaQuN" not in summary and summary.count("raqun") == 1  # nor a line of it, but the setting `raqun=False`
     tex = {p.name for p in (out / "latex").iterdir()}  # the paper's tables, from the same CSVs, named by question
     assert {"tab_bar_exam_results.tex", "tab_content_overview.tex", "tab_agreement_ladder.tex",
-            "tab_agreement_k.tex"} <= tex  # fmt: skip
+            "tab_agreement_tools.tex", "fig_normalization_ladder.tex"} <= tex  # fmt: skip
     assert r"\toprule" in (out / "latex" / "tab_bar_exam_results.tex").read_text(encoding="utf-8")
     macros = (out / "latex" / "val_exp_tables.tex").read_text(encoding="utf-8")  # the key numbers, next to the tables
     stored = _read_csv(out / "runs.csv")
@@ -556,7 +556,8 @@ def test_report_with_raqun_adds_its_own_files_section_and_tables(tmp_path, monke
     assert positions == sorted(positions)  # a section of its own, after the questions
     assert "RaQuN" not in summary[: summary.index(f"## {RAQUN}")].replace("- [RaQuN cross-check]", "")
     k_raqun = (out / "latex" / "tab_agreement_k_raqun.tex").read_text(encoding="utf-8")
-    assert "RaQuN" in k_raqun and "RaQuN" not in (out / "latex" / "tab_agreement_k.tex").read_text(encoding="utf-8")
+    dimensions = (out / "latex" / "tab_agreement_dimensions.tex").read_text(encoding="utf-8")
+    assert "RaQuN" in k_raqun and "RaQuN" not in dimensions
 
 
 def test_raqun_is_refused_before_anything_runs_when_pyqun_is_missing(tmp_path, monkeypatch):

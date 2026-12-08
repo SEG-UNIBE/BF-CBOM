@@ -678,8 +678,10 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 - `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,
   each cell `\corpusrepo{owner}{name}{commit}`: the paper sets them in a `longtable` and defines the macro as the
   name linked to the repository at its pinned commit.
-- `fig_normalization_ladder.tex` is the agreement ladder as a chart, the numbers of `tab_agreement_ladder.tex`: a
-  TikZ picture of exactly the text width, to be input unscaled inside the paper's figure environment.
+- Two charts are written next to the tables, each a TikZ picture of exactly the text width, to be input unscaled
+  inside the paper's figure environment: `fig_normalization_ladder.tex` (the agreement ladder, the numbers of
+  `tab_agreement_ladder.tex`) and `fig_agreement_support.tex` (the algorithms by the number of tools that report
+  them, the numbers of `tab_agreement_support.tex`).
 - `python -m analysis.latex <exp>/_ANALYSIS/` rebuilds them.
 
 **The key numbers as macros, `val_<experiment>.tex`**

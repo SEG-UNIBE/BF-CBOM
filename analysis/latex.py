@@ -39,7 +39,7 @@ from . import latex_values
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
 from .summary_blocks import LEVEL_ORDER, _false, _float, _int, _true, fixed, read_csv, signed
-from .summary_rqs import GAP_TEXT, MATCH_DIMS, spellings_by_tool
+from .summary_rqs import GAP_TEXT, MATCH_DIMS, spellings_by_tool, support_by_language, support_counts
 from .tables import LOCATION_KINDS
 
 LATEX_DIR = "latex"
@@ -776,10 +776,10 @@ LADDER_LEGEND = {"L0": "identical names", "L1": "case and separators", "L2": "st
 # five is 9 or more apart in OKLab under the common color-vision deficiencies and 18 or more with full color vision.
 # In grayscale print every pair is 12 or more L* apart.
 LADDER_FILLS = ["EDEDED", "DC5460", "F6C445", "62BE8E", "2E5A9E"]
-# The chart's text: the paper's own font at the size of its tables and captions.
-LADDER_FONT = r"\small"
-LADDER_TICKS = tuple(i / 10 for i in range(11))  # labeled, each with a grid line
-LADDER_MINOR_TICKS = tuple(i / 20 for i in range(1, 20, 2))  # short marks halfway between them
+# A chart's text: the paper's own font at the size of its tables and captions.
+CHART_FONT = r"\small"
+CHART_TICKS = tuple(i / 10 for i in range(11))  # labeled, each with a grid line
+CHART_MINOR_TICKS = tuple(i / 20 for i in range(1, 20, 2))  # short marks halfway between them
 LADDER_AXIS = "Share of confirmed items"
 LADDER_ITEMS = "Items"  # the title of the column that gives each bar's base
 
@@ -818,16 +818,111 @@ def _pt(v: float) -> str:
     return f"{v:.2f}".rstrip("0").rstrip(".")
 
 
+@dataclass
+class Bar:
+    """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per legend
+    entry, never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
+    printed behind the bar (nothing when empty), and whether it is the summary bar, set off by a dashed line."""
+
+    label: str
+    ends: list[float]
+    count: str
+    behind: str = ""
+    summary: bool = False
+
+
+def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str], fills: list[str], axis: str,
+               column: str) -> Figure:  # fmt: skip
+    """Horizontal stacked bars on an axis from 0 to 1, the look of every chart: a legend centered above the bars with
+    a swatch per fill, every segment and swatch with a black edge, a left and a lower axis line and a light grid
+    behind the bars, with a labeled tick at every tenth and a short one halfway, so that a segment's ends can be read
+    off the axis. A column titled `column` stands at the right edge. The text is set in the paper's font at the size
+    of its tables."""
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
+    label_w = max(_width(bar.label) for bar in bars)
+    x0 = label_w + 7.0  # the left axis line, where the bars start
+    column_w = max(_glyphs(column), *(_width(bar.count) for bar in bars))  # the column at the right edge
+    behind = _glyphs("0.00") + 5.0 if any(bar.behind for bar in bars) else 0.0  # room for the print behind a bar
+    x1 = TEXTWIDTH_PT - column_w - 6.0 - behind  # where a share of 1 ends
+    scale = x1 - x0
+    # The legend, centered above the bars with its entries in columns: as many columns as fit the width.
+    widths = [swatch_w + 3.5 + _glyphs(text) * GLYPH_MARGIN for text in legend]
+    for columns in range(len(legend), 0, -1):
+        columns_w = [max(widths[c::columns]) for c in range(columns)]
+        if sum(columns_w) + 14.0 * (columns - 1) <= TEXTWIDTH_PT:
+            break
+    left = (TEXTWIDTH_PT - sum(columns_w) - 14.0 * (columns - 1)) / 2
+    starts = [left + sum(columns_w[:c]) + 14.0 * c for c in range(columns)]
+    entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(legend)]
+    legend_h = (entries[-1][1] + 1) * 9.6
+    last_row_end = max(x + widths[i] for x, r, i, _ in entries if r == entries[-1][1])
+    if last_row_end + 8.0 > TEXTWIDTH_PT - column_w:  # the column's title needs a line of its own
+        legend_h += 9.6
+    axis_h = 20.5  # the ticks, their labels and the axis label below the bars
+    plot_h = len(bars) * pitch + (gap_all if any(bar.summary for bar in bars) else 0.0) + 3.0
+    height = legend_h + 3.0 + plot_h + axis_h
+    top, floor = height - legend_h - 3.0, axis_h  # the upper edge of the plot and its lower axis line
+
+    def box(i: int, xa: float, ya: float, xb: float, yb: float) -> str:
+        """A filled rectangle with a black edge, the look of every bar segment and legend swatch."""
+        return (rf"\filldraw[fill=bar{i},draw=black,line width={edge}pt] ({_pt(xa)},{_pt(ya)}) rectangle "
+                rf"({_pt(xb)},{_pt(yb)});")  # fmt: skip
+
+    out = [rf"\definecolor{{bar{i}}}{{HTML}}{{{fill}}}" for i, fill in enumerate(fills)]
+    for x, r, i, text in entries:
+        y = height - r * 9.6 - 7.0  # the baseline of the row
+        out.append(box(i, x, y - 0.2, x + swatch_w, y - 0.2 + swatch_h))
+        out.append(rf"\node[anchor=base west] at ({_pt(x + swatch_w + 3.5)},{_pt(y)}) {{{_tex(text)}}};")
+    for tick in CHART_TICKS:  # the grid behind the bars, the ticks and their labels below them
+        x = x0 + tick * scale
+        if tick:
+            out.append(rf"\draw[black!13,line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(top)});")
+        out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
+        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 9.8)}) {{{fixed(tick, 1)}}};")
+    for tick in CHART_MINOR_TICKS:
+        x = x0 + tick * scale
+        out.append(rf"\draw[line width=0.4pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 1.5)});")
+    out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(axis)}}};")
+    # the title of the column at the right edge, on the last line above the plot
+    out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(top + 5.6)}) {{{_tex(column)}}};")
+    y = top - 1.5
+    for bar in bars:
+        if bar.summary:  # a little space and a dashed line set the summary bar off
+            start = x0 - 5.5 - _width(bar.label)  # from where its label begins to the column at the right edge
+            out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] ({_pt(start)},{_pt(y - gap_all / 2)}) "
+                       rf"-- ({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
+            y -= gap_all
+        low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
+        base = mid - 2.6  # the baseline that centers a line of text on the bar
+        out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
+        gap = 4.0 if r"\tool{" in bar.label else 5.5  # a badge has its own margin
+        out.append(rf"\node[anchor=base east] at ({_pt(x0 - gap)},{_pt(base)}) {{{_tex(bar.label)}}};")
+        reached = 0.0
+        for i, end in enumerate(bar.ends):
+            if end > reached:
+                out.append(box(i, x0 + reached * scale, low, x0 + end * scale, high))
+                reached = end
+        out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(bar.count)}}};")
+        if bar.behind:  # on white where it stands on a grid line
+            out.append(rf"\node[anchor=base west,fill=white,inner xsep=1.5pt,inner ysep=0.6pt] at "
+                       rf"({_pt(x0 + reached * scale + 2.0)},{_pt(base)}) {{{_tex(bar.behind)}}};")  # fmt: skip
+        y -= pitch
+    corner = f"({_pt(x0)},{_pt(floor)})"  # the two axis lines, over the bars' edges
+    out.append(rf"\draw[line width=0.6pt] ({_pt(x0)},{_pt(top)}) -- {corner} -- ({_pt(x1)},{_pt(floor)});")
+    return Figure(name, sources, height, out, CHART_FONT)
+
+
+def _summary_label(text: str) -> Tex:
+    """The label of a chart's summary bar, in bold."""
+    return Tex(r"\textbf{" + _tex(text) + "}", text, _glyphs(text) * 1.08)
+
+
 def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
-    """The agreement ladder as horizontal stacked bars (levels-run<i>.csv, algorithm), the numbers of the ladder
-    table: one bar per tool in the order of the tables and one for all tools, set off by a little space and a
-    dashed line. A bar's first segment is the share of the tool's items that another voter group also reports at
-    the first level, each further segment what the next level adds (a level only adds matches), so the bar ends at
-    the share of the last level, which is printed behind it. A column at the right gives the items the shares are
-    of. Every segment and legend swatch has a black edge, and the plot has a left and a lower axis line and a light
-    grid behind the bars, with a labeled tick at every tenth and a short one halfway, so that a segment's ends can
-    be read off the axis. A tool stands under its name in the paper's badge, all tools in bold, and the text is set
-    in the paper's font at the size of its tables."""
+    """The agreement ladder as a chart (levels-run<i>.csv, algorithm), the numbers of the ladder table: one bar per
+    tool in the order of the tables, under its name in the paper's badge, and one for all tools. A bar's first
+    segment is the share of the tool's items that another voter group also reports at the first level, each further
+    segment what the next level adds (a level only adds matches), so the bar ends at the share of the last level,
+    which is printed behind it. The column at the right gives the items the shares are of."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
     counted = {(r["tool"], r["level"]): r.get("items") for r in rows_in}
@@ -836,86 +931,20 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
              if all(by.get((t, lv)) is not None for lv in lvls)]  # fmt: skip
     if not tools or len(lvls) != len(LADDER_FILLS):
         return None
-    bars: list = [(_badge(names.get(t, t)), t) for t in tools]  # a tool under its name in the paper's badge
+
+    def bar(label: str, tool: str, summary: bool = False) -> Bar:
+        ends, reached = [], 0.0
+        for lv in lvls:
+            reached = max(by[(tool, lv)], reached)
+            ends.append(reached)
+        return Bar(label, ends, _count(counted.get((tool, lvls[0]))), _share(by[(tool, lvls[-1])]), summary)
+
+    bars = [bar(_badge(names.get(t, t)), t) for t in tools]
     if all(by.get(("all", lv)) is not None for lv in lvls):
-        bars.append((Tex(r"\textbf{all tools}", "all tools", _glyphs("all tools") * 1.08), "all"))
-
-    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
-    label_w = max(_width(label) for label, _ in bars)
-    x0 = label_w + 7.0  # the left axis line, where the bars start
-    items = {tool: _count(counted.get((tool, lvls[0]))) for _, tool in bars}
-    items_w = max(_glyphs(LADDER_ITEMS), *(_width(n) for n in items.values()))  # the column at the right edge
-    x1 = TEXTWIDTH_PT - items_w - 6.0 - _glyphs("0.00") - 5.0  # where a share of 1 ends: its print stands behind
-    scale = x1 - x0
-    # The legend, centered above the bars with its entries in columns: as many columns as fit the width.
-    texts = [f"{lv} {LADDER_LEGEND[lv]}" for lv in lvls]
-    widths = [swatch_w + 3.5 + _glyphs(text) * GLYPH_MARGIN for text in texts]
-    for columns in range(len(texts), 0, -1):
-        column_w = [max(widths[c::columns]) for c in range(columns)]
-        if sum(column_w) + 14.0 * (columns - 1) <= TEXTWIDTH_PT:
-            break
-    left = (TEXTWIDTH_PT - sum(column_w) - 14.0 * (columns - 1)) / 2
-    starts = [left + sum(column_w[:c]) + 14.0 * c for c in range(columns)]
-    entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(texts)]
-    legend_h = (entries[-1][1] + 1) * 9.6
-    last_row_end = max(x + widths[i] for x, r, i, _ in entries if r == entries[-1][1])
-    if last_row_end + 8.0 > TEXTWIDTH_PT - items_w:  # the items column's title needs a line of its own
-        legend_h += 9.6
-    axis_h = 20.5  # the ticks, their labels and the axis label below the bars
-    plot_h = len(bars) * pitch + (gap_all if bars[-1][1] == "all" else 0.0) + 3.0
-    height = legend_h + 3.0 + plot_h + axis_h
-    top, floor = height - legend_h - 3.0, axis_h  # the upper edge of the plot and its lower axis line
-
-    def box(i: int, xa: float, ya: float, xb: float, yb: float) -> str:
-        """A filled rectangle with a black edge, the look of every bar segment and legend swatch."""
-        return (rf"\filldraw[fill=ladder{i},draw=black,line width={edge}pt] ({_pt(xa)},{_pt(ya)}) rectangle "
-                rf"({_pt(xb)},{_pt(yb)});")  # fmt: skip
-
-    out = [rf"\definecolor{{ladder{i}}}{{HTML}}{{{fill}}}" for i, fill in enumerate(LADDER_FILLS)]
-    for x, r, i, text in entries:
-        y = height - r * 9.6 - 7.0  # the baseline of the row
-        out.append(box(i, x, y - 0.2, x + swatch_w, y - 0.2 + swatch_h))
-        out.append(rf"\node[anchor=base west] at ({_pt(x + swatch_w + 3.5)},{_pt(y)}) {{{_tex(text)}}};")
-    for tick in LADDER_TICKS:  # the grid behind the bars, the ticks and their labels below them
-        x = x0 + tick * scale
-        if tick:
-            out.append(rf"\draw[black!13,line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(top)});")
-        out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
-        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 9.8)}) {{{fixed(tick, 1)}}};")
-    for tick in LADDER_MINOR_TICKS:
-        x = x0 + tick * scale
-        out.append(rf"\draw[line width=0.4pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 1.5)});")
-    out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(LADDER_AXIS)}}};")
-    # the title of the items column, on the last line above the plot
-    out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(top + 5.6)}) {{{_tex(LADDER_ITEMS)}}};")
-    y = top - 1.5
-    for label, tool in bars:
-        if tool == "all":  # a little space and a dashed line across the chart set the bar of all tools off
-            start = x0 - 5.5 - _width(label)  # from where the label of all tools begins to the items column
-            out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] ({_pt(start)},{_pt(y - gap_all / 2)}) "
-                       rf"-- ({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
-            y -= gap_all
-        low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
-        base = mid - 2.6  # the baseline that centers a line of text on the bar
-        out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
-        gap = 4.0 if r"\tool{" in label else 5.5  # a badge has its own margin
-        out.append(rf"\node[anchor=base east] at ({_pt(x0 - gap)},{_pt(base)}) {{{_tex(label)}}};")
-        reached = 0.0
-        for i, lv in enumerate(lvls):
-            share = max(by[(tool, lv)], reached)
-            if share > reached:
-                out.append(box(i, x0 + reached * scale, low, x0 + share * scale, high))
-            reached = share
-        out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(items[tool])}}};")
-        # the share behind the bar, on white where it stands on a grid line
-        out.append(rf"\node[anchor=base west,fill=white,inner xsep=1.5pt,inner ysep=0.6pt] at "
-                   rf"({_pt(x0 + reached * scale + 2.0)},{_pt(base)}) {{{_share(by[(tool, lvls[-1])])}}};")  # fmt: skip
-        y -= pitch
-    # the two axis lines, over the bars' edges
-    out.append(
-        rf"\draw[line width=0.6pt] ({_pt(x0)},{_pt(top)}) -- ({_pt(x0)},{_pt(floor)}) -- ({_pt(x1)},{_pt(floor)});"
-    )
-    return Figure(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], height, out, LADDER_FONT)
+        bars.append(bar(_summary_label("all tools"), "all", summary=True))
+    legend = [f"{lv} {LADDER_LEGEND[lv]}" for lv in lvls]
+    return _bar_chart(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], bars, legend, LADDER_FILLS, LADDER_AXIS,
+                      LADDER_ITEMS)  # fmt: skip
 
 
 # ----- Agreement -----
@@ -957,20 +986,89 @@ def _by_level(match: list[dict]) -> list[dict]:
     return sorted(match, key=lambda r: order.get(r["level"], len(order)))
 
 
+# An algorithm by the number of tools that report it (summary_rqs.SUPPORT_BUCKETS), as the legend and the table name it.
+SUPPORT_LEGEND = ["1 tool", "2 tools", "3 tools", "4 or more tools"]
+# The algorithms only one tool reports in the ladder chart's light gray, the others in three of its colors.
+SUPPORT_FILLS = [LADDER_FILLS[0], *LADDER_FILLS[2:]]
+SUPPORT_AXIS = "Share of algorithms"
+SUPPORT_COUNT = "Algorithms"
+
+
+def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, int, list[int]]]:
+    """Per paper language and then for all of them (`all`): the tools that ran on its repositories, its algorithms at
+    the scoring level and how many of them 1, 2, 3 and 4 or more tools report (groups-exact-run<i>.csv, runs.csv)."""
+    ran: dict[str, set[str]] = defaultdict(set)
+    for r in runs:
+        if _int(r.get("run")) == run and (r.get("variant") or "original") == "original":
+            if r.get("status") != "unsupported":
+                ran[_language(r.get("language") or "")].add(r["tool"])
+    by_lang = {label: support_counts(rows) for label, rows in support_by_language(groups)}
+    langs = _paper_languages(label for label in by_lang if label != "all")
+    out = [(lang, len(ran.get(lang, ())), *by_lang[lang.lower()][:2]) for lang in langs]
+    if "all" in by_lang and by_lang["all"][0]:
+        out.append(("all", len(set().union(*ran.values())) if ran else 0, *by_lang["all"][:2]))
+    return [row for row in out if row[2]]
+
+
+def support_chart(groups: list[dict], runs: list[dict], run: int = 1) -> Figure | None:
+    """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
+    level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
+    A bar is all of the language's algorithms, split into those 1, 2, 3 and 4 or more tools report. The column at
+    the right gives the algorithms."""
+    rows = _support(groups, runs, run)
+    if not rows:
+        return None
+    bars = []
+    for label, tools, n, counts in rows:
+        ends = [sum(counts[: i + 1]) / n for i in range(len(counts))]
+        text = _summary_label(label) if label == "all" else f"{label} ({tools} tool{'s' if tools != 1 else ''})"
+        bars.append(Bar(text, ends, _count(n), summary=label == "all"))
+    return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars, SUPPORT_LEGEND,
+                      SUPPORT_FILLS, SUPPORT_AXIS, SUPPORT_COUNT)  # fmt: skip
+
+
+def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
+    """The numbers of the support chart (groups-exact-run<i>.csv at the scoring level, runs.csv): per paper language
+    and for all of them the tools that ran, the algorithms, and the shares of them that 1, 2, 3 and 4 or more tools
+    report."""
+    rows_in = _support(groups, runs, run)
+    if not rows_in:
+        return None
+    rows: list = []
+    for label, tools, n, counts in rows_in:
+        if label == "all" and rows:
+            rows.append(MIDRULE)
+        rows.append([label, _count(tools), _count(n), *(_ratio(c, n) for c in counts)])
+    header = ["Language", "Tools", "Algorithms", "1 tool", "2 tools", "3 tools", "4 or more"]
+    return Table(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], "lrrrrrr", header, rows)
+
+
+def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
+    """Agreement per tool, in one table (score-run<i>.csv): its algorithm items with the confirmation rate and the
+    majority coverage, and its call sites with their confirmation rate. The rates are the means of the
+    per-repository rates. In the one order of every table: the paper makes no ranking claim from them."""
+    by = {(r["dimension"], r["tool"]): r for r in scores}
+    tools = _order({tool for dim, tool in by if dim == "algorithm"}, names)
+    if not tools:
+        return None
+
+    def cells(row: dict | None, *columns: str) -> list:
+        return [_count(row["items"]), *(_share(row.get(c)) for c in columns)] if row else [DASH] * (1 + len(columns))
+
+    rows = [[_badge(names.get(t, t)), *cells(by.get(("algorithm", t)), "rate", "coverage"),
+             *cells(by.get(("location", t)), "rate")] for t in tools]  # fmt: skip
+    header = ["Tool", "count", "confirmed", "coverage", "count", "confirmed"]
+    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrrrr", header, rows,
+                 [(2, 4, "Algorithm items"), (5, 6, "Call sites")])  # fmt: skip
+
+
 def _k_cells(r: dict) -> list:
     return [r["level"], _count(r["items"]), *(_ratio(r[c], r["items"]) for c in ("k1", "k2", "k3", "k4plus"))]
 
 
-def kdist(match: list[dict]) -> Table | None:
-    """Items by the number of voter groups that report them (matchlevels-run<i>.csv), per level."""
-    if not match:
-        return None
-    rows = [_k_cells(r) for r in _by_level(match)]
-    return Table(f"{AGREEMENT.slug}_k", ["matchlevels-run<i>.csv"], "lrrrrr", ["Level", "Items", *K_HEADER], rows)
-
-
 def kdist_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
-    """The same with RaQuN's rows below the exact matcher's (matchlevels-raqun-run<i>.csv)."""
+    """Items by the number of voter groups that report them, per level, with RaQuN's rows below the exact matcher's
+    (matchlevels-run<i>.csv, matchlevels-raqun-run<i>.csv)."""
     if not match or not raqun:
         return None
     rows: list = []
@@ -987,6 +1085,11 @@ def _top(match: list[dict]) -> dict | None:
     return next((r for r in match if r["level"] == LEVEL_ORDER[-1]), None)
 
 
+def _dimension_label(d: str) -> str:
+    """A dimension as the paper names it: the location is the call site."""
+    return "call site" if d == "location" else d.replace("_", " ")
+
+
 def _dimension_cells(row: dict, d: str) -> list:
     groups = _int(row.get(f"{d}_groups"))
     return [_count(groups), _share(row.get(f"{d}_agree"))] if groups else [DASH, DASH]
@@ -998,7 +1101,7 @@ def dimensions(match: list[dict]) -> Table | None:
     row = _top(match)
     if row is None:
         return None
-    rows = [[d.replace("_", " "), *_dimension_cells(row, d)] for d in MATCH_DIMS]
+    rows = [[_dimension_label(d), *_dimension_cells(row, d)] for d in MATCH_DIMS]
     return Table(f"{AGREEMENT.slug}_dimensions", ["matchlevels-run<i>.csv"], "lrr", ["Dimension", "Groups", "Agree"],
                  rows)  # fmt: skip
 
@@ -1008,7 +1111,7 @@ def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
     tops = [_top(match), _top(raqun)]
     if None in tops:
         return None
-    rows = [[d.replace("_", " "), *(c for row in tops for c in _dimension_cells(row, d))] for d in MATCH_DIMS]
+    rows = [[_dimension_label(d), *(c for row in tops for c in _dimension_cells(row, d))] for d in MATCH_DIMS]
     groups = [(2 + 2 * i, 3 + 2 * i, name[:1].upper() + name[1:]) for i, name in enumerate(MATCHERS.values())]
     return Table(f"{AGREEMENT.slug}_dimensions_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"],
                  "lrrrr", ["Dimension", *["groups", "agree"] * 2], rows, groups)  # fmt: skip
@@ -1026,9 +1129,12 @@ def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:
                  _interval(by[t].get("rate"), by[t].get("ci_low"), by[t].get("ci_high")),
                  _share(by[t].get("exclusivity")), _share(by[t].get("coverage"))]
                 for t in _order(by, names)]  # fmt: skip
-        header = ["Tool", "Repos", "Items", Tex(r"Confirmation [95\,\% CI]", "Confirmation [95 % CI]"),
+        header = ["Tool", "Repositories", "Items", Tex(r"Confirmation [95\,\% CI]", "Confirmation [95 % CI]"),
                   "Exclusivity", "Coverage"]  # fmt: skip
-        tables.append(Table(f"{AGREEMENT.slug}_rates_{dim}", ["score-run<i>.csv"], "lrrlrr", header, rows))
+        if all(row[-1] == DASH for row in rows):  # no majority coverage in this dimension (the call sites)
+            header, rows = header[:-1], [row[:-1] for row in rows]
+        tables.append(Table(f"{AGREEMENT.slug}_rates_{dim}", ["score-run<i>.csv"], "lrrlrr"[: len(header)], header,
+                            rows))  # fmt: skip
     return tables
 
 
@@ -1140,10 +1246,11 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         registry(rows("registry-run{i}.csv"), rows("items-run{i}.csv")),
         normalization_tools(rows("vocab.csv"), rows("items-run{i}.csv"), names),
         ladder(rows("levels-run{i}.csv"), names),
-        kdist(match),
         kdist_raqun(match, raqun),
         dimensions(match),
         dimensions_raqun(match, raqun),
+        agreement_tools(rows("score-run{i}.csv"), names),
+        support(rows("groups-exact-run{i}.csv"), rows("runs.csv"), run),
         *rates(rows("score-run{i}.csv"), names),
         detection(mscores, names),
         styles(mscores, names),
@@ -1153,6 +1260,22 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         if t is not None:
             t.sources = [s.replace("<i>", str(run)) for s in t.sources]
     return [t for t in tables if t is not None]
+
+
+def charts(analysis_dir: Path, *, run: int = 1) -> list[Figure]:
+    """Every chart the folder's CSVs have data for."""
+
+    def rows(name: str) -> list[dict]:
+        return read_csv(Path(analysis_dir) / name.format(i=run))
+
+    figures = [
+        ladder_chart(rows("levels-run{i}.csv"), _names(rows("tools.csv"))),
+        support_chart(rows("groups-exact-run{i}.csv"), rows("runs.csv"), run),
+    ]
+    for f in figures:
+        if f is not None:
+            f.sources = [s.replace("<i>", str(run)) for s in f.sources]
+    return [f for f in figures if f is not None]
 
 
 def write(analysis_dir: Path, *, run: int = 1) -> list[Table]:
@@ -1169,9 +1292,7 @@ def write(analysis_dir: Path, *, run: int = 1) -> list[Table]:
     for item in [*tables, repositories(spec)]:
         if item is not None:
             (out / f"tab_{item.name}.tex").write_text(item.render(experiment), encoding="utf-8")
-    chart = ladder_chart(read_csv(analysis_dir / f"levels-run{run}.csv"), _names(read_csv(analysis_dir / "tools.csv")))
-    if chart is not None:
-        chart.sources = [s.replace("<i>", str(run)) for s in chart.sources]
+    for chart in charts(analysis_dir, run=run):
         (out / f"fig_{chart.name}.tex").write_text(chart.render(experiment), encoding="utf-8")
     latex_values.write(analysis_dir, out, run=run)  # the key numbers as macros, next to the tables
     return tables

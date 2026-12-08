@@ -165,7 +165,7 @@ def test_every_layout_fits_the_text_width_at_its_worst():
               **{f"{d}_groups": 99_999 for d in latex.MATCH_DIMS}, **{f"{d}_agree": 1.0 for d in latex.MATCH_DIMS}}
              for lv in latex.LEVEL_ORDER]  # fmt: skip
     raqun = [{**r, "matcher": "raqun"} for r in match]  # RaQuN's rows are in a file of their own (`--raqun`)
-    for table in (latex.kdist(match), latex.dimensions(match), latex.kdist_raqun(match, raqun),
+    for table in (latex.dimensions(match), latex.kdist_raqun(match, raqun),
                   latex.dimensions_raqun(match, raqun)):  # fmt: skip
         _fits(table)
     assert latex.kdist_raqun(match, []) is None and latex.dimensions_raqun(match, []) is None  # only with RaQuN
@@ -332,9 +332,30 @@ def test_the_ladder_chart_stacks_each_levels_gain_and_ends_at_the_last_share():
     text = chart.render("e")
     assert text.startswith("% fig_normalization_ladder.tex from e (levels-run<i>.csv)")
     assert rf"\useasboundingbox (0,0) rectangle (338,{latex._pt(chart.height)});" in text
-    start = r"\filldraw[fill=ladder"
+    start = r"\filldraw[fill=bar"
     bars = [line[len(start)] for line in chart.lines if line.startswith(start)][5:]  # after the legend's five
     assert bars[:4] == ["0", "2", "3", "4"]  # the first tool gains nothing at L1
     assert r"{\tool{Tool A}}" in text and r"{\textbf{all tools}}" in text and "{1.00}" in text and "{0.90}" in text
     assert "{Items}" in text and "{12}" in text and "{0.1}" in text  # the base, a tick at every tenth
     assert latex.ladder_chart(levels[:3], {"a": "Tool A"}) is None  # not every level
+
+
+def test_the_support_chart_and_table_split_a_languages_algorithms_by_their_tools():
+    def group(snapshot, lang, unit, tools):
+        return {"scope": "repo", "language": lang, "snapshot": snapshot, "variant": "original", "key": unit,
+                "units": unit, "voter_groups": tools, "member_voter_groups": tools}  # fmt: skip
+
+    groups = [group("a", "Java", "AES", 1), group("a", "Java", "RSA", 2), group("b", "Go", "AES", 5),
+              group("b", "Go", "MD5", 3)]  # fmt: skip
+    runs = [{"run": 1, "variant": "original", "language": lang, "tool": tool, "status": status}
+            for lang, tool, status in (("Java", "x", "ok"), ("Java", "y", "error"), ("Java", "z", "unsupported"),
+                                       ("Go", "x", "ok"))]  # fmt: skip
+    table = _rows(latex.support(groups, runs).render("e"))
+    java, go = r"Java & 2 & 2 & 0.50 & 0.50 & 0.00 & 0.00 \\", r"Go & 1 & 2 & 0.00 & 0.00 & 0.50 & 0.50 \\"
+    assert table[-6:-1] == [java, go, r"\midrule", r"all & 2 & 4 & 0.25 & 0.25 & 0.25 & 0.25 \\", r"\bottomrule"]
+    chart = latex.support_chart(groups, runs).render("e")
+    assert "{Java (2 tools)}" in chart and "{Go (1 tool)}" in chart and r"{\textbf{all}}" in chart
+    assert (
+        "{Algorithms}" in chart and "{4 or more tools}" in chart and "fill=white" not in chart
+    )  # nothing behind a bar
+    assert latex.support_chart([], runs) is None and latex.support([], runs) is None

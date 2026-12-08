@@ -1392,35 +1392,47 @@ def _at_top(levels: list[dict], groups: list[dict]) -> list[str]:
     return lines + _text(*sentences) + overlap
 
 
+SUPPORT_BUCKETS = ["1", "2", "3", "4+"]  # an item by the number of tools that report it, as they count
+
+
+def support_counts(rows: list[dict]) -> tuple[int, list[int], list[dict]]:
+    """The items of the exact matcher's repository-scope groups (groups-exact-run<i>.csv) and how many of them each
+    number of tools reports (`SUPPORT_BUCKETS`), with the groups that count. An item is an L4 identity in a
+    repository, counted with the tools of its largest group. A group without a member record of its own is no item,
+    however many generic records hang on it (the rule of tables.matchlevel_row, so all languages together equal
+    the per-level table)."""
+    rows = [g for g in rows if _int(g.get("member_voter_groups"))]
+    best: dict[tuple, int] = {}  # (snapshot, variant, unit) -> the tools of its largest group, as they count
+    for g in rows:
+        for unit in (g.get("units") or g["key"]).split(";"):  # the L4 identities inside the group
+            key = (g["snapshot"], g.get("variant"), unit)
+            best[key] = max(best.get(key, 0), _int(g["voter_groups"]))
+    c = Counter(SUPPORT_BUCKETS[min(v, 4) - 1] for v in best.values())
+    return len(best), [c.get(b, 0) for b in SUPPORT_BUCKETS], rows
+
+
+def support_by_language(groups: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The repository-scope groups of all languages together (`all`) and then per language, in the paper's order."""
+    repo = [g for g in groups if g.get("scope") == "repo"]
+    langs = sorted({(g.get("language") or "?").lower() for g in repo}, key=_lang_key)
+    return [("all", repo), *((lg, [g for g in repo if (g.get("language") or "?").lower() == lg]) for lg in langs)]
+
+
 def _overlap(groups: list[dict]) -> list[str]:
     repo = [g for g in groups if g.get("scope") == "repo"]
     if not repo:
         return []
     level = repo[0].get("level") or "?"
-    buckets = ["1", "2", "3", "4+"]
-
-    def bucket(k: int) -> str:
-        return buckets[min(k, 4) - 1]
+    buckets = SUPPORT_BUCKETS
 
     def line(label: str, rows: list[dict]) -> list:
-        best: dict[tuple, int] = {}  # (snapshot, variant, unit) -> the tools of its largest group, as they count
-        # a group without a member record of its own is no item, however many generic records hang on it (the rule
-        # of tables.matchlevel_row, so `all` equals the per-level table)
-        rows = [g for g in rows if _int(g.get("member_voter_groups"))]
-        for g in rows:
-            for unit in (g.get("units") or g["key"]).split(";"):  # the L4 identities inside the group
-                key = (g["snapshot"], g.get("variant"), unit)
-                best[key] = max(best.get(key, 0), _int(g["voter_groups"]))
-        c = Counter(bucket(v) for v in best.values())
-        n = len(best)
+        n, counts, rows = support_counts(rows)
         sites = sum(_int(g.get("n_sites")) for g in rows)
         coloc = sum(_int(g.get("colocated_voters")) >= 2 for g in rows)
-        shares = [f"{_n(c.get(b, 0))} ({_pct(c.get(b, 0) / n)})" if n else "" for b in buckets]
+        shares = [f"{_n(c)} ({_pct(c / n)})" if n else "" for c in counts]
         return [label, n, *shares, sites, coloc]
 
-    table = [line("all", repo)]
-    for lg in sorted({(g.get("language") or "?").lower() for g in repo}, key=_lang_key):
-        table.append(line(lg, [g for g in repo if (g.get("language") or "?").lower() == lg]))
+    table = [line(label, rows) for label, rows in support_by_language(groups)]
     lines = ["#### Per language", ""]
     lines += _text(f"The exact matcher at the scoring level ({level}), one row per language, `all` first.")
     lines += md_table(["language", "items", *[f"k={b}" if b != "4+" else "k≥4" for b in buckets], "sites",
