@@ -336,7 +336,7 @@ def test_the_ladder_chart_stacks_each_levels_gain_and_ends_at_the_last_share():
     bars = [line[len(start)] for line in chart.lines if line.startswith(start)][5:]  # after the legend's five
     assert bars[:4] == ["0", "2", "3", "4"]  # the first tool gains nothing at L1
     assert r"{\tool{Tool A}}" in text and r"{\textbf{all tools}}" in text and "{1.00}" in text and "{0.90}" in text
-    assert "{Items}" in text and "{12}" in text and "{0.1}" in text  # the base, a tick at every tenth
+    assert "{(12)}" in text and "{0.1}" in text and "{L0: identical names}" in text  # the base in parentheses
     assert latex.ladder_chart(levels[:3], {"a": "Tool A"}) is None  # not every level
 
 
@@ -355,7 +355,5 @@ def test_the_support_chart_and_table_split_a_languages_algorithms_by_their_tools
     assert table[-6:-1] == [java, go, r"\midrule", r"all & 2 & 4 & 0.25 & 0.25 & 0.25 & 0.25 \\", r"\bottomrule"]
     chart = latex.support_chart(groups, runs).render("e")
     assert "{Java (2 tools)}" in chart and "{Go (1 tool)}" in chart and r"{\textbf{all}}" in chart
-    assert (
-        "{Algorithms}" in chart and "{4 or more tools}" in chart and "fill=white" not in chart
-    )  # nothing behind a bar
+    assert "{(4)}" in chart and "{4 or more tools}" in chart and "fill=white" not in chart  # nothing behind a bar
     assert latex.support_chart([], runs) is None and latex.support([], runs) is None

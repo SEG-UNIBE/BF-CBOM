@@ -781,7 +781,6 @@ CHART_FONT = r"\small"
 CHART_TICKS = tuple(i / 10 for i in range(11))  # labeled, each with a grid line
 CHART_MINOR_TICKS = tuple(i / 20 for i in range(1, 20, 2))  # short marks halfway between them
 LADDER_AXIS = "Share of confirmed items"
-LADDER_ITEMS = "Items"  # the title of the column that gives each bar's base
 
 
 @dataclass
@@ -822,7 +821,8 @@ def _pt(v: float) -> str:
 class Bar:
     """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per legend
     entry, never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
-    printed behind the bar (nothing when empty), and whether it is the summary bar, set off by a dashed line."""
+    printed behind the bar (nothing when empty), and whether it is the summary bar, set off by a dashed line. The
+    cell at the right edge is the bar's base, a count in parentheses."""
 
     label: str
     ends: list[float]
@@ -831,17 +831,17 @@ class Bar:
     summary: bool = False
 
 
-def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str], fills: list[str], axis: str,
-               column: str) -> Figure:  # fmt: skip
+def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str], fills: list[str],
+               axis: str) -> Figure:  # fmt: skip
     """Horizontal stacked bars on an axis from 0 to 1, the look of every chart: a legend centered above the bars with
     a swatch per fill, every segment and swatch with a black edge, a left and a lower axis line and a light grid
     behind the bars, with a labeled tick at every tenth and a short one halfway, so that a segment's ends can be read
-    off the axis. A column titled `column` stands at the right edge. The text is set in the paper's font at the size
-    of its tables."""
+    off the axis. Each bar's count stands at the right edge, without a title. The text is set in the paper's font at
+    the size of its tables."""
     bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
     label_w = max(_width(bar.label) for bar in bars)
     x0 = label_w + 7.0  # the left axis line, where the bars start
-    column_w = max(_glyphs(column), *(_width(bar.count) for bar in bars))  # the column at the right edge
+    column_w = max(_width(bar.count) for bar in bars)  # the counts at the right edge
     behind = _glyphs("0.00") + 5.0 if any(bar.behind for bar in bars) else 0.0  # room for the print behind a bar
     x1 = TEXTWIDTH_PT - column_w - 6.0 - behind  # where a share of 1 ends
     scale = x1 - x0
@@ -855,9 +855,6 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
     starts = [left + sum(columns_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(legend)]
     legend_h = (entries[-1][1] + 1) * 9.6
-    last_row_end = max(x + widths[i] for x, r, i, _ in entries if r == entries[-1][1])
-    if last_row_end + 8.0 > TEXTWIDTH_PT - column_w:  # the column's title needs a line of its own
-        legend_h += 9.6
     axis_h = 20.5  # the ticks, their labels and the axis label below the bars
     plot_h = len(bars) * pitch + (gap_all if any(bar.summary for bar in bars) else 0.0) + 3.0
     height = legend_h + 3.0 + plot_h + axis_h
@@ -883,12 +880,10 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
         x = x0 + tick * scale
         out.append(rf"\draw[line width=0.4pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 1.5)});")
     out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(axis)}}};")
-    # the title of the column at the right edge, on the last line above the plot
-    out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(top + 5.6)}) {{{_tex(column)}}};")
     y = top - 1.5
     for bar in bars:
         if bar.summary:  # a little space and a dashed line set the summary bar off
-            start = x0 - 5.5 - _width(bar.label)  # from where its label begins to the column at the right edge
+            start = x0 - 5.5 - _width(bar.label)  # from where its label begins to the counts at the right edge
             out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] ({_pt(start)},{_pt(y - gap_all / 2)}) "
                        rf"-- ({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
             y -= gap_all
@@ -912,6 +907,12 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
     return Figure(name, sources, height, out, CHART_FONT)
 
 
+def _in_parentheses(count) -> Tex:
+    """A bar's base at the right edge of a chart: the count in parentheses."""
+    cell = _count(count)
+    return Tex(f"({cell})", f"({cell.plain})")
+
+
 def _summary_label(text: str) -> Tex:
     """The label of a chart's summary bar, in bold."""
     return Tex(r"\textbf{" + _tex(text) + "}", text, _glyphs(text) * 1.08)
@@ -922,7 +923,7 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     tool in the order of the tables, under its name in the paper's badge, and one for all tools. A bar's first
     segment is the share of the tool's items that another voter group also reports at the first level, each further
     segment what the next level adds (a level only adds matches), so the bar ends at the share of the last level,
-    which is printed behind it. The column at the right gives the items the shares are of."""
+    which is printed behind it. The count in parentheses at the right gives the items the shares are of."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
     counted = {(r["tool"], r["level"]): r.get("items") for r in rows_in}
@@ -937,14 +938,13 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
         for lv in lvls:
             reached = max(by[(tool, lv)], reached)
             ends.append(reached)
-        return Bar(label, ends, _count(counted.get((tool, lvls[0]))), _share(by[(tool, lvls[-1])]), summary)
+        return Bar(label, ends, _in_parentheses(counted.get((tool, lvls[0]))), _share(by[(tool, lvls[-1])]), summary)
 
     bars = [bar(_badge(names.get(t, t)), t) for t in tools]
     if all(by.get(("all", lv)) is not None for lv in lvls):
         bars.append(bar(_summary_label("all tools"), "all", summary=True))
-    legend = [f"{lv} {LADDER_LEGEND[lv]}" for lv in lvls]
-    return _bar_chart(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], bars, legend, LADDER_FILLS, LADDER_AXIS,
-                      LADDER_ITEMS)  # fmt: skip
+    legend = [f"{lv}: {LADDER_LEGEND[lv]}" for lv in lvls]
+    return _bar_chart(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], bars, legend, LADDER_FILLS, LADDER_AXIS)
 
 
 # ----- Agreement -----
@@ -991,7 +991,6 @@ SUPPORT_LEGEND = ["1 tool", "2 tools", "3 tools", "4 or more tools"]
 # The algorithms only one tool reports in the ladder chart's light gray, the others in three of its colors.
 SUPPORT_FILLS = [LADDER_FILLS[0], *LADDER_FILLS[2:]]
 SUPPORT_AXIS = "Share of algorithms"
-SUPPORT_COUNT = "Algorithms"
 
 
 def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, int, list[int]]]:
@@ -1013,8 +1012,8 @@ def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, 
 def support_chart(groups: list[dict], runs: list[dict], run: int = 1) -> Figure | None:
     """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
     level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
-    A bar is all of the language's algorithms, split into those 1, 2, 3 and 4 or more tools report. The column at
-    the right gives the algorithms."""
+    A bar is all of the language's algorithms, split into those 1, 2, 3 and 4 or more tools report. The count in
+    parentheses at the right gives the algorithms."""
     rows = _support(groups, runs, run)
     if not rows:
         return None
@@ -1022,9 +1021,9 @@ def support_chart(groups: list[dict], runs: list[dict], run: int = 1) -> Figure 
     for label, tools, n, counts in rows:
         ends = [sum(counts[: i + 1]) / n for i in range(len(counts))]
         text = _summary_label(label) if label == "all" else f"{label} ({tools} tool{'s' if tools != 1 else ''})"
-        bars.append(Bar(text, ends, _count(n), summary=label == "all"))
+        bars.append(Bar(text, ends, _in_parentheses(n), summary=label == "all"))
     return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars, SUPPORT_LEGEND,
-                      SUPPORT_FILLS, SUPPORT_AXIS, SUPPORT_COUNT)  # fmt: skip
+                      SUPPORT_FILLS, SUPPORT_AXIS)  # fmt: skip
 
 
 def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
