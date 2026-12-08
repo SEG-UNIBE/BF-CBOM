@@ -547,7 +547,7 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
         rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool])[:2], packaging,
                      *_asset_counts(by_tool[tool])[1:], *counts])  # fmt: skip
     header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items"]
-    groups = [(2, 3, "Scans"), (4, 8, "Crypto assets"), (9, 10, "Algorithms")]
+    groups = [(2, 3, "Scans"), (4, 8, "Assets"), (9, 10, "Algorithms")]
     return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
                  colsep=OVERVIEW_COLSEP_PT)  # fmt: skip
 
