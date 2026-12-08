@@ -464,7 +464,7 @@ def corpus(spec: dict) -> Table | None:
     if len(langs) > 1:
         rows += [MIDRULE, row("all", repos)]
     below = round(SMALL_SOURCE_SHARE * 100)
-    header = ["Language", "Repos", _head("Median", "stars"), "checkout", "source", "median",
+    header = ["Language", "Repositories", _head("Median", "stars"), "checkout", "source", "median",
               Tex(rf"$<$\,{below}\,\%", f"< {below} %")]  # fmt: skip
     return Table("design_corpus", ["_experiment.yaml"], "lrrrrrr", header, rows,
                  [(4, 5, "Median MiB"), (6, 7, "Source share")])  # fmt: skip
