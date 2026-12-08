@@ -119,12 +119,14 @@ def test_every_layout_fits_the_text_width_at_its_worst():
               "loc_none": 0, "outside_code": 1} for t in tools]  # fmt: skip
     unit_repos = [{"tool": t, "items": 999} for t in tools]
     _fits(latex.volume(units, unit_repos, trace, names))
-    # The overview's ten columns hold four digits per asset type and for the items (corpus-main's largest are 9'919
-    # and 696): with a fifth digit `analysis report` warns that the table is wider than the text.
+    # The overview's ten columns stand closer than the others' and hold four digits per asset type and for the items
+    # (corpus-main's largest are 9'919 and 696): with a fifth digit `analysis report` warns that the table is too wide.
     scans = [{"tool": t, "run": 1, "variant": "original", "status": "ok", "crypto_assets": 99_999,
               "algorithm_assets": 9_999, "certificate_assets": 9_999, "protocol_assets": 9_999,
               "material_assets": 9_999} for t in tools]  # fmt: skip
-    _fits(latex.overview(scans, [{**u, "items": 9_999} for u in units], trace, names))
+    overview = latex.overview(scans, [{**u, "items": 9_999} for u in units], names)
+    _fits(overview)
+    assert r"\setlength{\tabcolsep}{4.5pt}" in overview.render("x") and "algorithm" in _rows(overview.render("x"))[-3]
     runtime = [{"tool": t, "language": lg, "median_sec": 999.0, "p90_sec": 3600.0, "timeouts": 162,
                 "peak_median_mb": 24 * 1024, "peak_max_mb": 99 * 1024, "cores_median": 64.0}
                for t in tools for lg in ["all", *langs]]  # fmt: skip

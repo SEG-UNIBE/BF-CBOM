@@ -222,6 +222,7 @@ class Table:
     rows: list
     groups: list[tuple[int, int, str]] = field(default_factory=list)
     specs: dict[int, str] = field(default_factory=dict)  # a column's full spec where the letter is not enough (0-based)
+    colsep: float = TABCOLSEP_PT  # `\tabcolsep`, the padding on each side of a column; set in the file when not 6 pt
 
     def width(self) -> float:
         """The natural width in pt: the widest cell of each column, `X_MIN_PT` for an X column (its text wraps), the
@@ -233,9 +234,9 @@ class Table:
                 for i, cell in enumerate(row):
                     widths[i] = max(widths[i], _width(cell))
         widths = [X_MIN_PT if c == "X" else w for c, w in zip(self.columns, widths, strict=True)]  # X wraps
-        total = sum(widths) + 2 * TABCOLSEP_PT * (len(widths) - 1)
+        total = sum(widths) + 2 * self.colsep * (len(widths) - 1)
         for first, last, label in self.groups:  # a group's label wider than its columns widens them
-            under = sum(widths[first - 1 : last]) + 2 * TABCOLSEP_PT * (last - first)
+            under = sum(widths[first - 1 : last]) + 2 * self.colsep * (last - first)
             total += max(_glyphs(label) - under, 0.0)
         return total * GLYPH_MARGIN
 
@@ -277,6 +278,13 @@ class Table:
             lines = [
                 "% Rows a little looser than the default, so the tool badges do not touch (scoped to the table).",
                 r"\renewcommand{\arraystretch}{" + STRETCH + "}",
+                *lines,
+            ]
+        if self.colsep != TABCOLSEP_PT:
+            lines = [
+                f"% Columns a little closer than the default {TABCOLSEP_PT:g} pt, so the table fits the text width "
+                "(scoped to the table).",
+                r"\setlength{\tabcolsep}{" + f"{self.colsep:g}pt" + "}",
                 *lines,
             ]
         width = self.width()
@@ -517,30 +525,31 @@ def _strong(traced: list[dict]) -> Tex | str:
     return _ratio(sum(_int(r["strong"]) for r in checked), sum(_int(r["located_line"]) for r in checked))
 
 
-def overview(runs: list[dict], units: list[dict], trace: list[dict], names: dict[str, str],
-             run: int = 1) -> Table | None:  # fmt: skip
-    """What the tools report, in one table (runs.csv, units-run<i>.csv, traceability-run<i>.csv): each tool's scans
-    with a CBOM and, of those, the ones with no cryptographic asset; the cryptographic assets of its CBOMs by asset
-    type (algorithms, certificates, protocols, key material); and its algorithm findings as records and items, with the
-    strong share of the located ones. The columns are the assets table's and the volume table's, which hold the rest
-    (the failed scans, all assets, the packaging, the items per repository, the located and the outside-code share).
-    Ten columns fit the text width with short heads only: `emp.` (empty), `str.` (strong), and the asset types as
-    `alg.`, `cert.`, `prot.` and `keym.`."""
+OVERVIEW_COLSEP_PT = 4.5  # the overview's ten columns fit the text width with 1.5 pt less padding per column side
+
+
+def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: int = 1) -> Table | None:
+    """What the tools report, in one table (runs.csv, units-run<i>.csv): each tool's scans with a CBOM and, of those,
+    the ones with no cryptographic asset; what one cryptographic asset of its CBOMs stands for (the packaging: an
+    algorithm, a hit, a family) and the assets by type (algorithms, certificates, protocols, key material); and its
+    algorithm findings as records and items. The columns are the assets table's and the volume table's, which hold
+    the rest (the failed scans, all assets, the items per repository, the located, strong and outside-code shares).
+    Ten columns: the asset types carry short heads and the columns stand a little closer (`OVERVIEW_COLSEP_PT`)."""
     by_tool = _scans(runs, run)
     if not by_tool or not units:
         return None
-    traced = _algorithm_trace(trace)
     unit = {u["tool"]: u for u in units}
     rows = []
     for tool in _order(by_tool, names):
-        u = unit.get(tool)
+        u = unit.get(tool) or {}
         counts = [_count(u["records"]), _count(u["items"])] if u else [DASH, DASH]
-        rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool])[:2], *_asset_counts(by_tool[tool])[1:],
-                     *counts, _strong(traced.get(tool, []))])  # fmt: skip
-    header = ["Tool", "ok", "emp.", "alg.", "cert.", "prot.", "keym.", "records", "items", "str."]
-    sources = ["runs.csv", "units-run<i>.csv", "traceability-run<i>.csv"]
-    return Table(f"{CONTENT.slug}_overview", sources, "l" + "r" * 9, header, rows,
-                 [(2, 3, "Scans"), (4, 7, "Crypto assets"), (8, 10, "Algorithm findings")])  # fmt: skip
+        packaging = (u.get("packaging") or "unknown").removeprefix("per ")
+        rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool])[:2], packaging,
+                     *_asset_counts(by_tool[tool])[1:], *counts])  # fmt: skip
+    header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items"]
+    groups = [(2, 3, "Scans"), (4, 8, "Crypto assets"), (9, 10, "Algorithms")]
+    return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
+                 colsep=OVERVIEW_COLSEP_PT)  # fmt: skip
 
 
 def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: dict[str, str]) -> Table | None:
@@ -905,7 +914,7 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         decoys(load_catalog("java").decoys),
         bar(rows("micro-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         corpus(_spec(analysis_dir)),
-        overview(rows("runs.csv"), rows("units-run{i}.csv"), rows("traceability-run{i}.csv"), names, run),
+        overview(rows("runs.csv"), rows("units-run{i}.csv"), names, run),
         assets(rows("runs.csv"), names, run),
         volume(rows("units-run{i}.csv"), rows("units-repo-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         cost(rows("runtime.csv"), names),
