@@ -776,8 +776,8 @@ LADDER_LEGEND = {"L0": "identical names", "L1": "case and separators", "L2": "st
 # five is 9 or more apart in OKLab under the common color-vision deficiencies and 18 or more with full color vision.
 # In grayscale print every pair is 12 or more L* apart.
 LADDER_FILLS = ["EDEDED", "DC5460", "F6C445", "62BE8E", "2E5A9E"]
-# The chart's text: Helvetica, as in the paper's other figures, a size below the tables' Times.
-LADDER_FONT = r"\fontfamily{phv}\fontsize{7.5}{9}\selectfont"
+# The chart's text: the paper's own font at the size of its tables and captions.
+LADDER_FONT = r"\small"
 LADDER_TICKS = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
 LADDER_AXIS = "Share of confirmed items"
 
@@ -798,7 +798,8 @@ class Figure:
             f"% fig_{self.name}.tex from {experiment} ({', '.join(self.sources)}), written by `analysis report`: "
             "do not edit, rerun it.",
             f"% A TikZ picture of {TEXTWIDTH_PT:.0f} pt by {self.height:.0f} pt, to be input unscaled: the figure "
-            "environment, its caption and its label sit in the paper (svjour3 smallextended, \\small). It needs tikz.",
+            "environment, its caption and its label sit in the paper (svjour3 smallextended, \\small). It needs tikz "
+            "and the paper's \\tool macro.",
         ]
         picture = [
             r"\begin{tikzpicture}[x=1pt,y=1pt,inner sep=0pt,outer sep=0pt,line cap=butt,line join=miter,"
@@ -821,7 +822,8 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     first segment is the share of the tool's items that another voter group also reports at the first level, each
     further segment what the next level adds (a level only adds matches), so the bar ends at the share of the last
     level, which is printed behind it. Every segment and legend swatch has a black edge, and the plot has a left and
-    a lower axis line with ticks and a light grid behind the bars."""
+    a lower axis line with ticks and a light grid behind the bars. A tool stands under its name in the paper's badge,
+    and the text is set in the paper's font at the size of its tables."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
     lvls = [lv for lv in LEVEL_ORDER if any(level == lv for _, level in by)]
@@ -829,12 +831,12 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
              if all(by.get((t, lv)) is not None for lv in lvls)]  # fmt: skip
     if not tools or len(lvls) != len(LADDER_FILLS):
         return None
-    bars = [(names.get(t, t), t) for t in tools]
+    bars: list = [(_badge(names.get(t, t)), t) for t in tools]  # a tool under its name in the paper's badge
     if all(by.get(("all", lv)) is not None for lv in lvls):
         bars.append(("all tools", "all"))
 
-    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 6.4, 9.5, 4.5, 10.0, 5.6, 0.5
-    label_w = max(_glyphs(label) for label, _ in bars)
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 3.5, 10.0, 5.4, 0.5
+    label_w = max(_width(label) for label, _ in bars)
     x0 = label_w + 7.0  # the left axis line, where the bars start
     x1 = TEXTWIDTH_PT - _glyphs("0.00") - 5.0  # where a share of 1 ends: the printed share stands behind it
     scale = x1 - x0
@@ -848,11 +850,11 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     left = (TEXTWIDTH_PT - sum(column_w) - 14.0 * (columns - 1)) / 2
     starts = [left + sum(column_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(texts)]
-    legend_h = (entries[-1][1] + 1) * 10.5
-    axis_h = 23.0  # the ticks, their labels and the axis label below the bars
+    legend_h = (entries[-1][1] + 1) * 9.6
+    axis_h = 20.5  # the ticks, their labels and the axis label below the bars
     plot_h = len(bars) * pitch + (gap_all if bars[-1][1] == "all" else 0.0) + 3.0
-    height = legend_h + 5.0 + plot_h + axis_h
-    top, floor = height - legend_h - 5.0, axis_h  # the upper edge of the plot and its lower axis line
+    height = legend_h + 3.0 + plot_h + axis_h
+    top, floor = height - legend_h - 3.0, axis_h  # the upper edge of the plot and its lower axis line
 
     def box(i: int, xa: float, ya: float, xb: float, yb: float) -> str:
         """A filled rectangle with a black edge, the look of every bar segment and legend swatch."""
@@ -861,7 +863,7 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
 
     out = [rf"\definecolor{{ladder{i}}}{{HTML}}{{{fill}}}" for i, fill in enumerate(LADDER_FILLS)]
     for x, r, i, text in entries:
-        y = height - r * 10.5 - 7.5  # the baseline of the row
+        y = height - r * 9.6 - 7.0  # the baseline of the row
         out.append(box(i, x, y - 0.2, x + swatch_w, y - 0.2 + swatch_h))
         out.append(rf"\node[anchor=base west] at ({_pt(x + swatch_w + 3.5)},{_pt(y)}) {{{_tex(text)}}};")
     for tick in LADDER_TICKS:  # the grid behind the bars, the ticks and their labels below them
@@ -869,8 +871,8 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
         if tick:
             out.append(rf"\draw[black!13,line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(top)});")
         out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
-        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 10.5)}) {{{fixed(tick, 1)}}};")
-    out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.5) {{{_tex(LADDER_AXIS)}}};")
+        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 9.8)}) {{{fixed(tick, 1)}}};")
+    out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(LADDER_AXIS)}}};")
     y = top - 1.5
     for label, tool in bars:
         if tool == "all":
@@ -878,7 +880,8 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
         low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
         base = mid - 2.6  # the baseline that centers a line of text on the bar
         out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
-        out.append(rf"\node[anchor=base east] at ({_pt(x0 - 5.0)},{_pt(base)}) {{{_tex(label)}}};")
+        gap = 4.0 if isinstance(label, Tex) else 5.5  # a badge has its own margin
+        out.append(rf"\node[anchor=base east] at ({_pt(x0 - gap)},{_pt(base)}) {{{_tex(label)}}};")
         reached = 0.0
         for i, lv in enumerate(lvls):
             share = max(by[(tool, lv)], reached)
