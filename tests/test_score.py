@@ -93,6 +93,14 @@ def test_kendall_tau_and_leave_one_out():
     rows = {r["left_out"]: r for r in sc.leave_one_out(_observations(), "algorithm", **LOW)}
     assert set(rows) == {"ga", "gb", "gc"} and all("a" not in r["ranking"] for r in [rows["ga"]])
     assert all(-1.0 <= r["kendall_tau"] <= 1.0 for r in rows.values())
+    # next to the order, the largest change of a remaining tool's rate, with the tool, and none where no rate moves
+    assert sc.largest_rate_change({"a": [1.0, 0.5], "b": [0.5], "c": []}, {"a": [0.5, 0.5], "b": [0.75]}) == (
+        -0.25,
+        "a",
+    )
+    assert sc.largest_rate_change({"a": [1.0]}, {"a": [1.0]}) == (0.0, None)
+    assert sc.largest_rate_change({"a": []}, {"a": [1.0]}) == (None, None)
+    assert all({"rate_change", "rate_change_tool"} <= set(r) for r in rows.values())
     # leaving a voter out copies one dimension only, and that copy is what the full one holds for it
     obs = _observations()
     whole, part = obs.without("ga"), obs.without("ga", "key_size")

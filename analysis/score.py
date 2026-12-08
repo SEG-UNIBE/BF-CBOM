@@ -349,12 +349,13 @@ def spearman(a: dict[str, float], b: dict[str, float]) -> float | None:
 
 def largest_rate_change(base: dict[str, list[float]], other: dict[str, list[float]]) -> tuple[float | None, str | None]:
     """The largest change of a tool's confirmation rate (the mean of its per-repository rates) from `base` to
-    `other`, with its sign, and that tool, among the tools with a rate in both: what a check moves in the rate
-    itself, next to what it moves in the order."""
+    `other`, with its sign, and that tool, among the tools with a rate in both (no tool when no rate changes): what
+    a check moves in the rate itself, next to what it moves in the order."""
     changes = [(macro(other[t]) - macro(base[t]), t) for t in sorted(base) if base[t] and other.get(t)]
     if not changes:
         return None, None
-    return max(changes, key=lambda c: abs(c[0]))
+    change, tool = max(changes, key=lambda c: abs(c[0]))
+    return (change, tool) if change else (0.0, None)  # no rate moves: no tool to name
 
 
 def leave_one_out(obs: Observations, dim: str, *, min_repos: int = MIN_REPOS, min_items: int = MIN_ITEMS) -> list[dict]:

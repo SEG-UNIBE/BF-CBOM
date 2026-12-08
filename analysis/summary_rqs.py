@@ -1581,7 +1581,8 @@ def _leave_one_out(loo: list[dict], dims: list[str]) -> list[str]:
                      for r in by_dim.get(dim, []) if _float(r.get("rate_change")) is not None]  # fmt: skip
             most = max(moved, key=lambda m: abs(m[0])) if moved else None
             table.append([dim, f"{fixed(lo[0], 2)} (without {lo[1]})", fixed(statistics.mean(t for t, _ in taus), 2),
-                          f"{signed(most[0], 2)} ({most[1]}, without {most[2]})" if most else ""])  # fmt: skip
+                          f"{signed(most[0], 2)} ({most[1]}, without {most[2]})" if most and most[1] else
+                          fixed(0.0, 2) if most else ""])  # fmt: skip
     if not table:
         return []
     lines = ["#### Leave one tool out", ""]
@@ -1634,7 +1635,8 @@ def _groupings(rows: list[dict], *, llm: bool = False) -> list[str]:
         for g in names:
             r = by.get((dim, g)) or {}
             change = _float(r.get("rate_change"))
-            cells.append(f"{signed(change, 2)} ({r.get('rate_change_tool')})" if change is not None else "")
+            tool = r.get("rate_change_tool")
+            cells.append("" if change is None else f"{signed(change, 2)} ({tool})" if tool else fixed(0.0, 2))
         if any(cells):
             moved.append([dim, *cells])
     if moved:
