@@ -770,10 +770,12 @@ def normalization_tools(vocab: list[dict], items: list[dict], names: dict[str, s
 # The levels in the paper's words, as the legend names them.
 LADDER_LEGEND = {"L0": "identical names", "L1": "case and separators", "L2": "standard names and aliases",
                  "L3": "composite names", "L4": "tool-specific readers"}  # fmt: skip
-# One fill per level, as HTML colors: what is there verbatim in a light gray, what each further level adds in four
-# shades of one soft blue (#4E79A7), light to dark. Neighbors are 15 or more apart in OKLab (also for the common
-# color-vision deficiencies) and 14 or more L* apart, so the five differ in grayscale print too.
-LADDER_FILLS = ["EDEDED", "A6BCD3", "5C84AE", "385778", "172432"]
+# One fill per level, as HTML colors: what is there verbatim in a light gray, what each further level adds in the
+# colors of the rainbow, in its order (red, yellow, green, blue). The red is darker and the green lighter than their
+# neighbors in the rainbow, so that the two also differ for a reader with a red-green deficiency: every pair of the
+# five is 9 or more apart in OKLab under the common color-vision deficiencies and 18 or more with full color vision.
+# In grayscale print every pair is 12 or more L* apart.
+LADDER_FILLS = ["EDEDED", "DC5460", "F6C445", "62BE8E", "2E5A9E"]
 # The chart's text: Helvetica, as in the paper's other figures, a size below the tables' Times.
 LADDER_FONT = r"\fontfamily{phv}\fontsize{7.5}{9}\selectfont"
 LADDER_TICKS = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
