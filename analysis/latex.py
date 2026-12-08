@@ -213,7 +213,9 @@ def _aligned(body: list) -> list[str]:
 class Table:
     """One table: its name (the file is `tab_<name>.tex`), the files it reads, one letter per column (`l`, `r`, `X`),
     the header row, the rows (lists of cells, `MIDRULE`, `SPACE` or a `Sub`) and the column groups above the header,
-    each `(first, last, label)` counted from 1."""
+    each `(first, last, label)` counted from 1. Titles are in sentence case: a column's title and a group's label
+    start with a capital, and a column under a group is lowercase, since it continues the group's label. Proper names
+    and symbols keep their form, and an abbreviation ends with a period."""
 
     name: str
     sources: list[str]
@@ -418,7 +420,7 @@ def bar(micro: list[dict], trace: list[dict], names: dict[str, str]) -> Table | 
     passed = [t for t in tools if verdict(t).startswith("passed")]
     rest = [t for t in tools if t not in passed]
     rows = [row(t) for t in passed] + ([MIDRULE] if passed and rest else []) + [row(t) for t in rest]
-    header = ["Tool", *langs, "All", "Located", "Bar exam verdict"]
+    header = ["Tool", *langs, "all", "located", "Bar exam verdict"]
     scored = [r for r in micro if r["verdict"] in ("pass", "fail")]
     calls = max((_int(r["n_items"]) for r in scored), default=0)
     bar_items = max((_int(r["bar_items"]) for r in scored), default=0)
@@ -506,7 +508,7 @@ def assets(runs: list[dict], names: dict[str, str], run: int = 1) -> Table | Non
              for tool in _order(by_tool, names)]  # fmt: skip
     header = ["Tool", "ok", "empty", "failed", "all", "algorithm", "cert.", "proto.", "material"]
     return Table(f"{CONTENT.slug}_assets", ["runs.csv"], "lrrrrrrrr", header, table,
-                 [(2, 4, "Scans"), (5, 9, "Crypto assets")])  # fmt: skip
+                 [(2, 4, "Scans"), (5, 9, "Assets")])  # fmt: skip
 
 
 def _algorithm_trace(trace: list[dict]) -> dict[str, list[dict]]:
@@ -547,7 +549,7 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
         rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool])[:2], packaging,
                      *_asset_counts(by_tool[tool])[1:], *counts])  # fmt: skip
     header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items"]
-    groups = [(2, 3, "Scans"), (4, 8, "Assets"), (9, 10, "Algorithms")]
+    groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 10, "Algorithms")]
     return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
                  colsep=OVERVIEW_COLSEP_PT)  # fmt: skip
 
@@ -796,9 +798,9 @@ def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
     if None in tops:
         return None
     rows = [[d.replace("_", " "), *(c for row in tops for c in _dimension_cells(row, d))] for d in MATCH_DIMS]
-    groups = [(2 + 2 * i, 3 + 2 * i, name) for i, name in enumerate(MATCHERS.values())]
+    groups = [(2 + 2 * i, 3 + 2 * i, name[:1].upper() + name[1:]) for i, name in enumerate(MATCHERS.values())]
     return Table(f"{AGREEMENT.slug}_dimensions_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"],
-                 "lrrrr", ["Dimension", *["Groups", "Agree"] * 2], rows, groups)  # fmt: skip
+                 "lrrrr", ["Dimension", *["groups", "agree"] * 2], rows, groups)  # fmt: skip
 
 
 def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:

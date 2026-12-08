@@ -86,7 +86,7 @@ def test_the_bar_table_gives_the_verdicts_passed_tools_first():
     table = latex.bar(micro, trace, names)
     lines = _rows(table.render("bar-micro"))
     assert (
-        r"\textbf{Tool} & \textbf{Java} & \textbf{Python} & \textbf{Go} & \textbf{All} & \textbf{Located} & "
+        r"\textbf{Tool} & \textbf{Java} & \textbf{Python} & \textbf{Go} & \textbf{all} & \textbf{located} & "
         r"\textbf{Bar exam verdict} \\" in lines
     )
     assert r"\tool{Tuned}$\ast$ & 14 & -- & -- & 0 & -- & passed \\" in lines
