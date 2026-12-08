@@ -891,8 +891,9 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     y = top - 1.5
     for label, tool in bars:
         if tool == "all":  # a little space and a dashed line across the chart set the bar of all tools off
-            out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] (0,{_pt(y - gap_all / 2)}) -- "
-                       rf"({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
+            start = x0 - 5.5 - _width(label)  # from where the label of all tools begins to the items column
+            out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] ({_pt(start)},{_pt(y - gap_all / 2)}) "
+                       rf"-- ({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
             y -= gap_all
         low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
         base = mid - 2.6  # the baseline that centers a line of text on the bar
