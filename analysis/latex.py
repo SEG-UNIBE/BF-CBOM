@@ -770,25 +770,26 @@ def normalization_tools(vocab: list[dict], items: list[dict], names: dict[str, s
 # The levels in the paper's words, as the legend names them.
 LADDER_LEGEND = {"L0": "identical names", "L1": "case and separators", "L2": "standard names and aliases",
                  "L3": "composite names", "L4": "tool-specific readers"}  # fmt: skip
-# One fill per level: what is there verbatim in a neutral gray, what each further level adds in four shades of the
-# paper's blue, light to dark (xcolor's NavyBlue is cmyk 0.94, 0.54, 0, 0: the lighter two are tints of it, the darker
-# two add black). Set in cmyk like the paper's own blue, so a viewer or printer renders them alike. Neighbors are 14
-# or more L* apart, so the five also differ in grayscale print.
-LADDER_FILLS = [("gray", "0.88"), ("cmyk", "0.49,0.28,0,0"), ("cmyk", "0.83,0.48,0,0"), ("cmyk", "0.94,0.54,0,0.34"),
-                ("cmyk", "0.94,0.54,0,0.70")]  # fmt: skip
+# One fill per level, as HTML colors: what is there verbatim in a light gray, what each further level adds in four
+# shades of one soft blue (#4E79A7), light to dark. Neighbors are 15 or more apart in OKLab (also for the common
+# color-vision deficiencies) and 14 or more L* apart, so the five differ in grayscale print too.
+LADDER_FILLS = ["EDEDED", "A6BCD3", "5C84AE", "385778", "172432"]
+# The chart's text: Helvetica, as in the paper's other figures, a size below the tables' Times.
+LADDER_FONT = r"\fontfamily{phv}\fontsize{7.5}{9}\selectfont"
 LADDER_TICKS = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
 LADDER_AXIS = "Share of confirmed items"
 
 
 @dataclass
 class Figure:
-    """A chart as a TikZ picture of exactly the text width (the file is `fig_<name>.tex`), drawn in pt and set in the
-    font of its surroundings: `lines` are the picture's commands, `height` its height in pt."""
+    """A chart as a TikZ picture of exactly the text width (the file is `fig_<name>.tex`), drawn in pt: `lines` are
+    the picture's commands, `height` its height in pt."""
 
     name: str
     sources: list[str]
     height: float
     lines: list[str]
+    font: str = ""  # the font of every text in the picture, the surroundings' when empty
 
     def render(self, experiment: str) -> str:
         comment = [
@@ -798,7 +799,8 @@ class Figure:
             "environment, its caption and its label sit in the paper (svjour3 smallextended, \\small). It needs tikz.",
         ]
         picture = [
-            r"\begin{tikzpicture}[x=1pt,y=1pt,inner sep=0pt,outer sep=0pt]",
+            r"\begin{tikzpicture}[x=1pt,y=1pt,inner sep=0pt,outer sep=0pt,line cap=butt,line join=miter,"
+            rf"every node/.style={{font={self.font}}}]",
             rf"	\useasboundingbox (0,0) rectangle ({TEXTWIDTH_PT:.0f},{_pt(self.height)});",
             *("\t" + line for line in self.lines),
             r"\end{tikzpicture}",
@@ -813,10 +815,11 @@ def _pt(v: float) -> str:
 
 def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     """The agreement ladder as horizontal stacked bars (levels-run<i>.csv, algorithm), the numbers of the ladder
-    table: one bar per tool in the order of the tables and one for all tools, set off by a rule. A bar's first segment
-    is the share of the tool's items that another voter group also reports at the first level, each further segment
-    what the next level adds (a level only adds matches), so the bar ends at the share of the last level, which is
-    printed behind it."""
+    table: one bar per tool in the order of the tables and one for all tools, set off by a little space. A bar's
+    first segment is the share of the tool's items that another voter group also reports at the first level, each
+    further segment what the next level adds (a level only adds matches), so the bar ends at the share of the last
+    level, which is printed behind it. Every segment and legend swatch has a black edge, and the plot has a left and
+    a lower axis line with ticks and a light grid behind the bars."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
     lvls = [lv for lv in LEVEL_ORDER if any(level == lv for _, level in by)]
@@ -828,60 +831,67 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     if all(by.get(("all", lv)) is not None for lv in lvls):
         bars.append(("all tools", "all"))
 
-    bar_h, pitch, gap_all, swatch = 6.2, 9.4, 5.0, 7.0
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 6.4, 9.5, 4.5, 10.0, 5.6, 0.5
     label_w = max(_glyphs(label) for label, _ in bars)
-    x0 = label_w + 6.0  # where the bars start
-    x1 = TEXTWIDTH_PT - _glyphs("0.00") - 4.0  # where a share of 1 ends: the printed share stands behind it
+    x0 = label_w + 7.0  # the left axis line, where the bars start
+    x1 = TEXTWIDTH_PT - _glyphs("0.00") - 5.0  # where a share of 1 ends: the printed share stands behind it
     scale = x1 - x0
-    # The legend, in rows from the left edge with its entries in columns: as many columns as fit the width.
+    # The legend, centered above the bars with its entries in columns: as many columns as fit the width.
     texts = [f"{lv} {LADDER_LEGEND[lv]}" for lv in lvls]
-    widths = [swatch + 3.0 + _glyphs(text) * GLYPH_MARGIN for text in texts]
+    widths = [swatch_w + 3.5 + _glyphs(text) * GLYPH_MARGIN for text in texts]
     for columns in range(len(texts), 0, -1):
         column_w = [max(widths[c::columns]) for c in range(columns)]
-        if sum(column_w) + 12.0 * (columns - 1) <= TEXTWIDTH_PT:
+        if sum(column_w) + 14.0 * (columns - 1) <= TEXTWIDTH_PT:
             break
-    starts = [sum(column_w[:c]) + 12.0 * c for c in range(columns)]
+    left = (TEXTWIDTH_PT - sum(column_w) - 14.0 * (columns - 1)) / 2
+    starts = [left + sum(column_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(texts)]
-    legend_h = (entries[-1][1] + 1) * 11.0
-    axis_h = 22.0  # the tick labels and the axis label below the bars
-    plot_h = len(bars) * pitch + (gap_all if bars[-1][1] == "all" else 0.0)
-    height = legend_h + 4.0 + plot_h + axis_h
-    top = height - legend_h - 4.0  # the upper edge of the plot
+    legend_h = (entries[-1][1] + 1) * 10.5
+    axis_h = 23.0  # the ticks, their labels and the axis label below the bars
+    plot_h = len(bars) * pitch + (gap_all if bars[-1][1] == "all" else 0.0) + 3.0
+    height = legend_h + 5.0 + plot_h + axis_h
+    top, floor = height - legend_h - 5.0, axis_h  # the upper edge of the plot and its lower axis line
 
-    out = [rf"\definecolor{{ladder{i}}}{{{model}}}{{{spec}}}" for i, (model, spec) in enumerate(LADDER_FILLS)]
+    def box(i: int, xa: float, ya: float, xb: float, yb: float) -> str:
+        """A filled rectangle with a black edge, the look of every bar segment and legend swatch."""
+        return (rf"\filldraw[fill=ladder{i},draw=black,line width={edge}pt] ({_pt(xa)},{_pt(ya)}) rectangle "
+                rf"({_pt(xb)},{_pt(yb)});")  # fmt: skip
+
+    out = [rf"\definecolor{{ladder{i}}}{{HTML}}{{{fill}}}" for i, fill in enumerate(LADDER_FILLS)]
     for x, r, i, text in entries:
-        y = height - r * 11.0 - 8.0  # the baseline of the row
-        out.append(rf"\fill[ladder{i}] ({_pt(x)},{_pt(y)}) rectangle ({_pt(x + swatch)},{_pt(y + 5.6)});")
-        out.append(rf"\node[anchor=base west] at ({_pt(x + swatch + 3.0)},{_pt(y)}) {{{_tex(text)}}};")
-    for tick in LADDER_TICKS:  # the grid behind the bars, its labels below them
+        y = height - r * 10.5 - 7.5  # the baseline of the row
+        out.append(box(i, x, y - 0.2, x + swatch_w, y - 0.2 + swatch_h))
+        out.append(rf"\node[anchor=base west] at ({_pt(x + swatch_w + 3.5)},{_pt(y)}) {{{_tex(text)}}};")
+    for tick in LADDER_TICKS:  # the grid behind the bars, the ticks and their labels below them
         x = x0 + tick * scale
-        out.append(rf"\draw[black!20,line width=0.3pt] ({_pt(x)},{_pt(top)}) -- ({_pt(x)},{_pt(axis_h - 2.0)});")
-        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(axis_h - 10.5)}) {{{fixed(tick, 1)}}};")
+        if tick:
+            out.append(rf"\draw[black!13,line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(top)});")
+        out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
+        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 10.5)}) {{{fixed(tick, 1)}}};")
     out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.5) {{{_tex(LADDER_AXIS)}}};")
-    y = top
+    y = top - 1.5
     for label, tool in bars:
         if tool == "all":
-            out.append(rf"\draw[black!45,line width=0.3pt] (0,{_pt(y - gap_all / 2)}) -- "
-                       rf"({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
-            y -= gap_all
-        low, high = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2
-        base = y - pitch / 2 - 2.9  # the baseline that centers a line of text on the bar
-        out.append(rf"\node[anchor=base east] at ({_pt(label_w)},{_pt(base)}) {{{_tex(label)}}};")
+            y -= gap_all  # a little space sets the bar of all tools off
+        low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
+        base = mid - 2.6  # the baseline that centers a line of text on the bar
+        out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
+        out.append(rf"\node[anchor=base east] at ({_pt(x0 - 5.0)},{_pt(base)}) {{{_tex(label)}}};")
         reached = 0.0
         for i, lv in enumerate(lvls):
             share = max(by[(tool, lv)], reached)
             if share > reached:
-                out.append(rf"\fill[ladder{i}] ({_pt(x0 + reached * scale)},{_pt(low)}) rectangle "
-                           rf"({_pt(x0 + share * scale)},{_pt(high)});")  # fmt: skip
-                if reached:  # a white hairline sets a segment off from the one before
-                    out.append(rf"\draw[white,line width=0.4pt] ({_pt(x0 + reached * scale)},{_pt(low)}) -- "
-                               rf"({_pt(x0 + reached * scale)},{_pt(high)});")  # fmt: skip
+                out.append(box(i, x0 + reached * scale, low, x0 + share * scale, high))
             reached = share
         # the share behind the bar, on white where it stands on a grid line
         out.append(rf"\node[anchor=base west,fill=white,inner xsep=1.5pt,inner ysep=0.6pt] at "
-                   rf"({_pt(x0 + reached * scale + 1.5)},{_pt(base)}) {{{_share(by[(tool, lvls[-1])])}}};")  # fmt: skip
+                   rf"({_pt(x0 + reached * scale + 2.0)},{_pt(base)}) {{{_share(by[(tool, lvls[-1])])}}};")  # fmt: skip
         y -= pitch
-    return Figure(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], height, out)
+    # the two axis lines, over the bars' edges
+    out.append(
+        rf"\draw[line width=0.6pt] ({_pt(x0)},{_pt(top)}) -- ({_pt(x0)},{_pt(floor)}) -- ({_pt(x1)},{_pt(floor)});"
+    )
+    return Figure(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], height, out, LADDER_FONT)
 
 
 # ----- Agreement -----

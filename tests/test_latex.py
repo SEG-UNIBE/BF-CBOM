@@ -332,7 +332,8 @@ def test_the_ladder_chart_stacks_each_levels_gain_and_ends_at_the_last_share():
     text = chart.render("e")
     assert text.startswith("% fig_normalization_ladder.tex from e (levels-run<i>.csv)")
     assert rf"\useasboundingbox (0,0) rectangle (338,{latex._pt(chart.height)});" in text
-    bars = [line for line in chart.lines if line.startswith(r"\fill[ladder")][5:]  # after the legend's five
-    assert [line[12] for line in bars[:4]] == ["0", "2", "3", "4"]  # the first tool gains nothing at L1
+    start = r"\filldraw[fill=ladder"
+    bars = [line[len(start)] for line in chart.lines if line.startswith(start)][5:]  # after the legend's five
+    assert bars[:4] == ["0", "2", "3", "4"]  # the first tool gains nothing at L1
     assert "{Tool A}" in text and "{all tools}" in text and "{1.00}" in text and "{0.90}" in text
     assert latex.ladder_chart(levels[:3], {"a": "Tool A"}) is None  # not every level
