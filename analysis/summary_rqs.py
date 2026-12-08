@@ -1268,6 +1268,26 @@ def _ladder(all_rows: list[dict], tailored: bool = False) -> list[str]:
             f"Groups whose records name several algorithms (what a level declares the same), per level: {multi}.",
             "Records whose name is no algorithm (`undefined`, `api`, `non-crypto`, `ambiguous`) are no items.",
         ))  # fmt: skip
+    if alls and all(r.get("confirmed_half") not in (None, "") for r in alls.values()):
+        thresholds = [("1 other tool", "confirmed"), ("2 other tools", "confirmed_2"),
+                      ("3 other tools", "confirmed_3"), ("half of the tools", "confirmed_half")]  # fmt: skip
+        ttable = [[label, *[_pct(_int(alls[lv].get(col)) / _int(alls[lv]["items"])) if _int(alls[lv]["items"]) else ""
+                            for lv in levels]] for label, col in thresholds]  # fmt: skip
+        lines += ["#### A stricter threshold", ""]
+        lines += _text(
+            "Does the gain from normalization depend on asking for one other tool only?",
+            "The row `all` of the ladder again, one row per threshold: the share of the tools' items that at least "
+            "that many other tools also report at the level.",
+        )
+        lines += md_table(["confirmed by at least", *levels], ttable, "l" + "r" * len(levels)) + [""]
+        lines += _columns(
+            [
+                ("1 other tool", "the ladder's own threshold, its row `all`."),
+                ("2 other tools, 3 other tools", "at least that many other tools report the item in one group."),
+                ("half of the tools", "the tools in that group, the tool itself included, are at least half of the "
+                 "tools with a CBOM for the repository."),
+            ]
+        )  # fmt: skip
     params = [r for r in all_rows if r.get("dimension", "algorithm") != "algorithm" and r["tool"] == "all"]
     if params:
         dims = list(dict.fromkeys(r["dimension"] for r in params))

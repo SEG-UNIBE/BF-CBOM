@@ -82,7 +82,7 @@ DIM_FIRST_LEVEL = {"digest": "L3"}
 CLOSURE_LEVELS = ("L3", "L4")  # an implied algorithm is a parsed fact: it exists from L3 on
 LEVEL_COLUMNS = [
     "dimension", "level", "tool", "voter_group", "items", "confirmed", "share", "confirmed_strict",
-    "multi_unit_clusters",
+    "confirmed_2", "confirmed_3", "confirmed_half", "multi_unit_clusters",
 ]  # fmt: skip
 ITEM_COLUMNS = [
     "repo", "snapshot", "variant", "run", "language", "tool", "voter_group", "tailored", "unit", "registry",
@@ -225,6 +225,15 @@ class Item:
         mine = voter_of.get(tool, tool)
         return any(any(voter_of.get(r.tool, r.tool) != mine for r in c.records) for c in self.clusters_of(level, tool))
 
+    def others_at(self, level: str, tool: str, voter_of: dict[str, str]) -> int:
+        """The most other voter groups in one cluster that holds one of the tool's records of the item: at least one
+        is `confirmed_at`, and a stricter threshold asks for more."""
+        mine = voter_of.get(tool, tool)
+        return max(
+            (len({voter_of.get(r.tool, r.tool) for r in c.records} - {mine}) for c in self.clusters_of(level, tool)),
+            default=0,
+        )
+
     def confirmed_strictly_at(self, level: str, tool: str, voter_of: dict[str, str]) -> bool:
         """Confirmed through members alone: the tool's record is a member of a cluster whose members include another
         voter group (no generic or implied attachment involved)."""
@@ -356,6 +365,11 @@ class LevelRow:
     dimension: str = "algorithm"  # `algorithm`, or one of PARAMETER_DIMS
     confirmed_strict: int = 0  # ... confirmed through cluster members alone (no generic or implied attachment)
     multi_unit_clusters: int = 0  # clusters at this level whose members span several L4 identities (all repos)
+    # the items under a stricter threshold (algorithm only): matched by at least two and three other voter groups,
+    # and by at least half of the voter groups with a CBOM for the repository, the tool's own included
+    confirmed_2: int | None = None
+    confirmed_3: int | None = None
+    confirmed_half: int | None = None
 
     @property
     def share(self) -> float:
@@ -371,6 +385,9 @@ class LevelRow:
             "confirmed": self.confirmed,
             "share": self.share,
             "confirmed_strict": self.confirmed_strict,
+            "confirmed_2": self.confirmed_2,
+            "confirmed_3": self.confirmed_3,
+            "confirmed_half": self.confirmed_half,
             "multi_unit_clusters": self.multi_unit_clusters,
         }
 
@@ -439,6 +456,9 @@ def ladder(
         by_snap[snap] += recs
     items_by_snap = {snap: level_matches(recs, vocab, closure=closure) for snap, recs in by_snap.items()}
     tools = sorted({t for _, t in records})
+    ran: dict[str, set[str]] = defaultdict(set)  # the voter groups with a CBOM for the repository
+    for snap, tool in records:
+        ran[snap].add(voter_of.get(tool, tool))
     rows: list[LevelRow] = []
     for dim in dims:
         for level in LEVELS if dim == "algorithm" else parameter_levels(dim):
@@ -449,26 +469,35 @@ def ladder(
                         len(c.units(vocab)) > 1 for c in clusters_at(items, level)
                     )  # what the level declares "the same"
             total_n = total_conf = total_strict = 0
+            total_more = [0, 0, 0]  # at least two others, at least three others, at least half of those that ran
             for tool in tools:
                 group = voter_of.get(tool, tool)
                 n = conf = strict = 0
-                for items in items_by_snap.values():
+                more = [0, 0, 0]
+                for snap, items in items_by_snap.items():
                     for item in items.values():
                         if tool not in item.own:
                             continue
                         if dim == "algorithm":
+                            others = item.others_at(level, tool, voter_of)
                             n += 1
-                            conf += item.confirmed_at(level, tool, voter_of)
+                            conf += others >= 1
                             strict += item.confirmed_strictly_at(level, tool, voter_of)
+                            more[0] += others >= 2
+                            more[1] += others >= 3
+                            more[2] += 2 * (others + 1) >= len(ran[snap])
                         else:
                             pairs = _parameter_pairs(item, tool, dim)
                             n += len(pairs)
                             conf += sum(_pair_confirmed(item, tool, dim, v, level, voter_of) for _, v in pairs)
-                rows.append(LevelRow(level, tool, group, n, conf, dim, strict, multi))
+                stricter = more if dim == "algorithm" else [None, None, None]
+                rows.append(LevelRow(level, tool, group, n, conf, dim, strict, multi, *stricter))
                 total_n += n
                 total_conf += conf
                 total_strict += strict
-            rows.append(LevelRow(level, "all", "-", total_n, total_conf, dim, total_strict, multi))
+                total_more = [a + b for a, b in zip(total_more, more, strict=True)]
+            stricter = total_more if dim == "algorithm" else [None, None, None]
+            rows.append(LevelRow(level, "all", "-", total_n, total_conf, dim, total_strict, multi, *stricter))
     return rows
 
 

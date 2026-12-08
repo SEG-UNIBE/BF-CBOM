@@ -47,6 +47,29 @@ def test_ladder_counts_confirmations_by_other_voter_groups():
     assert rows[("L3", "all")].share == 1.0
 
 
+def test_ladder_counts_its_items_under_stricter_thresholds():
+    records = {
+        ("s", "a"): _records("a", "SHA-256", "AES"),
+        ("s", "b"): _records("b", "sha256", "AES"),
+        ("s", "c"): _records("c", "SHA256", "AES"),
+        ("s", "d"): _records("d", "MD5"),
+        ("s", "e"): _records("e"),  # a CBOM without an algorithm: the tool ran, so it counts for the half
+    }
+    voters = {t: f"g{t}" for t in "abcde"}
+    rows = {(r.level, r.tool): r for r in ladder(records, voters, dims=("algorithm",))}
+
+    def counts(level: str, tool: str) -> tuple:
+        r = rows[(level, tool)]
+        return r.confirmed, r.confirmed_2, r.confirmed_3, r.confirmed_half
+
+    assert counts("L0", "a") == (1, 1, 0, 1)  # AES by two others: three of the five tools, SHA-256 alone
+    assert counts("L1", "a") == (2, 2, 0, 2)  # the three spellings of SHA-256 fold into one
+    assert counts("L4", "d") == (0, 0, 0, 0)  # MD5: one tool of five
+    assert counts("L4", "all") == (6, 6, 0, 6) and rows[("L4", "all")].items == 7
+    by_dim = {(r.dimension, r.level, r.tool): r for r in ladder(records, voters)}
+    assert by_dim[("key_size", "L2", "all")].confirmed_half is None  # the thresholds are the algorithm ladder's
+
+
 def test_ladder_excludes_tailored_pairs_on_both_sides():
     records = {
         ("s", "a"): _records("a", "SHA-256"),

@@ -1282,6 +1282,9 @@ The delta to the CycloneDX registry (Normalization). Three kinds of rows:
 - **voter_group:** the tool it counts as. Tools that share their detection logic count as one (`voter_group` in
   `common/tools.yaml`), and every other tool is its own. Every column named after it counts tools that way.
 - **confirmed_strict:** confirmed without the attached generic reports.
+- **confirmed_2, confirmed_3, confirmed_half:** the items under a stricter threshold (algorithm dimension only):
+  reported in one group by at least two and by at least three other tools, and by at least half of the tools with a
+  CBOM for the repository, the tool itself included.
 - **multi_unit_clusters:** clusters whose members span several L4 identities.
 - Tool `all` pools every tool.
 - `dimension` is `algorithm` or a parameter: key_size, mode, padding and curve exist from L2 on, digest from L3 on.
