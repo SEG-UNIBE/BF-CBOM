@@ -699,7 +699,7 @@ def _prose(text: str) -> Tex:
     return Tex("".join(_code(x) if i % 2 else _tex(x) for i, x in enumerate(parts)), text.replace("`", ""))
 
 
-# The kinds of gap (registry-run<i>.csv `gap`) in the paper's words.
+# The kinds of addition (registry-run<i>.csv `gap`) in the paper's words.
 GAP_LABELS = {"missing-family": "missing family", "scheme-less": "scheme-less key type",
               "generic-marker": "generic marker", "non-crypto": "non-cryptographic"}  # fmt: skip
 
@@ -712,7 +712,7 @@ def _behind(items: list[dict]) -> list[Tex]:
 def registry(rows_in: list[dict], items: list[dict]) -> Table | None:
     """The algorithm items by where their family comes from (items-run<i>.csv, registry-run<i>.csv), each row with
     the items, repositories and tools behind it: first the families of the CycloneDX registry taken together, then
-    every family added to it that the experiment's items rest on, under its kind of gap (named once, at the first
+    every family added to it that the experiment's items rest on, under its kind of addition (named once, at the first
     family of the kind), then the identities under no family, and all items."""
     additions = [r for r in rows_in if r["kind"] == "addition" and _int(r["count"])]
     if not additions or not items:
@@ -732,7 +732,7 @@ def registry(rows_in: list[dict], items: list[dict]) -> Table | None:
                      *_behind([r for r in items if _false(r.get("registry")) and r["unit"] in unknown])])  # fmt: skip
     rows += [MIDRULE, ["all", "", *_behind(items)]]
     return Table(f"{NORMALIZATION.slug}_registry", ["items-run<i>.csv", "registry-run<i>.csv"], "llrrr",
-                 ["Kind of gap", "Family", "Items", "Repositories", "Tools"], rows)  # fmt: skip
+                 ["Kind of addition", "Family", "Items", "Repositories", "Tools"], rows)  # fmt: skip
 
 
 def normalization_tools(vocab: list[dict], items: list[dict], names: dict[str, str]) -> Table | None:

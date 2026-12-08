@@ -149,7 +149,13 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     compact = latex.registry(registry, items)
     _fits(compact)
     kinds = [row.split(" & ")[0] for row in _rows(compact.render("x")) if " & " in row]
-    assert kinds == ["\\textbf{Kind of gap}", "none (in the registry)", *latex.GAP_LABELS.values(), "no family", "all"]
+    assert kinds == [
+        "\\textbf{Kind of addition}",
+        "none (in the registry)",
+        *latex.GAP_LABELS.values(),
+        "no family",
+        "all",
+    ]
     assert "NTRU-Prime" not in compact.render("x")  # no item of the experiment rests on it
     vocab = [{"tool": t, "status": "mapped", "mapped": "algorithm=AES", "raw": raw} for t in tools for raw in "ab"]
     per_tool = latex.normalization_tools(vocab, items, names)
