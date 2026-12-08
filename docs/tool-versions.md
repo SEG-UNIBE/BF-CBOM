@@ -40,4 +40,5 @@ Notes:
 - **pqcheck.** The pinned release `v0.1.0` predates the default branch by about 20 fix commits, and both carry the version string 0.1.0. The rule takes the release.
 - **CipherRadar.** Its tags are release candidates only (`v0.4.0-rc.4`, `v0.5.0-rc.1`), so the rule takes the default branch.
 - **cdxgen.** Without `-t`, 13.x has no Java fallback for its code analysis, so Java repositories get `-t java`.
+- **CycloneDX.** The analysis reads the cryptography registry and the JSON schemas of release 1.7.2 of the CycloneDX specification (2026-09-17), the latest release at the cutoff date (`analysis/data/cyclonedx/README.md`).
 - **Bar exam.** Cryptarium, qelens and qScan failed the bar exam and run on bar-micro only. cdxgen passed it in Go and runs there only ([the bar exam's review](findings.md#bar-exam-bar-micro)).

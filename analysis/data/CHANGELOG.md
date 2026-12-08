@@ -4,6 +4,15 @@ The shared vocabulary (`algorithms.yaml`) and the adapter specs (`../adapters/*.
 change bumps `version` in `algorithms.yaml`, adds an entry here with the fingerprint `python -m analysis.freeze`
 prints and the reason, and the tests fail otherwise (`tests/test_vocab_frozen.py`). Newest entry first.
 
+## 2026-12-08.1 (2026-12-08) fingerprint `edbbb2069d54903c5ced629f4c1b4d4531097db6379c85badb7067d429c25145`
+The registry the vocabulary takes its canonical names from is the one of release 1.7.2 of the CycloneDX specification
+(2026-09-17, the latest release at the cutoff date of the tool versions), in place of the repository's master of
+2026-10-16 (`analysis/data/cyclonedx/README.md`). The two differ in the GOST family only: release 1.7.2 lacks five
+of its name patterns (`GOSTR3410-2012`, `GOSTR3411-2012`, `HMAC-GOSTR3411-2012`, `Magma`, `Kuznyechik`) and seven of
+its curve OIDs, which are no longer read. The 98 families are the same, and `algorithms.yaml` and every spec are
+unchanged but for the version. Of the 8,585 distinct raw values of bar-micro, corpus-main, corpus-pyca, mutation-main
+and stability-pilot none is read differently, and none of their CBOMs holds a GOST name or OID.
+
 ## 2026-11-19.3 (2026-11-19) fingerprint `56fedc6734af62ff05e17405c2be4cdfa6c4f663e0541797f439cbb81f5584f4`
 Comments and `checked_on` only, no reading changes: the header of `algorithms.yaml` names Normalization by its
 title and makes no statement about reviews, one comment is respelled, and the `checked_on` of the ChatGPT and
