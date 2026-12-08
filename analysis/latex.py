@@ -6,16 +6,17 @@ part is where the paper uses it: the three tables of the subject selection carry
 file. A table that includes RaQuN
 ends in `_raqun` and is written only when the report ran it (`--raqun`); every other table is the exact matcher's.
 
-A file holds the table's content only, written as the paper's `assets/tab_*.tex` are, so it is copied there as it
-is: a `tabular*` (numbers) or `tabularx` (with a column of text) of exactly `\linewidth`, booktabs rules, no vertical
-lines, the rows indented by a tab with their columns aligned, every tool name in the paper's `\tool{}` badge (with the
-looser `\arraystretch` the badges need, scoped to the table). The `table` environment, its caption and its label stay
-in the paper. The layouts are made for Springer's svjour3 in its single-column `smallextended` format at `\small`,
-which the paper's table environments set: 338 pt of text width. `Table.width` estimates a table's natural width from
-glyph widths measured in that class, and a test keeps every layout inside it; nothing is ever scaled. Tools appear
-under their names (`name` in tools.csv) in one order, alphabetical, the same in every table. The paper's preamble
-needs booktabs, tabularx, makecell, siunitx (`\num{}` for every number of four digits or more, so the thousands
-separator is set once there) and the `\tool`, `\yes` and `\no` macros.
+A file holds the table's content only, written as the paper's `assets/tab_*.tex` are, so it is copied there as it is: a
+`tabular*` (numbers) or `tabularx` (with a column of text) of exactly `\linewidth`, booktabs rules, no vertical lines,
+the rows indented by a tab with their columns aligned, every tool name in the paper's `\tool{}` badge (with the looser
+`\arraystretch` the badges need, scoped to the table). The `table` environment, its caption and its label stay in the
+paper. The layouts are made for Springer's svjour3 in its single-column `smallextended` format at `\small`, which the
+paper's table environments set: 338 pt of text width. `Table.width` estimates a table's natural width from glyph widths
+measured in that class, and a test keeps every layout inside it. The one exception is a table marked `scaled`: its
+columns under full words are wider than the text, and the paper scales it to the text width. Tools appear under their
+names (`name` in tools.csv) in one order, alphabetical, the same in every table. The paper's preamble needs booktabs,
+tabularx, makecell, siunitx (`\num{}` for every number of four digits or more, so the thousands separator is set once
+there) and the `\tool`, `\yes` and `\no` macros.
 
     python -m analysis.latex <exp>/_ANALYSIS [run]    # rebuild from an exported folder
 """
@@ -39,6 +40,7 @@ from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
 from .summary_blocks import LEVEL_ORDER, _float, _int, _true, fixed, read_csv, signed
 from .summary_rqs import GAP_TEXT, MATCH_DIMS
+from .tables import LOCATION_KINDS
 
 LATEX_DIR = "latex"
 
@@ -224,6 +226,7 @@ class Table:
     groups: list[tuple[int, int, str]] = field(default_factory=list)
     specs: dict[int, str] = field(default_factory=dict)  # a column's full spec where the letter is not enough (0-based)
     colsep: float = TABCOLSEP_PT  # `\tabcolsep`, the padding on each side of a column; set in the file when not 6 pt
+    scaled: bool = False  # wider than the text by design: the paper scales it to the text width
 
     def width(self) -> float:
         """The natural width in pt: the widest cell of each column, `X_MIN_PT` for an X column (its text wraps), the
@@ -289,7 +292,9 @@ class Table:
                 *lines,
             ]
         width = self.width()
-        if width > TEXTWIDTH_PT:
+        if self.scaled:
+            fit = f"About {width:.0f} pt wide, for the paper to scale to the {TEXTWIDTH_PT:.0f} pt text width."
+        elif width > TEXTWIDTH_PT:
             fit = f"WIDER THAN THE TEXT: about {width:.0f} pt of {TEXTWIDTH_PT:.0f} pt."
         elif "X" in self.columns:
             fit = "It fills the text width, its text column wraps."
@@ -520,6 +525,85 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
     groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 10, "Algorithms")]
     return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
                  colsep=OVERVIEW_COLSEP_PT)  # fmt: skip
+
+
+DECLARED_FORMATS = {("CBOM", "1.4-cbom-1.0"): "IBM draft"}  # a declared format that is not a CycloneDX release
+
+
+def _declared(schema: list[dict]) -> str:
+    """The formats a tool's CBOMs declare, short: a CycloneDX release by its number (1.6)."""
+    declared = sorted({(r.get("bom_format") or "", r.get("spec_version") or "") for r in schema})
+    return ", ".join(
+        DECLARED_FORMATS.get(d) or (d[1] if d[0] == "CycloneDX" else " ".join(d).strip()) for d in declared
+    )
+
+
+def _algorithm_trace(trace: list[dict]) -> dict[str, list[dict]]:
+    """Each tool's traceability rows of the asset type `algorithm`."""
+    traced: dict[str, list[dict]] = defaultdict(list)
+    for r in trace:
+        if (r.get("asset_type") or "") == "algorithm":
+            traced[r["tool"]].append(r)
+    return traced
+
+
+def _placed(sources: list[dict]) -> dict[tuple[str, str], dict[str, float]]:
+    """Per tool and dimension, the share of the tool's algorithm assets that carry the value in each kind of place
+    (sources-run<i>.csv)."""
+    placed: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    for r in sources:
+        placed[(r["tool"], r["dimension"])][r["kind"]] = _float(r["share"]) or 0.0
+    return placed
+
+
+def checks(schema: list[dict], sources: list[dict], units: list[dict], trace: list[dict],
+           names: dict[str, str]) -> Table | None:  # fmt: skip
+    """The checks of a tool's CBOMs, in one table (schema-run<i>.csv, sources-run<i>.csv, units-run<i>.csv,
+    traceability-run<i>.csv). Schema: the format the CBOMs declare and the share valid against that version's
+    official schema. Field coverage: the share of the algorithm assets with the primitive in the standard's field.
+    Algorithm family: the share with the family in the standard's field and, when another kind of place carries it
+    for a larger share, that kind and its share. Traceability: the share of the algorithm records with a file and a
+    line, of those the share whose lines hold a cryptographic word (strong), and the share of the located records
+    outside the repository's source files. Nine columns under full words are wider than the text, so the paper
+    scales the table (`scaled`)."""
+    by_schema: dict[str, list[dict]] = defaultdict(list)
+    for r in schema:
+        by_schema[r["tool"]].append(r)
+    if not by_schema:
+        return None
+    placed, traced, unit = _placed(sources), _algorithm_trace(trace), {u["tool"]: u for u in units}
+
+    def field(tool: str, dim: str) -> Tex | str:
+        kinds = placed.get((tool, dim))
+        return _share(kinds.get("field", 0.0)) if kinds else DASH
+
+    def elsewhere(tool: str, dim: str) -> Tex | str:
+        kinds = placed.get((tool, dim), {})
+        others = [(share, kind) for kind, share in kinds.items() if kind != "field"]
+        share, kind = max(others, default=(0.0, ""))
+        return f"{kind} {_share(share)}" if share > kinds.get("field", 0.0) else DASH
+
+    rows = []
+    for tool in _order(by_schema, names):
+        checked = [r for r in by_schema[tool] if r.get("schema")]
+        u, rs = unit.get(tool) or {}, traced.get(tool, [])
+        read = [r for r in rs if r.get("source")]  # the lines are read where the repository's source was
+        located = sum(_int(u.get(f"loc_{k}")) for k in LOCATION_KINDS if k != "none")  # records with a place
+        rows.append([
+            _badge(names.get(tool, tool)),
+            _declared(by_schema[tool]),
+            _ratio(sum(_true(r["valid"]) for r in checked), len(checked)),
+            field(tool, "primitive"),
+            field(tool, "family"),
+            elsewhere(tool, "family"),
+            _ratio(sum(_int(r["located_line"]) for r in rs), sum(_int(r["records"]) for r in rs)),
+            _ratio(sum(_int(r["strong"]) for r in read), sum(_int(r["located_line"]) for r in read)),
+            _ratio(u.get("outside_code"), located) if "outside_code" in u else DASH,
+        ])  # fmt: skip
+    header = ["Tool", "version", "valid", "primitive", "in field", "elsewhere", "located", "strong", "outside code"]
+    groups = [(2, 3, "Schema"), (4, 4, "Field coverage"), (5, 6, "Algorithm family"), (7, 9, "Traceability")]
+    sources_read = ["schema-run<i>.csv", "sources-run<i>.csv", "units-run<i>.csv", "traceability-run<i>.csv"]
+    return Table(f"{CONTENT.slug}_checks", sources_read, "llrrrlrrr", header, rows, groups, scaled=True)
 
 
 def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
@@ -808,6 +892,13 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         corpus(_spec(analysis_dir)),
         overview(rows("runs.csv"), rows("units-run{i}.csv"), names, run),
         cost(rows("runtime.csv"), names),
+        checks(
+            rows("schema-run{i}.csv"),
+            rows("sources-run{i}.csv"),
+            rows("units-run{i}.csv"),
+            rows("traceability-run{i}.csv"),
+            names,
+        ),
         registry(rows("registry-run{i}.csv")),
         ladder(rows("levels-run{i}.csv"), names),
         kdist(match),
@@ -842,9 +933,9 @@ def write(analysis_dir: Path, *, run: int = 1) -> list[Table]:
 
 
 def too_wide(tables: list[Table]) -> list[str]:
-    """A warning for each table whose estimated width is above the text width."""
+    """A warning for each table whose estimated width is above the text width, unless the paper scales it."""
     return [f"tab_{t.name}.tex is about {w:.0f} pt wide, above the {TEXTWIDTH_PT:.0f} pt text width"
-            for t in tables if (w := t.width()) > TEXTWIDTH_PT]  # fmt: skip
+            for t in tables if not t.scaled and (w := t.width()) > TEXTWIDTH_PT]  # fmt: skip
 
 
 if __name__ == "__main__":  # rebuild from an exported folder: python -m analysis.latex <exp>/_ANALYSIS [run]

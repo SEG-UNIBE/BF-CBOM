@@ -129,6 +129,14 @@ def test_every_layout_fits_the_text_width_at_its_worst():
                 "peak_median_mb": 24 * 1024, "peak_max_mb": 99 * 1024, "cores_median": 64.0}
                for t in tools for lg in ["all", *langs]]  # fmt: skip
     _fits(latex.cost(runtime, names))
+    # The checks table is wider than the text under its full words: the paper scales it.
+    schema = [{"tool": t, "bom_format": "CycloneDX", "spec_version": "1.7", "schema": "1.7", "valid": "True"}
+              for t in tools]  # fmt: skip
+    sources = [{"tool": t, "dimension": d, "kind": k, "share": v} for t in tools for d in ("family", "primitive")
+               for k, v in (("field", 0.2), ("occurrence", 0.78))]  # fmt: skip
+    checks = latex.checks(schema, sources, units, trace, names)
+    assert checks.scaled and checks.width() > latex.TEXTWIDTH_PT and not latex.too_wide([checks])
+    assert "for the paper to scale" in checks.render("x") and "occurrence 0.78" in checks.render("x")
     levels = [{"dimension": "algorithm", "tool": t, "level": lv, "items": 99_999, "share": 1.0}
               for t in [*tools, "all"] for lv in latex.LEVEL_ORDER]  # fmt: skip
     _fits(latex.ladder(levels, names))
