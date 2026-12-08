@@ -132,6 +132,14 @@ and this file does not report them. Those repositories are excluded from the cor
   library only. 1'298 of CipherRadar's records name a file that is not in the checkout, and all of them lie inside
   archives (`<archive>!/<path>`, JAR and ZIP files), which a checkout does not unpack. 295'188 of CryptoScan's 410'230
   records come from ossf/malicious-packages, a repository of OSV data files.
+- **One repository holds most of CryptoScan's records.** ossf/malicious-packages holds
+  295'158 of CryptoScan's 346'749 algorithm records (0.85), hash names in OSV data files. It stays in the corpus. It
+  holds 21 of the tool's 696 items and is one of the 150 repositories its rates are averaged over. The analysis of
+  the export without it (`analysis report` on a copy without that repository's folder and record entry, 161
+  repositories) moves no tool's confirmation rate by more than 0.03 in any dimension. The largest moves are
+  CryptoScan's, in mode from 0.63 to 0.65 and in curve from 0.47 to 0.50, and every other tool's rate moves by at most
+  0.01. The share of groups with every tool at the same call site stays 0.73 (757 groups, without it 751), and the
+  shares of the items by their number of tools move by at most 0.01.
 - **cdxgen in Go.** It reports no cryptography in 5 repositories where six or seven other tools do
   ([below](#cdxgen-analyzes-one-go-module)).
 - **The mutation experiment's hosts.** 14 repositories have a failed scan (6 Python, 6 Java, 2 Go), which leaves 48, 48
