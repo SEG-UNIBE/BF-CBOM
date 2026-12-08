@@ -820,14 +820,14 @@ def _pt(v: float) -> str:
 
 def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     """The agreement ladder as horizontal stacked bars (levels-run<i>.csv, algorithm), the numbers of the ladder
-    table: one bar per tool in the order of the tables and one for all tools, set off by a little space. A bar's
-    first segment is the share of the tool's items that another voter group also reports at the first level, each
-    further segment what the next level adds (a level only adds matches), so the bar ends at the share of the last
-    level, which is printed behind it. A column at the right gives the items the shares are of. Every segment and
-    legend swatch has a black edge, and the plot has a left and a lower axis line and a light grid behind the bars,
-    with a labeled tick at every tenth and a short one halfway, so that a segment's ends can be read off the axis.
-    A tool stands under its name in the paper's badge, all tools in bold, and the text is set in the paper's font
-    at the size of its tables."""
+    table: one bar per tool in the order of the tables and one for all tools, set off by a little space and a
+    dashed line. A bar's first segment is the share of the tool's items that another voter group also reports at
+    the first level, each further segment what the next level adds (a level only adds matches), so the bar ends at
+    the share of the last level, which is printed behind it. A column at the right gives the items the shares are
+    of. Every segment and legend swatch has a black edge, and the plot has a left and a lower axis line and a light
+    grid behind the bars, with a labeled tick at every tenth and a short one halfway, so that a segment's ends can
+    be read off the axis. A tool stands under its name in the paper's badge, all tools in bold, and the text is set
+    in the paper's font at the size of its tables."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
     counted = {(r["tool"], r["level"]): r.get("items") for r in rows_in}
@@ -840,7 +840,7 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     if all(by.get(("all", lv)) is not None for lv in lvls):
         bars.append((Tex(r"\textbf{all tools}", "all tools", _glyphs("all tools") * 1.08), "all"))
 
-    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 3.5, 10.0, 5.4, 0.5
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
     label_w = max(_width(label) for label, _ in bars)
     x0 = label_w + 7.0  # the left axis line, where the bars start
     items = {tool: _count(counted.get((tool, lvls[0]))) for _, tool in bars}
@@ -890,8 +890,10 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(top + 5.6)}) {{{_tex(LADDER_ITEMS)}}};")
     y = top - 1.5
     for label, tool in bars:
-        if tool == "all":
-            y -= gap_all  # a little space sets the bar of all tools off
+        if tool == "all":  # a little space and a dashed line across the chart set the bar of all tools off
+            out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] (0,{_pt(y - gap_all / 2)}) -- "
+                       rf"({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
+            y -= gap_all
         low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
         base = mid - 2.6  # the baseline that centers a line of text on the bar
         out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
