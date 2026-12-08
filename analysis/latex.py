@@ -780,6 +780,7 @@ LADDER_FILLS = ["EDEDED", "DC5460", "F6C445", "62BE8E", "2E5A9E"]
 LADDER_FONT = r"\small"
 LADDER_TICKS = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
 LADDER_AXIS = "Share of confirmed items"
+LADDER_ITEMS = "Items"  # the title of the column that gives each bar's base
 
 
 @dataclass
@@ -798,8 +799,8 @@ class Figure:
             f"% fig_{self.name}.tex from {experiment} ({', '.join(self.sources)}), written by `analysis report`: "
             "do not edit, rerun it.",
             f"% A TikZ picture of {TEXTWIDTH_PT:.0f} pt by {self.height:.0f} pt, to be input unscaled: the figure "
-            "environment, its caption and its label sit in the paper (svjour3 smallextended, \\small). It needs tikz "
-            "and the paper's \\tool macro.",
+            "environment, its caption and its label sit in the paper (svjour3 smallextended, \\small). It needs tikz, "
+            "siunitx and the paper's \\tool macro.",
         ]
         picture = [
             r"\begin{tikzpicture}[x=1pt,y=1pt,inner sep=0pt,outer sep=0pt,line cap=butt,line join=miter,"
@@ -821,11 +822,13 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     table: one bar per tool in the order of the tables and one for all tools, set off by a little space. A bar's
     first segment is the share of the tool's items that another voter group also reports at the first level, each
     further segment what the next level adds (a level only adds matches), so the bar ends at the share of the last
-    level, which is printed behind it. Every segment and legend swatch has a black edge, and the plot has a left and
-    a lower axis line with ticks and a light grid behind the bars. A tool stands under its name in the paper's badge,
-    and the text is set in the paper's font at the size of its tables."""
+    level, which is printed behind it. The share of the first level is printed inside its segment where it fits, and
+    a column at the right gives the items the shares are of. Every segment and legend swatch has a black edge, and
+    the plot has a left and a lower axis line with ticks and a light grid behind the bars. A tool stands under its
+    name in the paper's badge, all tools in bold, and the text is set in the paper's font at the size of its tables."""
     rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
     by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
+    counted = {(r["tool"], r["level"]): r.get("items") for r in rows_in}
     lvls = [lv for lv in LEVEL_ORDER if any(level == lv for _, level in by)]
     tools = [t for t in _order({r["tool"] for r in rows_in if r["tool"] != "all"}, names)
              if all(by.get((t, lv)) is not None for lv in lvls)]  # fmt: skip
@@ -833,12 +836,14 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
         return None
     bars: list = [(_badge(names.get(t, t)), t) for t in tools]  # a tool under its name in the paper's badge
     if all(by.get(("all", lv)) is not None for lv in lvls):
-        bars.append(("all tools", "all"))
+        bars.append((Tex(r"\textbf{all tools}", "all tools", _glyphs("all tools") * 1.08), "all"))
 
-    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 3.5, 10.0, 5.4, 0.5
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 7.0, 9.8, 3.5, 10.0, 5.4, 0.5
     label_w = max(_width(label) for label, _ in bars)
     x0 = label_w + 7.0  # the left axis line, where the bars start
-    x1 = TEXTWIDTH_PT - _glyphs("0.00") - 5.0  # where a share of 1 ends: the printed share stands behind it
+    items = {tool: _count(counted.get((tool, lvls[0]))) for _, tool in bars}
+    items_w = max(_glyphs(LADDER_ITEMS), *(_width(n) for n in items.values()))  # the column at the right edge
+    x1 = TEXTWIDTH_PT - items_w - 6.0 - _glyphs("0.00") - 5.0  # where a share of 1 ends: its print stands behind
     scale = x1 - x0
     # The legend, centered above the bars with its entries in columns: as many columns as fit the width.
     texts = [f"{lv} {LADDER_LEGEND[lv]}" for lv in lvls]
@@ -851,6 +856,9 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
     starts = [left + sum(column_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(texts)]
     legend_h = (entries[-1][1] + 1) * 9.6
+    last_row_end = max(x + widths[i] for x, r, i, _ in entries if r == entries[-1][1])
+    if last_row_end + 8.0 > TEXTWIDTH_PT - items_w:  # the items column's title needs a line of its own
+        legend_h += 9.6
     axis_h = 20.5  # the ticks, their labels and the axis label below the bars
     plot_h = len(bars) * pitch + (gap_all if bars[-1][1] == "all" else 0.0) + 3.0
     height = legend_h + 3.0 + plot_h + axis_h
@@ -873,6 +881,8 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
         out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
         out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 9.8)}) {{{fixed(tick, 1)}}};")
     out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(LADDER_AXIS)}}};")
+    # the title of the items column, on the last line above the plot
+    out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(top + 5.6)}) {{{_tex(LADDER_ITEMS)}}};")
     y = top - 1.5
     for label, tool in bars:
         if tool == "all":
@@ -880,7 +890,7 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
         low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
         base = mid - 2.6  # the baseline that centers a line of text on the bar
         out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
-        gap = 4.0 if isinstance(label, Tex) else 5.5  # a badge has its own margin
+        gap = 4.0 if r"\tool{" in label else 5.5  # a badge has its own margin
         out.append(rf"\node[anchor=base east] at ({_pt(x0 - gap)},{_pt(base)}) {{{_tex(label)}}};")
         reached = 0.0
         for i, lv in enumerate(lvls):
@@ -888,6 +898,11 @@ def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
             if share > reached:
                 out.append(box(i, x0 + reached * scale, low, x0 + share * scale, high))
             reached = share
+        first = by[(tool, lvls[0])]
+        if first * scale >= _glyphs("0.00") + 6.0:  # the first level's share inside its segment, at its end
+            out.append(rf"\node[anchor=base east] at ({_pt(x0 + first * scale - 3.0)},{_pt(base)}) "
+                       rf"{{{_share(first)}}};")  # fmt: skip
+        out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(items[tool])}}};")
         # the share behind the bar, on white where it stands on a grid line
         out.append(rf"\node[anchor=base west,fill=white,inner xsep=1.5pt,inner ysep=0.6pt] at "
                    rf"({_pt(x0 + reached * scale + 2.0)},{_pt(base)}) {{{_share(by[(tool, lvls[-1])])}}};")  # fmt: skip
