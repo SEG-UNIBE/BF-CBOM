@@ -140,9 +140,21 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     levels = [{"dimension": "algorithm", "tool": t, "level": lv, "items": 99_999, "share": 1.0}
               for t in [*tools, "all"] for lv in latex.LEVEL_ORDER]  # fmt: skip
     _fits(latex.ladder(levels, names))
-    registry = [{"kind": "addition", "gap": "missing-family", "name": "Hybrid-KEM", "count": 99_999, "repos": 9_999,
-                 "tools": ";".join(tools), "note": "a `reason` " * 30}]  # fmt: skip
-    _fits(latex.registry(registry))
+    registry = [{"kind": "addition", "gap": gap, "name": "Hybrid-KEM", "count": 99_999, "repos": 9_999,
+                 "tools": ";".join(tools)} for gap in latex.GAP_LABELS]  # fmt: skip
+    registry += [{"kind": "addition", "gap": "missing-family", "name": "NTRU-Prime", "count": 0, "repos": 0},
+                 {"kind": "unknown", "name": "MGF1", "count": 1}]  # fmt: skip
+    items = [{"tool": t, "repo": f"o/r{i}", "unit": "MGF1" if i else "AES", "registry": "false" if i else "true"}
+             for t in tools for i in range(2)]  # fmt: skip
+    compact = latex.registry(registry, items)
+    _fits(compact)
+    kinds = [row.split(" & ")[0] for row in _rows(compact.render("x")) if " & " in row]
+    assert kinds == ["\\textbf{Kind of gap}", "none (in the registry)", *latex.GAP_LABELS.values(), "no family", "all"]
+    assert "NTRU-Prime" not in compact.render("x")  # no item of the experiment rests on it
+    vocab = [{"tool": t, "status": "mapped", "mapped": "algorithm=AES", "raw": raw} for t in tools for raw in "ab"]
+    per_tool = latex.normalization_tools(vocab, items, names)
+    _fits(per_tool)
+    assert _rows(per_tool.render("x"))[-3] == r"all & 1 & 2 & 2.00 & 22 & 0.50 \\"
     match = [{"matcher": "exact", "level": lv, "items": 999_999, "k1": 1, "k2": 1, "k3": 1, "k4plus": 1,
               **{f"{d}_groups": 99_999 for d in latex.MATCH_DIMS}, **{f"{d}_agree": 1.0 for d in latex.MATCH_DIMS}}
              for lv in latex.LEVEL_ORDER]  # fmt: skip

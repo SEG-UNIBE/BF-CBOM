@@ -38,8 +38,8 @@ from mutation.catalog import load_catalog
 from . import latex_values
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
-from .summary_blocks import LEVEL_ORDER, _float, _int, _true, fixed, read_csv, signed
-from .summary_rqs import GAP_TEXT, MATCH_DIMS
+from .summary_blocks import LEVEL_ORDER, _false, _float, _int, _true, fixed, read_csv, signed
+from .summary_rqs import GAP_TEXT, MATCH_DIMS, spellings_by_tool
 from .tables import LOCATION_KINDS
 
 LATEX_DIR = "latex"
@@ -699,28 +699,70 @@ def _prose(text: str) -> Tex:
     return Tex("".join(_code(x) if i % 2 else _tex(x) for i, x in enumerate(parts)), text.replace("`", ""))
 
 
-GAP_LABELS = {"missing-family": "missing family", "generic-marker": "generic marker"}  # registry-run<i>.csv `gap`
+# The kinds of gap (registry-run<i>.csv `gap`) in the paper's words.
+GAP_LABELS = {"missing-family": "missing family", "scheme-less": "scheme-less key type",
+              "generic-marker": "generic marker", "non-crypto": "non-cryptographic"}  # fmt: skip
 
 
-def registry(rows_in: list[dict]) -> Table | None:
-    """The families added to the CycloneDX registry (registry-run<i>.csv), grouped by the kind of gap, each with the
-    items, repositories and tools of the experiment that rest on it and the reason it is an addition."""
-    additions = [r for r in rows_in if r["kind"] == "addition"]
-    if not additions:
+def _behind(items: list[dict]) -> list[Tex]:
+    """Items as three cells: how many, and the repositories and tools behind them."""
+    return [_count(len(items)), _count(len({r["repo"] for r in items})), _count(len({r["tool"] for r in items}))]
+
+
+def registry(rows_in: list[dict], items: list[dict]) -> Table | None:
+    """The algorithm items by where their family comes from (items-run<i>.csv, registry-run<i>.csv), each row with
+    the items, repositories and tools behind it: first the families of the CycloneDX registry taken together, then
+    every family added to it that the experiment's items rest on, under its kind of gap (named once, at the first
+    family of the kind), then the identities under no family, and all items."""
+    additions = [r for r in rows_in if r["kind"] == "addition" and _int(r["count"])]
+    if not additions or not items:
         return None
+    rows: list = [["none (in the registry)", "all registry families",
+                   *_behind([r for r in items if not _false(r.get("registry"))])]]  # fmt: skip
     present = {r["gap"] or "" for r in additions}
-    gaps = [g for g in GAP_TEXT if g in present] + sorted(present - set(GAP_TEXT))
-    rows: list = []
-    for gap in gaps:
-        rows.append(Sub(GAP_LABELS.get(gap, gap) or "other"))
-        for r in sorted(
-            (r for r in additions if (r["gap"] or "") == gap), key=lambda r: (-_int(r["count"]), r["name"])
-        ):
+    for gap in [g for g in GAP_TEXT if g in present] + sorted(present - set(GAP_TEXT)):
+        group = sorted((r for r in additions if (r["gap"] or "") == gap), key=lambda r: (-_int(r["count"]), r["name"]))
+        for i, r in enumerate(group):
             tools = [t for t in (r.get("tools") or "").split(";") if t]
-            rows.append([r["name"], _count(r["count"]), _count(r["repos"]), _count(len(tools)),
-                         _prose((r.get("note") or "").replace("; ", ", "))])  # fmt: skip
-    return Table(f"{NORMALIZATION.slug}_registry", ["registry-run<i>.csv"], "lrrrX",
-                 ["Family", "Items", "Repos", "Tools", "Reason"], rows)  # fmt: skip
+            rows.append(["" if i else GAP_LABELS.get(gap, gap) or "other", r["name"], _count(r["count"]),
+                         _count(r["repos"]), _count(len(tools))])  # fmt: skip
+    unknown = [r["name"] for r in rows_in if r["kind"] == "unknown" and _int(r["count"])]
+    if unknown:
+        rows.append(["no family", ", ".join(unknown),
+                     *_behind([r for r in items if _false(r.get("registry")) and r["unit"] in unknown])])  # fmt: skip
+    rows += [MIDRULE, ["all", "", *_behind(items)]]
+    return Table(f"{NORMALIZATION.slug}_registry", ["items-run<i>.csv", "registry-run<i>.csv"], "llrrr",
+                 ["Kind of gap", "Family", "Items", "Repositories", "Tools"], rows)  # fmt: skip
+
+
+def normalization_tools(vocab: list[dict], items: list[dict], names: dict[str, str]) -> Table | None:
+    """What normalization meets per tool (vocab.csv, items-run<i>.csv): the distinct identities its mapped names
+    stand for, the distinct spellings behind them and their ratio, then its items and the share of them that rest on
+    a family added to the registry. The last row counts over all tools: an identity once, and a spelling once per
+    identity."""
+    spelled = spellings_by_tool(vocab)
+    if not spelled or not items:
+        return None
+    by_tool: dict[str, list[dict]] = defaultdict(list)
+    for r in items:
+        by_tool[r["tool"]].append(r)
+
+    def row(label, idents: dict[str, set[str]], rs: list[dict]) -> list:
+        spellings = sum(len(raws) for raws in idents.values())
+        off = sum(_false(r.get("registry")) for r in rs)
+        return [label, _count(len(idents)) if idents else DASH, _count(spellings) if idents else DASH,
+                _number(spellings / len(idents), 2) if idents else DASH,
+                _count(len(rs)) if rs else DASH, _ratio(off, len(rs))]  # fmt: skip
+
+    rows: list = [row(_badge(names.get(t, t)), spelled.get(t, {}), by_tool.get(t, []))
+                  for t in _order(set(spelled) | set(by_tool), names)]  # fmt: skip
+    across: dict[str, set[str]] = defaultdict(set)
+    for idents in spelled.values():
+        for ident, raws in idents.items():
+            across[ident] |= raws
+    rows += [MIDRULE, row("all", across, items)]
+    return Table(f"{NORMALIZATION.slug}_tools", ["vocab.csv", "items-run<i>.csv"], "lrrrrr",
+                 ["Tool", "Identities", "Spellings", "Per identity", "Items", "Off registry"], rows)  # fmt: skip
 
 
 # ----- Normalization: the ladder as a chart -----
@@ -1061,7 +1103,8 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
             rows("traceability-run{i}.csv"),
             names,
         ),
-        registry(rows("registry-run{i}.csv")),
+        registry(rows("registry-run{i}.csv"), rows("items-run{i}.csv")),
+        normalization_tools(rows("vocab.csv"), rows("items-run{i}.csv"), names),
         ladder(rows("levels-run{i}.csv"), names),
         kdist(match),
         kdist_raqun(match, raqun),

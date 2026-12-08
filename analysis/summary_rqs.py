@@ -1061,9 +1061,9 @@ def _identity_of(mapped: str) -> str | None:
     return parts.get("algorithm") or parts.get("family") or None
 
 
-def _spellings(vocab: list[dict]) -> list[str]:
-    """Normalization: how many distinct spellings each tool uses per identity (vocab.csv), and the identities spelled
-    the most ways across tools: the representational heterogeneity in names that L1-L4 of the ladder fold."""
+def spellings_by_tool(vocab: list[dict]) -> dict[str, dict[str, set[str]]]:
+    """Per tool and identity, the distinct raw values the tool wrote for it (vocab.csv): the mapped values of
+    algorithm assets and of records without an asset type."""
     by_tool: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for r in vocab:
         if r.get("status") != "mapped" or (r.get("asset_type") or "algorithm") != "algorithm":
@@ -1071,6 +1071,13 @@ def _spellings(vocab: list[dict]) -> list[str]:
         ident = _identity_of(r.get("mapped") or "")
         if ident:
             by_tool[r["tool"]][ident].add(r["raw"])
+    return by_tool
+
+
+def _spellings(vocab: list[dict]) -> list[str]:
+    """Normalization: how many distinct spellings each tool uses per identity (vocab.csv), and the identities spelled
+    the most ways across tools: the representational heterogeneity in names that L1-L4 of the ladder fold."""
+    by_tool = spellings_by_tool(vocab)
     if not by_tool:
         return []
     lines = ["### Spellings per identity", ""]
