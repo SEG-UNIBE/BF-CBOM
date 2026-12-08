@@ -304,3 +304,17 @@ def test_the_repository_list_is_rows_only_by_language_and_name():
     assert lines[2:] == [cell % ("a", "x") + " & " + cell % ("b", "y_z") + r" \\", cell % ("B", "a") + r" & \\",
                          cell % ("c", "c") + r" & \\"]  # fmt: skip
     assert latex.repositories({"repos": unlisted}) is None  # a fixture and a repository without a commit
+
+
+def test_the_ladder_chart_stacks_each_levels_gain_and_ends_at_the_last_share():
+    shares = {"a": [0.25, 0.25, 0.5, 0.75, 1.0], "all": [0.5, 0.6, 0.7, 0.8, 0.9]}
+    levels = [{"dimension": "algorithm", "tool": t, "level": lv, "share": v}
+              for t, vs in shares.items() for lv, v in zip(latex.LEVEL_ORDER, vs, strict=True)]  # fmt: skip
+    chart = latex.ladder_chart(levels, {"a": "Tool A"})
+    text = chart.render("e")
+    assert text.startswith("% fig_normalization_ladder.tex from e (levels-run<i>.csv)")
+    assert rf"\useasboundingbox (0,0) rectangle (338,{latex._pt(chart.height)});" in text
+    bars = [line for line in chart.lines if line.startswith(r"\fill[ladder")][5:]  # after the legend's five
+    assert [line[12] for line in bars[:4]] == ["0", "2", "3", "4"]  # the first tool gains nothing at L1
+    assert "{Tool A}" in text and "{all tools}" in text and "{1.00}" in text and "{0.90}" in text
+    assert latex.ladder_chart(levels[:3], {"a": "Tool A"}) is None  # not every level
