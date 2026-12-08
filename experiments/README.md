@@ -675,6 +675,9 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 - They are written from the same files and the registry.
 - Each file is the content of a table only (booktabs rules, bold column titles, the paper's tool badges, sized to the
   text width of its single-column format). The `table` environment, its caption and its label are the paper's.
+- `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,
+  each cell `\corpusrepo{owner}{name}{commit}`: the paper sets them in a `longtable` and defines the macro as the
+  name linked to the repository at its pinned commit.
 - `python -m analysis.latex <exp>/_ANALYSIS/` rebuilds them.
 
 **The key numbers as macros, `val_<experiment>.tex`**

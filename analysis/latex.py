@@ -470,6 +470,49 @@ def corpus(spec: dict) -> Table | None:
                  [(4, 5, "Median MiB"), (6, 7, "Source share")])  # fmt: skip
 
 
+@dataclass
+class Listing:
+    """The rows of a table the paper sets itself, a `longtable` over several pages (the file is `tab_<name>.tex`): no
+    environment, no header and no rules, only the rows, with what the paper has to know about them in `note`."""
+
+    name: str
+    sources: list[str]
+    note: str
+    rows: list[list[str]]
+
+    def render(self, experiment: str) -> str:
+        comment = [
+            f"% tab_{self.name}.tex from {experiment} ({', '.join(self.sources)}), written by `analysis report`: "
+            "do not edit, rerun it.",
+            f"% {self.note}",
+        ]
+        return "\n".join(comment + _aligned(self.rows)) + "\n"
+
+
+def repositories(spec: dict) -> Listing | None:
+    """The repositories of the experiment by name (the record, `_experiment.yaml`), one column per paper language,
+    each sorted by name without regard to case as in the summary. A cell is `\\corpusrepo{owner}{name}{commit}`, which
+    the paper defines as the name linked to the repository at its pinned commit. Owner and name stand as GitHub
+    writes them, unescaped. Only repositories on GitHub with a pinned commit are listed."""
+    by_lang: dict[str, list[str]] = defaultdict(list)
+    for r in sorted(spec.get("repos") or [], key=lambda r: (r.get("full_name") or "").lower()):
+        name, commit = r.get("full_name") or "", r.get("commit") or ""
+        url = r.get("git_url") or f"https://github.com/{name}"
+        if name.count("/") != 1 or not commit or r.get("path") or not url.startswith("https://github.com/"):
+            continue
+        owner, repo = name.split("/")
+        by_lang[_language(r.get("language") or "")].append(rf"\corpusrepo{{{owner}}}{{{repo}}}{{{commit}}}")
+    langs = [lang for lang in PAPER_LANGUAGES if lang in by_lang]
+    if not langs:
+        return None
+    longest = max(len(by_lang[lang]) for lang in langs)
+    rows = [[(by_lang[lang][i] if i < len(by_lang[lang]) else "") for lang in langs] for i in range(longest)]
+    note = (f"The rows of a longtable with {len(langs)} column{'s' if len(langs) > 1 else ''} ({' | '.join(langs)}): "
+            "its environment, header, caption and label sit in the paper, which defines "
+            r"\corpusrepo{owner}{name}{commit} (owner and name are not escaped).")  # fmt: skip
+    return Listing("design_repositories", ["_experiment.yaml"], note, rows)
+
+
 # ----- Content -----
 
 
@@ -917,17 +960,19 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
 
 
 def write(analysis_dir: Path, *, run: int = 1) -> list[Table]:
-    """Write every table into `<analysis_dir>/latex/`, replacing the tables written before; returns them, so a caller
-    can warn about one wider than the text (`Table.width`)."""
+    """Write every table and the list of repositories into `<analysis_dir>/latex/`, replacing the files written
+    before; returns the tables, so a caller can warn about one wider than the text (`Table.width`)."""
     analysis_dir = Path(analysis_dir)
     out = analysis_dir / LATEX_DIR
     out.mkdir(exist_ok=True)
     for old in out.glob("tab_*.tex"):
         old.unlink()
-    experiment = _spec(analysis_dir).get("name") or analysis_dir.parent.name
+    spec = _spec(analysis_dir)
+    experiment = spec.get("name") or analysis_dir.parent.name
     tables = build(analysis_dir, run=run)
-    for table in tables:
-        (out / f"tab_{table.name}.tex").write_text(table.render(experiment), encoding="utf-8")
+    for item in [*tables, repositories(spec)]:
+        if item is not None:
+            (out / f"tab_{item.name}.tex").write_text(item.render(experiment), encoding="utf-8")
     latex_values.write(analysis_dir, out, run=run)  # the key numbers as macros, next to the tables
     return tables
 

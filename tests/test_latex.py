@@ -290,3 +290,17 @@ def test_the_record_gives_the_macros_their_prefix_the_draw_and_the_design_of_the
         "VariantsPerRepo"
     ] == "15"
     assert "VariantsPerRepo" not in {v.what for v in lv.detection(mutants, [], {})}
+
+
+def test_the_repository_list_is_rows_only_by_language_and_name():
+    def repo(name, lang, **more):
+        return {"full_name": name, "language": lang, "commit": "a" * 40, **more}
+
+    unlisted = [repo("bfcbom/micro-go", "Go", path="/app/micro/go"), {"full_name": "d/d", "language": "Go"}]
+    spec = {"repos": [repo("b/y_z", "Go"), repo("B/a", "Java"), repo("a/x", "java"), repo("c/c", "Java"), *unlisted]}
+    lines = _rows(latex.repositories(spec).render("e"))
+    assert lines[0].startswith("% tab_design_repositories.tex from e (_experiment.yaml)") and "Java | Go" in lines[1]
+    cell = r"\corpusrepo{%s}{%s}{" + "a" * 40 + "}"
+    assert lines[2:] == [cell % ("a", "x") + " & " + cell % ("b", "y_z") + r" \\", cell % ("B", "a") + r" & \\",
+                         cell % ("c", "c") + r" & \\"]  # fmt: skip
+    assert latex.repositories({"repos": unlisted}) is None  # a fixture and a repository without a commit
