@@ -971,10 +971,11 @@ def _registry(items: list[dict], registry: list[dict]) -> list[str]:
         return []
     lines = ["### The registry and what it lacks", ""]
     lines += _text(
-        "The vocabulary's canonical level is the CycloneDX 1.7 cryptography registry (`algorithmFamily`), and L2 of "
-        "the ladder normalizes to it alone.",
+        "The vocabulary's canonical names are the families of the CycloneDX 1.7 cryptography registry "
+        "(`algorithmFamily`).",
         "Real CBOMs name things the registry has no entry for, so `algorithms.yaml` adds those families (`additions:`, "
         "each with the kind of gap and its reason).",
+        "L2 of the ladder maps a whole name to a registry family or to an added one alike.",
         "Every item records whether its family is the registry's (`registry` in `items-run<i>.csv`), one row per tool.",
     )
     if items:
