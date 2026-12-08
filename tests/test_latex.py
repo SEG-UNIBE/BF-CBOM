@@ -117,8 +117,6 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     _fits(latex.corpus({"repos": repos}))
     units = [{"tool": t, "packaging": "per algorithm", "records": 999_999, "items": 99_999, "loc_line": 1,
               "loc_none": 0, "outside_code": 1} for t in tools]  # fmt: skip
-    unit_repos = [{"tool": t, "items": 999} for t in tools]
-    _fits(latex.volume(units, unit_repos, trace, names))
     # The overview's ten columns stand closer than the others' and hold four digits per asset type and for the items
     # (corpus-main's largest are 9'919 and 696): with a fifth digit `analysis report` warns that the table is too wide.
     scans = [{"tool": t, "run": 1, "variant": "original", "status": "ok", "crypto_assets": 99_999,
@@ -131,9 +129,6 @@ def test_every_layout_fits_the_text_width_at_its_worst():
                 "peak_median_mb": 24 * 1024, "peak_max_mb": 99 * 1024, "cores_median": 64.0}
                for t in tools for lg in ["all", *langs]]  # fmt: skip
     _fits(latex.cost(runtime, names))
-    schema = [{"tool": t, "bom_format": "CycloneDX", "spec_version": "1.4-cbom-1.0", "schema": "1.7", "valid": "False",
-               "error_kinds": "enum:a.relatedCryptoMaterialProperties.type=99999"} for t in tools]  # fmt: skip
-    _fits(latex.conformance(schema, names))
     levels = [{"dimension": "algorithm", "tool": t, "level": lv, "items": 99_999, "share": 1.0}
               for t in [*tools, "all"] for lv in latex.LEVEL_ORDER]  # fmt: skip
     _fits(latex.ladder(levels, names))

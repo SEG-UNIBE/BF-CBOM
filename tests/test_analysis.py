@@ -317,7 +317,7 @@ def test_report_command_writes_every_table_and_the_summary(tmp_path, monkeypatch
     assert style_issues(summary) == []  # one sentence per line, no semicolons, every collapsible captioned
     assert "RaQuN" not in summary and summary.count("raqun") == 1  # nor a line of it, but the setting `raqun=False`
     tex = {p.name for p in (out / "latex").iterdir()}  # the paper's tables, from the same CSVs, named by question
-    assert {"tab_bar_exam_results.tex", "tab_content_volume.tex", "tab_agreement_ladder.tex",
+    assert {"tab_bar_exam_results.tex", "tab_content_overview.tex", "tab_agreement_ladder.tex",
             "tab_agreement_k.tex"} <= tex  # fmt: skip
     assert r"\toprule" in (out / "latex" / "tab_bar_exam_results.tex").read_text(encoding="utf-8")
     macros = (out / "latex" / "val_exp_tables.tex").read_text(encoding="utf-8")  # the key numbers, next to the tables
@@ -475,9 +475,9 @@ def test_an_ok_run_without_a_readable_cbom_is_unreadable_never_ok_and_empty(tmp_
     runs = {r["tool"]: r for r in _read_csv(out / "runs.csv")}
     assert runs["cipherradar"]["status"] == "unreadable" and runs["cbomkit"]["status"] == "ok"
     assert {u["tool"] for u in _read_csv(out / "units-run1.csv")} == {"cbomkit"}
-    assets = (out / "latex" / "tab_content_assets.tex").read_text(encoding="utf-8")
-    radar = next(line for line in assets.splitlines() if "CipherRadar" in line)
-    assert [c.strip() for c in radar.split("&")[1:4]] == ["0", "0", "1"]  # ok 0, empty 0, failed 1
+    overview = (out / "latex" / "tab_content_overview.tex").read_text(encoding="utf-8")
+    radar = next(line for line in overview.splitlines() if "CipherRadar" in line)
+    assert [c.strip() for c in radar.split("&")[1:3]] == ["0", "0"]  # no scan with a CBOM, so none of them empty
 
 
 def test_a_failed_report_keeps_the_earlier_one_and_bad_options_stop_before_anything_moves(
