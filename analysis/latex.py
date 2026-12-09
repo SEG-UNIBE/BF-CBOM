@@ -845,10 +845,10 @@ def _pt(v: float) -> str:
 
 @dataclass
 class Bar:
-    """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per legend
-    entry, never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
-    printed behind the bar (nothing when empty), and whether it is the summary bar, set off by a dashed line. The
-    cell at the right edge is the bar's base, a count in parentheses."""
+    """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per fill,
+    never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
+    printed behind the bar (nothing when empty), and whether a dashed line sets it off from the bars above (the
+    summary bar, or a bar of another kind). The cell at the right edge is the bar's base, a count in parentheses."""
 
     label: str
     ends: list[float]
@@ -858,21 +858,23 @@ class Bar:
 
 
 def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str], fills: list[str],
-               axis: str) -> Figure:  # fmt: skip
+               axis: str, beside: list[Bar] = ()) -> Figure:  # fmt: skip
     """Horizontal stacked bars on an axis from 0 to 1, the look of every chart: a legend centered above the bars with
-    a swatch per fill, every segment and swatch with a black edge, a left and a lower axis line and a light grid
-    behind the bars, with a labeled tick at every tenth and a short one halfway, so that a segment's ends can be read
-    off the axis. Each bar's count stands at the right edge, without a title. The text is set in the paper's font at
-    the size of its tables."""
+    a swatch per fill (no legend without entries), every segment and swatch with a black edge, a left and a lower
+    axis line and a light grid behind the bars, with a labeled tick at every tenth and a short one halfway, so that a
+    segment's ends can be read off the axis. Each bar's count stands at the right edge, without a title. The text is
+    set in the paper's font at the size of its tables. `beside`: the bars of a chart the paper sets above or below
+    this one, whose labels and counts make room here too, so the axes of the two start and end at the same place."""
     bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
-    label_w = max(_width(bar.label) for bar in bars)
+    label_w = max(_width(bar.label) for bar in [*bars, *beside])
     x0 = label_w + 7.0  # the left axis line, where the bars start
-    column_w = max(_width(bar.count) for bar in bars)  # the counts at the right edge
+    column_w = max(_width(bar.count) for bar in [*bars, *beside])  # the counts at the right edge
     behind = _glyphs("0.00") + 5.0 if any(bar.behind for bar in bars) else 0.0  # room for the print behind a bar
     x1 = TEXTWIDTH_PT - column_w - 6.0 - behind  # where a share of 1 ends
     scale = x1 - x0
     # The legend, centered above the bars with its entries in columns: as many columns as fit the width.
     widths = [swatch_w + 3.5 + _glyphs(text) * GLYPH_MARGIN for text in legend]
+    columns, columns_w = 0, []
     for columns in range(len(legend), 0, -1):
         columns_w = [max(widths[c::columns]) for c in range(columns)]
         if sum(columns_w) + 14.0 * (columns - 1) <= TEXTWIDTH_PT:
@@ -880,11 +882,11 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
     left = (TEXTWIDTH_PT - sum(columns_w) - 14.0 * (columns - 1)) / 2
     starts = [left + sum(columns_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(legend)]
-    legend_h = (entries[-1][1] + 1) * 9.6
+    legend_h = (entries[-1][1] + 1) * 9.6 + 3.0 if entries else 0.0  # with the space below it
     axis_h = 20.5  # the ticks, their labels and the axis label below the bars
     plot_h = len(bars) * pitch + (gap_all if any(bar.summary for bar in bars) else 0.0) + 3.0
-    height = legend_h + 3.0 + plot_h + axis_h
-    top, floor = height - legend_h - 3.0, axis_h  # the upper edge of the plot and its lower axis line
+    height = legend_h + plot_h + axis_h
+    top, floor = height - legend_h, axis_h  # the upper edge of the plot and its lower axis line
 
     def box(i: int, xa: float, ya: float, xb: float, yb: float) -> str:
         """A filled rectangle with a black edge, the look of every bar segment and legend swatch."""
@@ -1036,21 +1038,26 @@ def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, 
     return [row for row in out if row[2]]
 
 
-def support_chart(groups: list[dict], runs: list[dict], run: int = 1) -> Figure | None:
-    """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
-    level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
-    A bar is all of the language's algorithms, split into those 1, 2, 3 and 4 or more tools report. The count in
-    parentheses at the right gives the algorithms."""
-    rows = _support(groups, runs, run)
-    if not rows:
-        return None
+def _support_bars(groups: list[dict], runs: list[dict], run: int) -> list[Bar]:
     bars = []
-    for label, tools, n, counts in rows:
+    for label, tools, n, counts in _support(groups, runs, run):
         ends = [sum(counts[: i + 1]) / n for i in range(len(counts))]
         text = _summary_label(label) if label == "all" else f"{label} ({tools} tool{'s' if tools != 1 else ''})"
         bars.append(Bar(text, ends, _in_parentheses(n), summary=label == "all"))
+    return bars
+
+
+def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), run: int = 1) -> Figure | None:
+    """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
+    level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
+    A bar is all of the language's algorithms, split into those 1, 2, 3 and 4 or more tools report. The count in
+    parentheses at the right gives the algorithms. Its axis starts and ends where the details chart's does (`match`,
+    matchlevels-run<i>.csv), since the paper sets the two one above the other."""
+    bars = _support_bars(groups, runs, run)
+    if not bars:
+        return None
     return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars, SUPPORT_LEGEND,
-                      SUPPORT_FILLS, SUPPORT_AXIS)  # fmt: skip
+                      SUPPORT_FILLS, SUPPORT_AXIS, _details_bars(match))  # fmt: skip
 
 
 def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
@@ -1069,23 +1076,32 @@ def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
     return Table(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], "lrrrrrr", header, rows)
 
 
+CONFIRMED = Tex(r"confirmed [95\,\% CI]", "confirmed [95 % CI]")  # a rate with its bootstrap interval, under a group
+
+
 def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
     """Agreement per tool, in one table (score-run<i>.csv): its algorithm items with the confirmation rate and the
-    majority coverage, and its call sites with their confirmation rate. The rates are the means of the
-    per-repository rates. In the one order of every table: the paper makes no ranking claim from them."""
+    majority coverage, and its call sites with their confirmation rate. Each group starts with the repositories in
+    which the tool reports any (a tool can report an algorithm without a call site), and each rate is the mean of
+    the per-repository rates with its bootstrap interval. In the one order of every table: the paper makes no ranking
+    claim from them."""
     by = {(r["dimension"], r["tool"]): r for r in scores}
     tools = _order({tool for dim, tool in by if dim == "algorithm"}, names)
     if not tools:
         return None
 
     def cells(row: dict | None, *columns: str) -> list:
-        return [_count(row["items"]), *(_share(row.get(c)) for c in columns)] if row else [DASH] * (1 + len(columns))
+        if not row:
+            return [DASH] * (3 + len(columns))
+        return [_count(row.get("repos")), _count(row["items"]),
+                _interval(row.get("rate"), row.get("ci_low"), row.get("ci_high")),
+                *(_share(row.get(c)) for c in columns)]  # fmt: skip
 
-    rows = [[_badge(names.get(t, t)), *cells(by.get(("algorithm", t)), "rate", "coverage"),
-             *cells(by.get(("location", t)), "rate")] for t in tools]  # fmt: skip
-    header = ["Tool", "count", "confirmed", "coverage", "count", "confirmed"]
-    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrrrr", header, rows,
-                 [(2, 4, "Algorithm items"), (5, 6, "Call sites")])  # fmt: skip
+    rows = [[_badge(names.get(t, t)), *cells(by.get(("algorithm", t)), "coverage"), *cells(by.get(("location", t)))]
+            for t in tools]  # fmt: skip
+    header = ["Tool", "repositories", "count", CONFIRMED, "coverage", "repositories", "count", CONFIRMED]
+    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrlrrrl", header, rows,
+                 [(2, 5, "Algorithm items"), (6, 8, "Call sites")], scaled=True)  # fmt: skip
 
 
 def _k_cells(r: dict) -> list:
@@ -1130,6 +1146,39 @@ def dimensions(match: list[dict]) -> Table | None:
     rows = [[_dimension_label(d), *_dimension_cells(row, d)] for d in MATCH_DIMS]
     return Table(f"{AGREEMENT.slug}_dimensions", ["matchlevels-run<i>.csv"], "lrr", ["Dimension", "Groups", "Agree"],
                  rows)  # fmt: skip
+
+
+DETAILS_FILLS = [LADDER_FILLS[-1]]  # one fill for every bar, the blue of the other charts
+DETAILS_AXIS = "Share of algorithms on which the tools agree"
+
+
+def _details_bars(match: list[dict]) -> list[Bar]:
+    """One bar per dimension with compared groups, in the order of `MATCH_DIMS`: the share where all tools agree. The
+    call site is set off from the dimensions of an algorithm's parameters."""
+    row = _top(match)
+    if row is None:
+        return []
+    bars = []
+    for d in MATCH_DIMS:
+        if groups := _int(row.get(f"{d}_groups")):
+            share = _float(row.get(f"{d}_agree")) or 0.0
+            bars.append(
+                Bar(_dimension_label(d), [share], _in_parentheses(groups), summary=bool(bars) and d == "location")
+            )
+    return bars
+
+
+def details_chart(match: list[dict], groups: list[dict] = (), runs: list[dict] = (), run: int = 1) -> Figure | None:
+    """The numbers of `dimensions` as a chart (matchlevels-run<i>.csv at the top level): one bar per dimension, as long
+    as the share of the algorithms on which all tools that give the value agree, and the call site below a dashed
+    line. The count in parentheses at the right gives the algorithms compared, those where at least two tools give
+    the value. Without a legend, since every bar shows the same share. Its axis starts and ends where the support
+    chart's does (`groups`, `runs`), since the paper sets the two one above the other."""
+    bars = _details_bars(match)
+    if not bars:
+        return None
+    return _bar_chart(f"{AGREEMENT.slug}_details", ["matchlevels-run<i>.csv"], bars, [], DETAILS_FILLS, DETAILS_AXIS,
+                      _support_bars(groups, runs, run))  # fmt: skip
 
 
 def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
@@ -1294,9 +1343,11 @@ def charts(analysis_dir: Path, *, run: int = 1) -> list[Figure]:
     def rows(name: str) -> list[dict]:
         return read_csv(Path(analysis_dir) / name.format(i=run))
 
+    groups, runs, match = rows("groups-exact-run{i}.csv"), rows("runs.csv"), rows("matchlevels-run{i}.csv")
     figures = [
         ladder_chart(rows("levels-run{i}.csv"), _names(rows("tools.csv"))),
-        support_chart(rows("groups-exact-run{i}.csv"), rows("runs.csv"), run),
+        support_chart(groups, runs, match, run),
+        details_chart(match, groups, runs, run),
     ]
     for f in figures:
         if f is not None:
