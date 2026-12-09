@@ -1047,10 +1047,6 @@ def _by_level(match: list[dict]) -> list[dict]:
     return sorted(match, key=lambda r: order.get(r["level"], len(order)))
 
 
-# An algorithm by the number of tools that report it (summary_rqs.SUPPORT_BUCKETS), as the legend and the table name it.
-SUPPORT_LEGEND = ["1 tool", "2 tools", "3 tools", "4 or more tools"]
-# The algorithms only one tool reports in the ladder chart's light gray, the others in three of its colors.
-SUPPORT_FILLS = [LADDER_FILLS[0], *LADDER_FILLS[2:]]
 # The bars count algorithms, and the axis names the one CycloneDX asset type they come from.
 SUPPORT_AXIS = "Share of algorithms (cryptographic asset type ``algorithm'')"
 
@@ -1078,30 +1074,8 @@ def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, 
     return [row for row in out if row[2]]
 
 
-def _support_bars(groups: list[dict], runs: list[dict], run: int) -> list[Bar]:
-    bars = []
-    for label, tools, n, counts in _support(groups, runs, run):
-        ends = [sum(counts[: i + 1]) / n for i in range(len(counts))]
-        text = _summary_label(label) if label == "all" else f"{label} ({tools} tool{'s' if tools != 1 else ''})"
-        bars.append(Bar(text, ends, _in_parentheses(n), summary=label == "all"))
-    return bars
-
-
-def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), run: int = 1) -> Figure | None:
-    """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
-    level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
-    A bar is all of the language's algorithms, split into those 1, 2, 3 and 4 or more tools report. The count in
-    parentheses at the right gives the algorithms. Its axis starts and ends where the details chart's does (`match`,
-    matchlevels-run<i>.csv), since the paper sets the two one above the other."""
-    bars = _support_bars(groups, runs, run)
-    if not bars:
-        return None
-    return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars, SUPPORT_LEGEND,
-                      SUPPORT_FILLS, SUPPORT_AXIS, _details_bars(match))  # fmt: skip
-
-
-# The fills of the full support chart, one per number of tools: one blue from near white to very dark, 12 L* apart
-# from step to step (97 for one tool, 13 for eight), so that the order also reads in grayscale print.
+# The fills of the support chart, one per number of tools: one blue from near white to very dark, 12 L* apart from
+# step to step (97 for one tool, 13 for eight), so that the order also reads in grayscale print.
 SUPPORT_RAMP = ["F3F7FC", "C6D6EC", "99B5DF", "6C95CF", "4476B8", "265797", "143B6E", "0A2142"]
 SUPPORT_SCALE = "Number of tools that report the algorithm"
 
@@ -1120,26 +1094,35 @@ def _ramp(steps: int) -> list[str]:
     return fills
 
 
-def support_full_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), run: int = 1) -> Figure | None:
-    """The support chart with one segment per number of tools (groups-exact-run<i>.csv at the scoring level,
-    runs.csv): the same bars, labels and counts, each bar split into the algorithms exactly 1, 2, 3 ... tools report,
-    up to the tools that ran on the language. The fill gets darker with the number of tools and means the same in
-    every bar, so a language's bar ends at the shade of its number of tools. The legend is the scale of the fills.
-    Its axis starts and ends where the details chart's does."""
+def _support_bars(groups: list[dict], runs: list[dict], run: int) -> tuple[list[Bar], int]:
+    """The support chart's bars and the largest number of tools among them: per paper language and for all, the
+    algorithms that exactly 1, 2, 3 ... tools report, one segment each, up to the tools that ran on a language."""
     ran = _ran(runs, run)
     by_lang = dict(support_by_language(groups))
-    labels = [label for label, *_ in _support(groups, runs, run)]  # the languages, then `all`
-    rows = [(bar, support_by_tools(by_lang.get(label.lower(), [])))
-            for bar, label in zip(_support_bars(groups, runs, run), labels, strict=True)]  # fmt: skip
-    if not rows:
-        return None
-    steps = max([len(tools) for tools in ran.values()] + [k for _, by in rows for k in by])
+    rows = [(label, tools, support_by_tools(by_lang.get(label.lower(), [])))
+            for label, tools, *_ in _support(groups, runs, run)]  # fmt: skip
+    steps = max([len(tools) for tools in ran.values()] + [k for *_, by in rows for k in by], default=0)
     bars = []
-    for bar, by in rows:
+    for label, tools, by in rows:
         n = sum(by.values())
         ends = [sum(c for k, c in by.items() if k <= step) / n for step in range(1, steps + 1)]
-        bars.append(Bar(bar.label, ends, bar.count, summary=bar.summary))
-    return _bar_chart(f"{AGREEMENT.slug}_support_full", ["groups-exact-run<i>.csv", "runs.csv"], bars,
+        text = _summary_label(label) if label == "all" else f"{label} ({tools} tool{'s' if tools != 1 else ''})"
+        bars.append(Bar(text, ends, _in_parentheses(n), summary=label == "all"))
+    return bars, steps
+
+
+def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), run: int = 1) -> Figure | None:
+    """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
+    level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
+    A bar is all of the language's algorithms, with one segment per number of tools: those exactly 1, 2, 3 ... tools
+    report, up to the tools that ran on the language. The fill gets darker with the number of tools and means the
+    same in every bar, so a language's bar ends at the shade of its number of tools. The legend is the scale of the
+    fills, and the count in parentheses at the right gives the algorithms. Its axis starts and ends where the details
+    chart's does (`match`, matchlevels-run<i>.csv), since the paper sets the two one above the other."""
+    bars, steps = _support_bars(groups, runs, run)
+    if not bars:
+        return None
+    return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars,
                       [str(step) for step in range(1, steps + 1)], _ramp(steps), SUPPORT_AXIS, _details_bars(match),
                       SUPPORT_SCALE)  # fmt: skip
 
@@ -1264,7 +1247,7 @@ def details_chart(match: list[dict], groups: list[dict] = (), runs: list[dict] =
     if not bars:
         return None
     return _bar_chart(f"{AGREEMENT.slug}_details", ["matchlevels-run<i>.csv"], bars, [], DETAILS_FILLS, DETAILS_AXIS,
-                      _support_bars(groups, runs, run))  # fmt: skip
+                      _support_bars(groups, runs, run)[0])  # fmt: skip
 
 
 def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
@@ -1433,7 +1416,6 @@ def charts(analysis_dir: Path, *, run: int = 1) -> list[Figure]:
     figures = [
         ladder_chart(rows("levels-run{i}.csv"), _names(rows("tools.csv"))),
         support_chart(groups, runs, match, run),
-        support_full_chart(groups, runs, match, run),
         details_chart(match, groups, runs, run),
     ]
     for f in figures:
