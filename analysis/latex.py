@@ -33,6 +33,7 @@ from pathlib import Path
 import yaml
 
 from common.experiment import spec_path
+from common.jobs import tool_supports
 from mutation.catalog import load_catalog
 
 from . import latex_values
@@ -121,6 +122,7 @@ def _badge(name: str, mark: str = "") -> Tex:
 
 YES = Tex(r"\yes", "✓", 7.0)  # the paper's macros: a green check, a red cross (pifont)
 NO = Tex(r"\no", "✗", 7.0)
+YES_IN = Tex(r"\yesin", "✓", 8.0)  # the paper's filled check: a white check on a green disc
 
 
 def _bold(cell) -> str:
@@ -321,18 +323,41 @@ def _order(tools, names: dict[str, str]) -> list[str]:
 # ----- the subject selection: the candidates, the decoys, the bar exam; then the corpus -----
 
 
-def candidates(tools: list[dict]) -> Table | None:
+# The paper's corpus experiment: its record says which candidates take part in it, and in which languages.
+CORPUS_EXPERIMENT = "corpus-main"
+
+
+def taking_part(spec: dict, tools: list[dict]) -> dict[str, set[str]]:
+    """Per tool of an experiment's record the paper languages it runs in there, in lowercase: the record's `tools`,
+    each with the languages it declares (tools.csv) and the record's `tool_languages` narrowing them, as the planning
+    of the jobs decides it (`tool_supports`). Empty without a record."""
+    declared = {t["tool"]: {"languages": [x.strip() for x in (t.get("languages") or "").split(";") if x.strip()]}
+                for t in tools}  # fmt: skip
+    narrowed = spec.get("tool_languages") or {}
+    return {tool: {lg.lower() for lg in PAPER_LANGUAGES if tool_supports(tool, lg, declared, only=narrowed.get(tool))}
+            for tool in spec.get("tools") or []}  # fmt: skip
+
+
+def candidates(tools: list[dict], corpus_spec: dict | None = None) -> Table | None:
     """The candidate tools (tools.csv, from the registry): each with its citation (`cite`, the paper's bibliography
-    key), how it ships, its version at the cutoff date (a bare commit prefixed `commit`) and whether it declares each
-    paper language (`languages`), as the paper's macros `\\yes` and `\\no`."""
+    key), how it ships, its version at the cutoff date (a bare commit prefixed `commit`) and each paper language.
+    A language the tool declares (`languages`) has the paper's `\\yes`, or its filled `\\yesin` where the tool takes
+    part in the corpus experiment in that language (`corpus_spec`, that experiment's record: `taking_part`). The
+    others have `\\no`. Without the record every declared language has the plain `\\yes`."""
     named = [t for t in tools if t.get("name")]
     if not named:
         return None
+    part = taking_part(corpus_spec or {}, tools)
 
     def version(v: str):
         if not v:
             return DASH
         return f"commit {v}" if re.fullmatch(r"[0-9a-f]{7,}", v) and not v.isdigit() else v
+
+    def mark(tool: str, declared: set[str], language: str):
+        if language not in declared:
+            return NO
+        return YES_IN if language in part.get(tool, ()) else YES
 
     def row(t: dict) -> list:
         name = _badge(t["name"])
@@ -340,12 +365,13 @@ def candidates(tools: list[dict]) -> Table | None:
             # a tie, not a space: the paper keeps a citation on the line of the word it follows
             name = Tex(str(name) + rf"~\citep{{{cite}}}", name.plain + " [0]", (name.pt or 0.0) + CITE_PT)
         langs = {x.strip().lower() for x in (t.get("languages") or "").split(";") if x.strip()}
-        marks = [YES if lg.lower() in langs else NO for lg in PAPER_LANGUAGES]
+        marks = [mark(t["tool"], langs, lg.lower()) for lg in PAPER_LANGUAGES]
         return [name, t.get("shipped") or "", version(t.get("version") or ""), *marks]
 
     rows = [row(t) for t in sorted(named, key=lambda t: (t["name"].casefold(), t["tool"]))]
     header = ["Tool", "Shipped as", "Version", *PAPER_LANGUAGES]
-    return Table("candidate_tools", ["tools.csv"], "lXl" + "c" * len(PAPER_LANGUAGES), header, rows)
+    sources = ["tools.csv", *([f"{CORPUS_EXPERIMENT}/_experiment.yaml"] if corpus_spec else [])]
+    return Table("candidate_tools", sources, "lXl" + "c" * len(PAPER_LANGUAGES), header, rows)
 
 
 # The decoy kinds as the paper presents them, in its order: the catalog id, the label, what the decoy mimics and the
@@ -1230,7 +1256,7 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
     match, raqun = rows("matchlevels-run{i}.csv"), rows("matchlevels-raqun-run{i}.csv")
     mscores = rows("mutation-scores.csv")
     tables = [
-        candidates(rows("tools.csv")),
+        candidates(rows("tools.csv"), _spec(analysis_dir.parent.parent / CORPUS_EXPERIMENT / analysis_dir.name)),
         decoys(load_catalog("java").decoys),
         bar(rows("micro-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         corpus(_spec(analysis_dir)),

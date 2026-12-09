@@ -673,6 +673,10 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
   `design_corpus` and the questions by their titles (`content_`, `normalization_`, `agreement_` and `detection_`),
   so a renumbering renames no file.
 - They are written from the same files and the registry.
+- `tab_candidate_tools.tex` marks a language a tool declares with a check. The check is a filled one (the paper's
+  `\yesin`) where the tool takes part in the corpus experiment in that language, read from the record of
+  `corpus-main` next to the experiment (`_experiment.yaml`: `tools`, `tool_languages`). Without that record every
+  check is the plain one, and the file's first line names the files it was written from.
 - Each file is the content of a table only (booktabs rules, bold column titles, the paper's tool badges, sized to the
   text width of its single-column format). The `table` environment, its caption and its label are the paper's.
 - `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,

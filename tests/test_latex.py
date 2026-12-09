@@ -99,6 +99,19 @@ def test_the_bar_table_gives_the_verdicts_passed_tools_first():
     assert latex.bar([], trace, names) is None
 
 
+def test_the_candidate_table_fills_the_check_where_a_tool_takes_part_in_the_corpus_experiment():
+    tools = [{"tool": "a", "name": "A", "languages": "java;python;go"}, {"tool": "b", "name": "B", "languages": "go"},
+             {"tool": "c", "name": "C", "languages": "java;go"}]  # fmt: skip
+    record = {"tools": ["a", "b"], "tool_languages": {"a": ["go"]}}  # a runs in Go only there, c is not in it
+    assert latex.taking_part(record, tools) == {"a": {"go"}, "b": {"go"}}
+    table = latex.candidates(tools, record)
+    assert [[str(c) for c in row[3:]] for row in table.rows] == [
+        [r"\yes", r"\yes", r"\yesin"], [r"\no", r"\no", r"\yesin"], [r"\yes", r"\no", r"\yes"]]  # fmt: skip
+    assert table.sources == ["tools.csv", "corpus-main/_experiment.yaml"]
+    plain = latex.candidates(tools)  # without the record a declared language keeps the plain check
+    assert plain.sources == ["tools.csv"] and r"\yesin" not in plain.render("e")
+
+
 def test_every_layout_fits_the_text_width_at_its_worst():
     """Eleven tools named like the widest, and the largest values a cell of the paper's experiments can hold: records
     up to 999'999 (corpus-main's largest is 347'678), a median scan up to 999 s (its largest 31.6 s), a p90 up to the
