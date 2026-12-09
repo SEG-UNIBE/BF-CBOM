@@ -1133,7 +1133,7 @@ def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
     algorithm items with the confirmation rate and the majority coverage, and its call sites with their confirmation
     rate. Each rate is the mean of the per-repository rates, with its bootstrap interval. The repositories are those
     of the algorithm items: a tool can report an algorithm without a call site, so its call sites may come from fewer
-    (the rates table of the call sites has their number). In the one order of every table: the paper makes no
+    (score-run<i>.csv has their number, `repos` of the location). In the one order of every table: the paper makes no
     ranking claim from them. The rates and the coverage are centered, since their cells have one length, and the
     counts are set flush right."""
     by = {(r["dimension"], r["tool"]): r for r in scores}
