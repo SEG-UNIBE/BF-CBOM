@@ -37,6 +37,7 @@ from common.jobs import tool_supports
 from mutation.catalog import load_catalog
 
 from . import latex_values
+from .matchers import PARAMETER_DIMS
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
 from .summary_blocks import LEVEL_ORDER, _false, _float, _int, _true, fixed, read_csv, signed
@@ -851,16 +852,14 @@ def _pt(v: float) -> str:
 class Bar:
     """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per fill,
     never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
-    printed behind the bar (nothing when empty), and whether a dashed line sets it off from the bars above (the
-    summary bar, or a bar of another kind). The cell at the right edge is the bar's base, a count in parentheses.
-    `inside`: one text per segment, printed in the segment where it fits (an empty one is not printed)."""
+    printed behind the bar (nothing when empty), and whether it is the summary bar, which a dashed line sets off from
+    the bars above. The cell at the right edge is the bar's base, a count in parentheses."""
 
     label: str
     ends: list[float]
     count: str
     behind: str = ""
     summary: bool = False
-    inside: tuple[str, ...] = ()
 
 
 def _ink(fill: str) -> str:
@@ -880,12 +879,9 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
     set in the paper's font at the size of its tables. `beside`: the bars of a chart the paper sets above or below
     this one, whose labels and counts make room here too, so the axes of the two start and end at the same place.
     With a `legend_title` the legend is one strip instead: the title, then the swatches side by side in the order of
-    the fills, each with its entry inside it, as a scale of an ordered quantity is read. Bars with a text inside
-    their segments (`Bar.inside`) are higher, so that a line of text fits, and each text takes the color that reads
-    on its fill."""
+    the fills, each with its entry inside it in the color that reads on the fill, as a scale of an ordered quantity
+    is read."""
     bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
-    if any(bar.inside for bar in bars):
-        bar_h, pitch = 8.2, 11.6
 
     def ink(i: int) -> str:
         """The option that sets a text on fill `i` in white, nothing where black reads better."""
@@ -908,7 +904,7 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
     starts = [left + sum(columns_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(legend)]
     legend_h = (entries[-1][1] + 1) * 9.6 + 3.0 if entries else 0.0  # with the space below it
-    cell_w, cell_h = 11.0, 8.2  # a swatch of the strip, as high as a bar with text inside
+    cell_w, cell_h = 11.0, 8.2  # a swatch of the strip, high enough for the digit inside it
     if legend_title:
         entries, legend_h = [], 1.8 + cell_h + 5.4
     axis_h = 20.5  # the ticks, their labels and the axis label below the bars
@@ -961,10 +957,6 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
         for i, end in enumerate(bar.ends):
             if end > reached:
                 out.append(box(i, x0 + reached * scale, low, x0 + end * scale, high))
-                text = bar.inside[i] if i < len(bar.inside) else ""
-                if text and (end - reached) * scale >= _glyphs(text) + 3.0:  # with 1.5 pt of the fill on each side
-                    out.append(rf"\node[anchor=base{ink(i)}] at ({_pt(x0 + (reached + end) / 2 * scale)},{_pt(base)}) "
-                               rf"{{{_tex(text)}}};")  # fmt: skip
                 reached = end
         out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(bar.count)}}};")
         if bar.behind:  # on white where it stands on a grid line
@@ -1108,9 +1100,9 @@ def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), 
                       SUPPORT_FILLS, SUPPORT_AXIS, _details_bars(match))  # fmt: skip
 
 
-# The fills of the full support chart, one per number of tools: one blue from light to dark, 10 L* apart from step
-# to step (93 for one tool, 22 for eight), so that the order also reads in grayscale print.
-SUPPORT_RAMP = ["E0ECFC", "B4D1F6", "8EB5E8", "6A9AD7", "497FC3", "2C65AA", "184C89", "0B3564"]
+# The fills of the full support chart, one per number of tools: one blue from near white to very dark, 12 L* apart
+# from step to step (97 for one tool, 13 for eight), so that the order also reads in grayscale print.
+SUPPORT_RAMP = ["F3F7FC", "C6D6EC", "99B5DF", "6C95CF", "4476B8", "265797", "143B6E", "0A2142"]
 SUPPORT_SCALE = "Number of tools that report the algorithm"
 
 
@@ -1132,8 +1124,8 @@ def support_full_chart(groups: list[dict], runs: list[dict], match: list[dict] =
     """The support chart with one segment per number of tools (groups-exact-run<i>.csv at the scoring level,
     runs.csv): the same bars, labels and counts, each bar split into the algorithms exactly 1, 2, 3 ... tools report,
     up to the tools that ran on the language. The fill gets darker with the number of tools and means the same in
-    every bar, so a language's bar ends at the shade of its number of tools. A segment's share is printed inside it
-    where it fits. The legend is the scale of the fills. Its axis starts and ends where the details chart's does."""
+    every bar, so a language's bar ends at the shade of its number of tools. The legend is the scale of the fills.
+    Its axis starts and ends where the details chart's does."""
     ran = _ran(runs, run)
     by_lang = dict(support_by_language(groups))
     labels = [label for label, *_ in _support(groups, runs, run)]  # the languages, then `all`
@@ -1146,8 +1138,7 @@ def support_full_chart(groups: list[dict], runs: list[dict], match: list[dict] =
     for bar, by in rows:
         n = sum(by.values())
         ends = [sum(c for k, c in by.items() if k <= step) / n for step in range(1, steps + 1)]
-        shares = tuple(fixed(by[step] / n, 2) if by.get(step) else "" for step in range(1, steps + 1))
-        bars.append(Bar(bar.label, ends, bar.count, summary=bar.summary, inside=shares))
+        bars.append(Bar(bar.label, ends, bar.count, summary=bar.summary))
     return _bar_chart(f"{AGREEMENT.slug}_support_full", ["groups-exact-run<i>.csv", "runs.csv"], bars,
                       [str(step) for step in range(1, steps + 1)], _ramp(steps), SUPPORT_AXIS, _details_bars(match),
                       SUPPORT_SCALE)  # fmt: skip
@@ -1249,27 +1240,26 @@ DETAILS_AXIS = "Share of algorithms on which the tools agree"
 
 
 def _details_bars(match: list[dict]) -> list[Bar]:
-    """One bar per dimension with compared groups, in the order of `MATCH_DIMS`: the share where all tools agree. The
-    call site is set off from the dimensions of an algorithm's parameters."""
+    """One bar per parameter of an algorithm with compared groups, in the order of `MATCH_DIMS`: the share where all
+    tools agree. The call site is not a parameter and has no bar."""
     row = _top(match)
     if row is None:
         return []
     bars = []
-    for d in MATCH_DIMS:
+    for d in PARAMETER_DIMS:
         if groups := _int(row.get(f"{d}_groups")):
             share = _float(row.get(f"{d}_agree")) or 0.0
-            bars.append(
-                Bar(_dimension_label(d), [share], _in_parentheses(groups), summary=bool(bars) and d == "location")
-            )
+            bars.append(Bar(_dimension_label(d), [share], _in_parentheses(groups)))
     return bars
 
 
 def details_chart(match: list[dict], groups: list[dict] = (), runs: list[dict] = (), run: int = 1) -> Figure | None:
-    """The numbers of `dimensions` as a chart (matchlevels-run<i>.csv at the top level): one bar per dimension, as long
-    as the share of the algorithms on which all tools that give the value agree, and the call site below a dashed
-    line. The count in parentheses at the right gives the algorithms compared, those where at least two tools give
-    the value. Without a legend, since every bar shows the same share. Its axis starts and ends where the support
-    chart's does (`groups`, `runs`), since the paper sets the two one above the other."""
+    """The parameters' numbers of `dimensions` as a chart (matchlevels-run<i>.csv at the top level): one bar per
+    parameter of an algorithm (key size, mode, padding, curve, digest), as long as the share of the algorithms on
+    which all tools that give the value agree. The count in parentheses at the right gives the algorithms compared,
+    those where at least two tools give the value. Without a legend, since every bar shows the same share. Its axis
+    starts and ends where the support chart's does (`groups`, `runs`), since the paper sets the two one above the
+    other."""
     bars = _details_bars(match)
     if not bars:
         return None

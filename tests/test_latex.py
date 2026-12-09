@@ -369,21 +369,21 @@ def test_the_support_chart_and_table_split_a_languages_algorithms_by_their_tools
     assert "{Java (2 tools)}" in chart and "{Go (1 tool)}" in chart and r"{\textbf{all}}" in chart
     assert "{(4)}" in chart and "{4 or more tools}" in chart and "fill=white" not in chart  # nothing behind a bar
     assert latex.support_chart([], runs) is None and latex.support([], runs) is None
-    # The details chart: a bar per dimension with compared algorithms, no legend, on the support chart's axis.
+    # The details chart: a bar per parameter with compared algorithms, no legend, on the support chart's axis.
     match = [{"level": "L4", "key_size_groups": 1234, "key_size_agree": 0.5, "mode_groups": 0, "mode_agree": "",
               "location_groups": 8, "location_agree": 0.25}]  # fmt: skip
     details = latex.details_chart(match, groups, runs).render("e")
     assert r"{key size}" in details and r"{(\num{1234})}" in details and "{mode}" not in details
-    assert "dash pattern" in details and "{4 or more tools}" not in details and "{Java (2 tools)}" not in details
+    assert "dash pattern" not in details and "{call site}" not in details and "{4 or more tools}" not in details
     beside = latex.support_chart(groups, runs, match).render("e")
     ticks = [line for line in details.splitlines() if line.endswith(("{0.0};", "{1.0};"))]
     assert len(ticks) == 2 and all(tick in beside for tick in ticks)  # both axes start and end at the same place
     assert latex.details_chart([], groups, runs) is None
-    # The full support chart: a segment per number of tools on a ramp, the scale as its legend, shares inside.
+    # The full support chart: a segment per number of tools on a ramp, the scale as its legend, bars as high.
     full = latex.support_full_chart(groups, runs, match)
     text = full.render("e")
     assert full.name == "agreement_support_full" and "{Number of tools that report the algorithm}" in text
     assert text.count(r"\definecolor") == 5 and "{4 or more tools}" not in text  # Go's algorithm of five tools
-    assert "{0.50}" in text and "text=white] " in text and all(tick in text for tick in ticks)
+    assert "{0.50}" not in text and "text=white] " in text and all(tick in text for tick in ticks)
     assert latex._ramp(8) == latex.SUPPORT_RAMP and latex._ramp(3)[::2] == latex.SUPPORT_RAMP[::7]
     assert latex.support_full_chart([], runs) is None
