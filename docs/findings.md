@@ -10,8 +10,11 @@ cutoff date, 30 October 2026 ([`tool-versions.md`](tool-versions.md)).
 | `corpus-main`, the corpus experiment | 2026-12-05, on the corpus of 2026-11-18 | [Corpus experiment](#corpus-experiment-corpus-main) |
 | `mutation-main`, the mutation experiment | 2026-12-05 to 2026-12-06, on the 30 repositories per language with the smallest checkout on which every tool completed | [Mutation experiment](#mutation-experiment-mutation-main) |
 
-All three ran one after the other on the same build of BF-CBOM, `f09021d5273e`, which also wrote their reports. Two more
-sets of scans are on that build, and neither is one of the paper's three experiments. `corpus-pyca` scans Python's host
+All three ran one after the other on the same build of BF-CBOM, `f09021d5273e`. Every summary names it, next to the
+commit of the analysis that wrote the tables. The exports reviewed here are published as a dataset,
+[10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
+
+Two more sets of scans are on that build, and neither is one of the paper's three experiments. `corpus-pyca` scans Python's host
 sample and is part of selecting the mutation experiment's hosts ([Corpus experiment](#corpus-experiment-corpus-main)).
 `stability-pilot` scans a small set of repositories three times and backs the paper's statement that these repeated
 scans gave the same findings ([Repeated scans](#repeated-scans-stability-pilot)).

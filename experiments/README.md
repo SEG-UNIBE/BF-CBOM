@@ -188,6 +188,9 @@ make experiment-verify-mutants NAME=mutation-main
   CSV tables next to `_SUMMARY.md`.
 - What the paper's runs showed, to compare with: [`docs/findings.md`](../docs/findings.md). Every scan has one hour, so
   on a slower host more of the long scans time out.
+- The exports of the paper's runs, the five ZIPs of `make experiment-export-all`, are published as a dataset:
+  [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934). Unzipped into `experiments/results/`, they can be
+  analyzed again ([Analyzing a copied export on the host](#analyzing-a-copied-export-on-the-host)).
 
 ### After a change to one worker
 

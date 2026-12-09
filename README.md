@@ -372,6 +372,7 @@ The commands, in order, are in the [experiment guide](experiments/README.md#repr
 
 **The results.** This repository holds what goes into the runs: the specs, the repositories with their commits, the ground truth, the pinned tools and the analysis.
 The CBOMs and the tables computed from them come with an export, and the paper's LaTeX tables are in its `_ANALYSIS/latex/`.
+The exports of the paper's runs are a dataset of their own on Zenodo, one ZIP per experiment: [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
 An unzipped export can be analyzed again without Docker ([how](experiments/README.md#analyzing-a-copied-export-on-the-host)).
 
 ## Developer Notes
@@ -497,5 +498,6 @@ Everything else (the specs, the corpus, mutants, memory budgets and replicas, th
 ## Citation and License
 
 To cite BF-CBOM, use [`CITATION.cff`](CITATION.cff) (GitHub's *Cite this repository*) or its DOI, [10.5281/zenodo.17140610](https://doi.org/10.5281/zenodo.17140610).
+The results of the paper's experiments are cited by their own DOI, [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
 
 BF-CBOM is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). The generators it runs keep their own licenses.
