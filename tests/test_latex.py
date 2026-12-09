@@ -177,14 +177,9 @@ def test_every_layout_fits_the_text_width_at_its_worst():
               **{f"{d}_groups": 99_999 for d in latex.MATCH_DIMS}, **{f"{d}_agree": 1.0 for d in latex.MATCH_DIMS}}
              for lv in latex.LEVEL_ORDER]  # fmt: skip
     raqun = [{**r, "matcher": "raqun"} for r in match]  # RaQuN's rows are in a file of their own (`--raqun`)
-    for table in (latex.dimensions(match), latex.kdist_raqun(match, raqun),
-                  latex.dimensions_raqun(match, raqun)):  # fmt: skip
+    for table in (latex.kdist_raqun(match, raqun), latex.dimensions_raqun(match, raqun)):
         _fits(table)
     assert latex.kdist_raqun(match, []) is None and latex.dimensions_raqun(match, []) is None  # only with RaQuN
-    scores = [{"dimension": "key_size", "tool": t, "repos": 9_999, "items": 99_999, "rate": 0.5, "ci_low": 0.25,
-               "ci_high": 0.75, "exclusivity": 0.5, "coverage": 0.5} for t in tools]  # fmt: skip
-    for table in latex.rates(scores, names):
-        _fits(table)
     mscores = [{"tool": t, "language": lg, "style": st, "calls": 9_999, "decoys": 9_999, "recall": 0.5,
                 "recall_low": 0.25, "recall_high": 0.75, "precision": 0.5, "f1": 0.5, "f1_low": 0.25, "f1_high": 0.75,
                 "offedit_mutants": 9_999, "offedit_share": 0.5, "extra_units_median": 999.5,
@@ -352,7 +347,7 @@ def test_the_ladder_chart_stacks_each_levels_gain_and_ends_at_the_last_share():
     assert latex.ladder_chart(levels[:3], {"a": "Tool A"}) is None  # not every level
 
 
-def test_the_support_chart_and_table_split_a_languages_algorithms_by_their_tools():
+def test_the_support_chart_splits_a_languages_algorithms_by_their_tools():
     def group(snapshot, lang, unit, tools):
         return {"scope": "repo", "language": lang, "snapshot": snapshot, "variant": "original", "key": unit,
                 "units": unit, "voter_groups": tools, "member_voter_groups": tools}  # fmt: skip
@@ -362,16 +357,13 @@ def test_the_support_chart_and_table_split_a_languages_algorithms_by_their_tools
     runs = [{"run": 1, "variant": "original", "language": lang, "tool": tool, "status": status}
             for lang, tool, status in (("Java", "x", "ok"), ("Java", "y", "error"), ("Java", "z", "unsupported"),
                                        ("Go", "x", "ok"))]  # fmt: skip
-    table = _rows(latex.support(groups, runs).render("e"))
-    java, go = r"Java & 2 & 2 & 0.50 & 0.50 & 0.00 & 0.00 \\", r"Go & 1 & 2 & 0.00 & 0.00 & 0.50 & 0.50 \\"
-    assert table[-6:-1] == [java, go, r"\midrule", r"all & 2 & 4 & 0.25 & 0.25 & 0.25 & 0.25 \\", r"\bottomrule"]
     # The chart: a segment per number of tools on a ramp, the scale as its legend, nothing in or behind a bar.
     chart = latex.support_chart(groups, runs).render("e")
     assert "{Java (2 tools)}" in chart and "{Go (1 tool)}" in chart and r"{\textbf{all}}" in chart
     assert "{(4)}" in chart and "{Number of tools that report the algorithm}" in chart and "fill=white" not in chart
     assert chart.count(r"\definecolor") == 5 and "{0.50}" not in chart  # Go's algorithm of five tools
     assert latex._ramp(8) == latex.SUPPORT_RAMP and latex._ramp(3)[::2] == latex.SUPPORT_RAMP[::7]
-    assert latex.support_chart([], runs) is None and latex.support([], runs) is None
+    assert latex.support_chart([], runs) is None
     # The details chart: a bar per parameter with compared algorithms, no legend, on the support chart's axis.
     match = [{"level": "L4", "key_size_groups": 1234, "key_size_agree": 0.5, "mode_groups": 0, "mode_agree": "",
               "location_groups": 8, "location_agree": 0.25}]  # fmt: skip

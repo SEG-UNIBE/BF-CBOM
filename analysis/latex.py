@@ -47,7 +47,6 @@ from .summary_rqs import (
     spellings_by_tool,
     support_by_language,
     support_by_tools,
-    support_counts,
 )
 from .tables import LOCATION_KINDS
 
@@ -1062,15 +1061,16 @@ def _ran(runs: list[dict], run: int) -> dict[str, set[str]]:
     return ran
 
 
-def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, int, list[int]]]:
-    """Per paper language and then for all of them (`all`): the tools that ran on its repositories, its algorithms at
-    the scoring level and how many of them 1, 2, 3 and 4 or more tools report (groups-exact-run<i>.csv, runs.csv)."""
+def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, dict[int, int]]]:
+    """Per paper language and then for all of them (`all`): the tools that ran on its repositories and its algorithms
+    at the scoring level by the number of tools that report them, {tools: algorithms} (groups-exact-run<i>.csv,
+    runs.csv). A language without an algorithm has no row."""
     ran = _ran(runs, run)
-    by_lang = {label: support_counts(rows) for label, rows in support_by_language(groups)}
+    by_lang = {label: support_by_tools(rows) for label, rows in support_by_language(groups)}
     langs = _paper_languages(label for label in by_lang if label != "all")
-    out = [(lang, len(ran.get(lang, ())), *by_lang[lang.lower()][:2]) for lang in langs]
-    if "all" in by_lang and by_lang["all"][0]:
-        out.append(("all", len(set().union(*ran.values())) if ran else 0, *by_lang["all"][:2]))
+    out = [(lang, len(ran.get(lang, ())), by_lang[lang.lower()]) for lang in langs]
+    if by_lang.get("all"):
+        out.append(("all", len(set().union(*ran.values())) if ran else 0, by_lang["all"]))
     return [row for row in out if row[2]]
 
 
@@ -1098,11 +1098,8 @@ def _ramp(steps: int) -> list[str]:
 def _support_bars(groups: list[dict], runs: list[dict], run: int) -> tuple[list[Bar], int]:
     """The support chart's bars and the largest number of tools among them: per paper language and for all, the
     algorithms that exactly 1, 2, 3 ... tools report, one segment each, up to the tools that ran on a language."""
-    ran = _ran(runs, run)
-    by_lang = dict(support_by_language(groups))
-    rows = [(label, tools, support_by_tools(by_lang.get(label.lower(), [])))
-            for label, tools, *_ in _support(groups, runs, run)]  # fmt: skip
-    steps = max([len(tools) for tools in ran.values()] + [k for *_, by in rows for k in by], default=0)
+    rows = _support(groups, runs, run)
+    steps = max([len(tools) for tools in _ran(runs, run).values()] + [k for *_, by in rows for k in by], default=0)
     bars = []
     for label, tools, by in rows:
         n = sum(by.values())
@@ -1126,22 +1123,6 @@ def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), 
     return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars,
                       [str(step) for step in range(1, steps + 1)], _ramp(steps), SUPPORT_AXIS, _details_bars(match),
                       SUPPORT_SCALE)  # fmt: skip
-
-
-def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
-    """The numbers of the support chart (groups-exact-run<i>.csv at the scoring level, runs.csv): per paper language
-    and for all of them the tools that ran, the algorithms, and the shares of them that 1, 2, 3 and 4 or more tools
-    report."""
-    rows_in = _support(groups, runs, run)
-    if not rows_in:
-        return None
-    rows: list = []
-    for label, tools, n, counts in rows_in:
-        if label == "all" and rows:
-            rows.append(MIDRULE)
-        rows.append([label, _count(tools), _count(n), *(_ratio(c, n) for c in counts)])
-    header = ["Language", "Tools", "Algorithms", "1 tool", "2 tools", "3 tools", "4 or more"]
-    return Table(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], "lrrcccc", header, rows)
 
 
 CONFIRMED = Tex(r"confirmed [95\,\% CI]", "confirmed [95 % CI]")  # a rate with its bootstrap interval, under a group
@@ -1206,17 +1187,6 @@ def _dimension_cells(row: dict, d: str) -> list:
     return [_count(groups), _share(row.get(f"{d}_agree"))] if groups else [DASH, DASH]
 
 
-def dimensions(match: list[dict]) -> Table | None:
-    """Agreement per dimension at the top level (matchlevels-run<i>.csv): the groups where at least two voter groups
-    give the value, and the share where all of them give the same (for the location: all point at one call site)."""
-    row = _top(match)
-    if row is None:
-        return None
-    rows = [[_dimension_label(d), *_dimension_cells(row, d)] for d in MATCH_DIMS]
-    return Table(f"{AGREEMENT.slug}_dimensions", ["matchlevels-run<i>.csv"], "lrc", ["Dimension", "Groups", "Agree"],
-                 rows)  # fmt: skip
-
-
 # One fill for every bar: a medium gray that is in no other chart, since a bar here is no class of theirs. In
 # grayscale it lies between the two darkest fills of the support chart, which the paper sets above this one.
 DETAILS_FILLS = ["808080"]
@@ -1238,7 +1208,7 @@ def _details_bars(match: list[dict]) -> list[Bar]:
 
 
 def details_chart(match: list[dict], groups: list[dict] = (), runs: list[dict] = (), run: int = 1) -> Figure | None:
-    """The parameters' numbers of `dimensions` as a chart (matchlevels-run<i>.csv at the top level): one bar per
+    """Agreement per parameter as a chart (matchlevels-run<i>.csv at the top level): one bar per
     parameter of an algorithm (key size, mode, padding, curve, digest), as long as the share of the algorithms on
     which all tools that give the value agree. The count in parentheses at the right gives the algorithms compared,
     those where at least two tools give the value. Without a legend, since every bar shows the same share. Its axis
@@ -1252,7 +1222,9 @@ def details_chart(match: list[dict], groups: list[dict] = (), runs: list[dict] =
 
 
 def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
-    """The same with RaQuN's groups next to the exact matcher's (matchlevels-raqun-run<i>.csv)."""
+    """Agreement per dimension at the top level, RaQuN's groups next to the exact matcher's (matchlevels-run<i>.csv,
+    matchlevels-raqun-run<i>.csv): the groups where at least two voter groups give the value, and the share where
+    all of them give the same (for the location: all point at one call site)."""
     tops = [_top(match), _top(raqun)]
     if None in tops:
         return None
@@ -1260,27 +1232,6 @@ def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
     groups = [(2 + 2 * i, 3 + 2 * i, name[:1].upper() + name[1:]) for i, name in enumerate(MATCHERS.values())]
     return Table(f"{AGREEMENT.slug}_dimensions_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"],
                  "lrcrc", ["Dimension", *["groups", "agree"] * 2], rows, groups)  # fmt: skip
-
-
-def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:
-    """The per-tool rates (score-run<i>.csv), one table per dimension: the repositories and items, the confirmation
-    rate (the mean of the per-repository rates) with its bootstrap interval, exclusivity (the mean of the
-    per-repository shares too) and majority coverage. In the one order of every table: the paper makes no ranking
-    claim from them."""
-    tables = []
-    for dim in dict.fromkeys(r["dimension"] for r in scores):
-        by = {r["tool"]: r for r in scores if r["dimension"] == dim}
-        rows = [[_badge(names.get(t, t)), _count(by[t].get("repos")), _count(by[t]["items"]),
-                 _interval(by[t].get("rate"), by[t].get("ci_low"), by[t].get("ci_high")),
-                 _share(by[t].get("exclusivity")), _share(by[t].get("coverage"))]
-                for t in _order(by, names)]  # fmt: skip
-        header = ["Tool", "Repositories", "Items", Tex(r"Confirmation [95\,\% CI]", "Confirmation [95 % CI]"),
-                  "Exclusivity", "Coverage"]  # fmt: skip
-        if all(row[-1] == DASH for row in rows):  # no majority coverage in this dimension (the call sites)
-            header, rows = header[:-1], [row[:-1] for row in rows]
-        tables.append(Table(f"{AGREEMENT.slug}_rates_{dim}", ["score-run<i>.csv"], "lrrccc"[: len(header)], header,
-                            rows))  # fmt: skip
-    return tables
 
 
 # ----- Detection -----
@@ -1392,11 +1343,8 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         normalization_tools(rows("vocab.csv"), rows("items-run{i}.csv"), names),
         ladder(rows("levels-run{i}.csv"), names),
         kdist_raqun(match, raqun),
-        dimensions(match),
         dimensions_raqun(match, raqun),
         agreement_tools(rows("score-run{i}.csv"), names),
-        support(rows("groups-exact-run{i}.csv"), rows("runs.csv"), run),
-        *rates(rows("score-run{i}.csv"), names),
         detection(mscores, names),
         styles(mscores, names),
         offedit(mscores, names),

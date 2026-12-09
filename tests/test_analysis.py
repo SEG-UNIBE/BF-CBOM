@@ -556,8 +556,8 @@ def test_report_with_raqun_adds_its_own_files_section_and_tables(tmp_path, monke
     assert positions == sorted(positions)  # a section of its own, after the questions
     assert "RaQuN" not in summary[: summary.index(f"## {RAQUN}")].replace("- [RaQuN cross-check]", "")
     k_raqun = (out / "latex" / "tab_agreement_k_raqun.tex").read_text(encoding="utf-8")
-    dimensions = (out / "latex" / "tab_agreement_dimensions.tex").read_text(encoding="utf-8")
-    assert "RaQuN" in k_raqun and "RaQuN" not in dimensions
+    assert "RaQuN" in k_raqun
+    assert not any("RaQuN" in (out / "latex" / name).read_text(encoding="utf-8") for name in plain_tex)
 
 
 def test_raqun_is_refused_before_anything_runs_when_pyqun_is_missing(tmp_path, monkeypatch):
