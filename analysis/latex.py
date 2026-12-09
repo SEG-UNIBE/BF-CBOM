@@ -1080,11 +1080,12 @@ CONFIRMED = Tex(r"confirmed [95\,\% CI]", "confirmed [95 % CI]")  # a rate with 
 
 
 def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
-    """Agreement per tool, in one table (score-run<i>.csv): its algorithm items with the confirmation rate and the
-    majority coverage, and its call sites with their confirmation rate. Each group starts with the repositories in
-    which the tool reports any (a tool can report an algorithm without a call site), and each rate is the mean of
-    the per-repository rates with its bootstrap interval. In the one order of every table: the paper makes no ranking
-    claim from them."""
+    """Agreement per tool, in one table (score-run<i>.csv): the repositories in which it reports algorithms, its
+    algorithm items with the confirmation rate and the majority coverage, and its call sites with their confirmation
+    rate. Each rate is the mean of the per-repository rates, with its bootstrap interval. The repositories are those
+    of the algorithm items: a tool can report an algorithm without a call site, so its call sites may come from fewer
+    (the rates table of the call sites has their number). In the one order of every table: the paper makes no
+    ranking claim from them."""
     by = {(r["dimension"], r["tool"]): r for r in scores}
     tools = _order({tool for dim, tool in by if dim == "algorithm"}, names)
     if not tools:
@@ -1092,16 +1093,15 @@ def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     def cells(row: dict | None, *columns: str) -> list:
         if not row:
-            return [DASH] * (3 + len(columns))
-        return [_count(row.get("repos")), _count(row["items"]),
-                _interval(row.get("rate"), row.get("ci_low"), row.get("ci_high")),
+            return [DASH] * (2 + len(columns))
+        return [_count(row["items"]), _interval(row.get("rate"), row.get("ci_low"), row.get("ci_high")),
                 *(_share(row.get(c)) for c in columns)]  # fmt: skip
 
-    rows = [[_badge(names.get(t, t)), *cells(by.get(("algorithm", t)), "coverage"), *cells(by.get(("location", t)))]
-            for t in tools]  # fmt: skip
-    header = ["Tool", "repositories", "count", CONFIRMED, "coverage", "repositories", "count", CONFIRMED]
-    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrlrrrl", header, rows,
-                 [(2, 5, "Algorithm items"), (6, 8, "Call sites")], scaled=True)  # fmt: skip
+    rows = [[_badge(names.get(t, t)), _count(by[("algorithm", t)].get("repos")),
+             *cells(by[("algorithm", t)], "coverage"), *cells(by.get(("location", t)))] for t in tools]  # fmt: skip
+    header = ["Tool", "Repositories", "count", CONFIRMED, "coverage", "count", CONFIRMED]
+    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrlrrl", header, rows,
+                 [(3, 5, "Algorithm items"), (6, 7, "Call sites")], scaled=True)  # fmt: skip
 
 
 def _k_cells(r: dict) -> list:
