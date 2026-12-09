@@ -13,10 +13,10 @@ the rows indented by a tab with their columns aligned, every tool name in the pa
 paper. The layouts are made for Springer's svjour3 in its single-column `smallextended` format at `\small`, which the
 paper's table environments set: 338 pt of text width. `Table.width` estimates a table's natural width from glyph widths
 measured in that class, and a test keeps every layout inside it. The one exception is a table marked `scaled`: its
-columns under full words are wider than the text, and the paper scales it to the text width. Tools appear under their
-names (`name` in tools.csv) in one order, alphabetical, the same in every table. The paper's preamble needs booktabs,
-tabularx, makecell, siunitx (`\num{}` for every number of four digits or more, so the thousands separator is set once
-there) and the `\tool`, `\yes` and `\no` macros.
+columns under full words at the default column separation are wider than the text, and the paper scales it to the
+text width. Tools appear under their names (`name` in tools.csv) in one order, alphabetical, the same in every table.
+The paper's preamble needs booktabs, tabularx, makecell, siunitx (`\num{}` for every number of four digits or more, so
+the thousands separator is set once there) and the `\tool`, `\yes`, `\yesin` and `\no` macros.
 
     python -m analysis.latex <exp>/_ANALYSIS [run]    # rebuild from an exported folder
 """
@@ -131,9 +131,10 @@ def _bold(cell) -> str:
     return tex if not tex or r"\textbf" in tex else r"\textbf{" + tex + "}"
 
 
-def _head(*lines: str) -> Tex:
-    """A header cell on several lines, bottom-aligned (makecell)."""
-    return Tex(r"\makecell[b]{" + r"\\".join(_tex(x) for x in lines) + "}", "\n".join(lines))
+def _head(*lines: str, align: str = "r") -> Tex:
+    """A header cell on several lines, bottom-aligned (makecell), its lines aligned like its column (`align`: `l`, `c`
+    or `r`)."""
+    return Tex(r"\makecell[b" + align + "]{" + r"\\".join(_tex(x) for x in lines) + "}", "\n".join(lines))
 
 
 def _num(text: str) -> Tex:
@@ -214,11 +215,18 @@ def _aligned(body: list) -> list[str]:
 
 @dataclass
 class Table:
-    """One table: its name (the file is `tab_<name>.tex`), the files it reads, one letter per column (`l`, `r`, `X`),
-    the header row, the rows (lists of cells, `MIDRULE`, `SPACE` or a `Sub`) and the column groups above the header,
-    each `(first, last, label)` counted from 1. Titles are in sentence case: a column's title and a group's label
-    start with a capital, and a column under a group is lowercase, since it continues the group's label. Proper names
-    and symbols keep their form, and an abbreviation ends with a period."""
+    """One table: its name (the file is `tab_<name>.tex`), the files it reads, one letter per column (`l`, `r`, `c`,
+    `X`), the header row, the rows (lists of cells, `MIDRULE`, `SPACE` or a `Sub`) and the column groups above the
+    header, each `(first, last, label)` counted from 1. Titles are in sentence case: a column's title and a group's
+    label start with a capital, and a column under a group is lowercase, since it continues the group's label. Proper
+    names and symbols keep their form, and an abbreviation ends with a period.
+
+    What a column holds decides its alignment, the same in every table: text is set flush left (a tool, a label, a
+    name, a verdict), a count or another number whose length differs from row to row flush right, so the digits line
+    up (items, repositories, seconds, GiB, also where a dash stands for a missing one), and a cell of one length
+    centered (a share or a rate, a rate with its interval, a mark). A title is aligned like its column and a group's
+    label is centered over its columns. The columns stand at the default separation, spread evenly where the table is
+    narrower than the text, with `@{}` at the two outer edges only."""
 
     name: str
     sources: list[str]
@@ -227,8 +235,7 @@ class Table:
     rows: list
     groups: list[tuple[int, int, str]] = field(default_factory=list)
     specs: dict[int, str] = field(default_factory=dict)  # a column's full spec where the letter is not enough (0-based)
-    colsep: float = TABCOLSEP_PT  # `\tabcolsep`, the padding on each side of a column; set in the file when not 6 pt
-    scaled: bool = False  # wider than the text by design: the paper scales it to the text width
+    scaled: bool = False  # wider than the text under full words: the paper scales it to the text width
 
     def width(self) -> float:
         """The natural width in pt: the widest cell of each column, `X_MIN_PT` for an X column (its text wraps), the
@@ -240,9 +247,9 @@ class Table:
                 for i, cell in enumerate(row):
                     widths[i] = max(widths[i], _width(cell))
         widths = [X_MIN_PT if c == "X" else w for c, w in zip(self.columns, widths, strict=True)]  # X wraps
-        total = sum(widths) + 2 * self.colsep * (len(widths) - 1)
+        total = sum(widths) + 2 * TABCOLSEP_PT * (len(widths) - 1)
         for first, last, label in self.groups:  # a group's label wider than its columns widens them
-            under = sum(widths[first - 1 : last]) + 2 * self.colsep * (last - first)
+            under = sum(widths[first - 1 : last]) + 2 * TABCOLSEP_PT * (last - first)
             total += max(_glyphs(label) - under, 0.0)
         return total * GLYPH_MARGIN
 
@@ -286,15 +293,8 @@ class Table:
                 r"\renewcommand{\arraystretch}{" + STRETCH + "}",
                 *lines,
             ]
-        if self.colsep != TABCOLSEP_PT:
-            lines = [
-                f"% Columns a little closer than the default {TABCOLSEP_PT:g} pt, so the table fits the text width "
-                "(scoped to the table).",
-                r"\setlength{\tabcolsep}{" + f"{self.colsep:g}pt" + "}",
-                *lines,
-            ]
         width = self.width()
-        if self.scaled:
+        if self.scaled and width > TEXTWIDTH_PT:
             fit = f"About {width:.0f} pt wide, for the paper to scale to the {TEXTWIDTH_PT:.0f} pt text width."
         elif width > TEXTWIDTH_PT:
             fit = f"WIDER THAN THE TEXT: about {width:.0f} pt of {TEXTWIDTH_PT:.0f} pt."
@@ -456,7 +456,7 @@ def bar(micro: list[dict], trace: list[dict], names: dict[str, str]) -> Table | 
     bar_items = max((_int(r["bar_items"]) for r in scored), default=0)
     groups = [(2, 1 + len(langs), f"Calls found of {calls}, bar {bar_items}"),
               (2 + len(langs), 3 + len(langs), "Algorithm records")]  # fmt: skip
-    return Table("bar_exam_results", ["micro-run<i>.csv", "traceability-run<i>.csv"], "l" + "r" * len(langs) + "rrl",
+    return Table("bar_exam_results", ["micro-run<i>.csv", "traceability-run<i>.csv"], "l" + "r" * len(langs) + "rcl",
                  header, rows, groups)  # fmt: skip
 
 
@@ -492,7 +492,7 @@ def corpus(spec: dict) -> Table | None:
     below = round(SMALL_SOURCE_SHARE * 100)
     header = ["Language", "Repositories", _head("Median", "stars"), "checkout", "source", "median",
               Tex(rf"$<$\,{below}\,\%", f"< {below} %")]  # fmt: skip
-    return Table("design_corpus", ["_experiment.yaml"], "lrrrrrr", header, rows,
+    return Table("design_corpus", ["_experiment.yaml"], "lrrrrcr", header, rows,
                  [(4, 5, "Median MiB"), (6, 7, "Source share")])  # fmt: skip
 
 
@@ -569,16 +569,13 @@ def _asset_counts(scans: list[dict]) -> list[Tex]:
     return [_count(sum(_int(r.get(k)) for r in scans if r["status"] == "ok")) for k in ASSET_KINDS]
 
 
-OVERVIEW_COLSEP_PT = 4.5  # the overview's ten columns fit the text width with 1.5 pt less padding per column side
-
-
 def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: int = 1) -> Table | None:
     """What the tools report, in one table (runs.csv, units-run<i>.csv): each tool's scans with a CBOM and, of those,
     the ones with no cryptographic asset; what one cryptographic asset of its CBOMs stands for (the packaging: an
     algorithm, a hit, a family) and the assets by type (algorithms, certificates, protocols, key material); and its
     algorithm findings as records and items. Asset counts follow each tool's packaging, so they compare output
-    formats, and the records and items count the findings. Ten columns: the asset types carry short heads and the
-    columns stand a little closer (`OVERVIEW_COLSEP_PT`)."""
+    formats, and the records and items count the findings. Ten columns: the asset types carry short heads, and the
+    table is still a little wider than the text, so the paper scales it (`scaled`)."""
     by_tool = _scans(runs, run)
     if not by_tool or not units:
         return None
@@ -593,7 +590,7 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
     header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items"]
     groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 10, "Algorithms")]
     return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
-                 colsep=OVERVIEW_COLSEP_PT)  # fmt: skip
+                 scaled=True)  # fmt: skip
 
 
 DECLARED_FORMATS = {("CBOM", "1.4-cbom-1.0"): "IBM draft"}  # a declared format that is not a CycloneDX release
@@ -672,7 +669,7 @@ def checks(schema: list[dict], sources: list[dict], units: list[dict], trace: li
     header = ["Tool", "version", "valid", "primitive", "in field", "elsewhere", "located", "strong", "outside code"]
     groups = [(2, 3, "Schema"), (4, 4, "Field coverage"), (5, 6, "Algorithm family"), (7, 9, "Traceability")]
     sources_read = ["schema-run<i>.csv", "sources-run<i>.csv", "units-run<i>.csv", "traceability-run<i>.csv"]
-    return Table(f"{CONTENT.slug}_checks", sources_read, "llrrrlrrr", header, rows, groups, scaled=True)
+    return Table(f"{CONTENT.slug}_checks", sources_read, "llccclccc", header, rows, groups, scaled=True)
 
 
 def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
@@ -787,7 +784,7 @@ def normalization_tools(vocab: list[dict], items: list[dict], names: dict[str, s
         for ident, raws in idents.items():
             across[ident] |= raws
     rows += [MIDRULE, row("all", across, items)]
-    return Table(f"{NORMALIZATION.slug}_tools", ["vocab.csv", "items-run<i>.csv"], "lrrrrr",
+    return Table(f"{NORMALIZATION.slug}_tools", ["vocab.csv", "items-run<i>.csv"], "lrrrrc",
                  ["Tool", "Identities", "Spellings", "Per identity", "Items", "Off registry"], rows)  # fmt: skip
 
 
@@ -999,7 +996,7 @@ def ladder(levels: list[dict], names: dict[str, str]) -> Table | None:
         rows += [MIDRULE, row("all tools", "all")]
     gain = Tex(rf"{lvls[0]}$\to${lvls[-1]}", pt=_glyphs(lvls[0] + lvls[-1]) + 8.0)  # the arrow is 8 pt
     header = ["Tool", "Items", *lvls, gain]
-    return Table(f"{AGREEMENT.slug}_ladder", ["levels-run<i>.csv"], "l" + "r" * (len(header) - 1), header, rows)
+    return Table(f"{AGREEMENT.slug}_ladder", ["levels-run<i>.csv"], "lr" + "c" * (len(header) - 2), header, rows)
 
 
 # matchlevels-run<i>.csv holds the exact matcher's rows, the only matcher of the paper's tables;
@@ -1073,7 +1070,7 @@ def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
             rows.append(MIDRULE)
         rows.append([label, _count(tools), _count(n), *(_ratio(c, n) for c in counts)])
     header = ["Language", "Tools", "Algorithms", "1 tool", "2 tools", "3 tools", "4 or more"]
-    return Table(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], "lrrrrrr", header, rows)
+    return Table(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], "lrrcccc", header, rows)
 
 
 CONFIRMED = Tex(r"confirmed [95\,\% CI]", "confirmed [95 % CI]")  # a rate with its bootstrap interval, under a group
@@ -1085,7 +1082,8 @@ def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
     rate. Each rate is the mean of the per-repository rates, with its bootstrap interval. The repositories are those
     of the algorithm items: a tool can report an algorithm without a call site, so its call sites may come from fewer
     (the rates table of the call sites has their number). In the one order of every table: the paper makes no
-    ranking claim from them."""
+    ranking claim from them. The rates and the coverage are centered, since their cells have one length, and the
+    counts are set flush right."""
     by = {(r["dimension"], r["tool"]): r for r in scores}
     tools = _order({tool for dim, tool in by if dim == "algorithm"}, names)
     if not tools:
@@ -1099,8 +1097,8 @@ def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     rows = [[_badge(names.get(t, t)), _count(by[("algorithm", t)].get("repos")),
              *cells(by[("algorithm", t)], "coverage"), *cells(by.get(("location", t)))] for t in tools]  # fmt: skip
-    header = ["Tool", "Repositories", "count", CONFIRMED, "coverage", "count", CONFIRMED]
-    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrlrrl", header, rows,
+    header = ["Tool", "Repos.", "count", CONFIRMED, "coverage", "count", CONFIRMED]
+    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrccrc", header, rows,
                  [(3, 5, "Algorithm items"), (6, 7, "Call sites")], scaled=True)  # fmt: skip
 
 
@@ -1118,7 +1116,7 @@ def kdist_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
         if rows:
             rows.append(MIDRULE)
         rows += [[MATCHERS[matcher] if i == 0 else "", *_k_cells(r)] for i, r in enumerate(_by_level(rs))]
-    return Table(f"{AGREEMENT.slug}_k_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"], "llrrrrr",
+    return Table(f"{AGREEMENT.slug}_k_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"], "llrcccc",
                  ["Matcher", "Level", "Items", *K_HEADER], rows)  # fmt: skip
 
 
@@ -1144,7 +1142,7 @@ def dimensions(match: list[dict]) -> Table | None:
     if row is None:
         return None
     rows = [[_dimension_label(d), *_dimension_cells(row, d)] for d in MATCH_DIMS]
-    return Table(f"{AGREEMENT.slug}_dimensions", ["matchlevels-run<i>.csv"], "lrr", ["Dimension", "Groups", "Agree"],
+    return Table(f"{AGREEMENT.slug}_dimensions", ["matchlevels-run<i>.csv"], "lrc", ["Dimension", "Groups", "Agree"],
                  rows)  # fmt: skip
 
 
@@ -1191,7 +1189,7 @@ def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
     rows = [[_dimension_label(d), *(c for row in tops for c in _dimension_cells(row, d))] for d in MATCH_DIMS]
     groups = [(2 + 2 * i, 3 + 2 * i, name[:1].upper() + name[1:]) for i, name in enumerate(MATCHERS.values())]
     return Table(f"{AGREEMENT.slug}_dimensions_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"],
-                 "lrrrr", ["Dimension", *["groups", "agree"] * 2], rows, groups)  # fmt: skip
+                 "lrcrc", ["Dimension", *["groups", "agree"] * 2], rows, groups)  # fmt: skip
 
 
 def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:
@@ -1210,7 +1208,7 @@ def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:
                   "Exclusivity", "Coverage"]  # fmt: skip
         if all(row[-1] == DASH for row in rows):  # no majority coverage in this dimension (the call sites)
             header, rows = header[:-1], [row[:-1] for row in rows]
-        tables.append(Table(f"{AGREEMENT.slug}_rates_{dim}", ["score-run<i>.csv"], "lrrlrr"[: len(header)], header,
+        tables.append(Table(f"{AGREEMENT.slug}_rates_{dim}", ["score-run<i>.csv"], "lrrccc"[: len(header)], header,
                             rows))  # fmt: skip
     return tables
 
@@ -1246,7 +1244,7 @@ def detection(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     header = ["Tool", "Language", "Calls", Tex(r"Recall [95\,\% CI]", "Recall [95 % CI]"), "Precision",
               Tex(r"F1 [95\,\% CI]", "F1 [95 % CI]")]  # fmt: skip
-    return Table(f"{DETECTION.slug}_scores", ["mutation-scores.csv"], "llrlrl", header,
+    return Table(f"{DETECTION.slug}_scores", ["mutation-scores.csv"], "llrccc", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip
 
 
@@ -1264,7 +1262,7 @@ def styles(scores: list[dict], names: dict[str, str]) -> Table | None:
             for t in _order({s["tool"] for s in rows_in}, names)]  # fmt: skip
     header = ["Tool", *[STYLES[st] for _ in langs for st in shown]]
     groups = [(2 + i * len(shown), 1 + (i + 1) * len(shown), lang) for i, lang in enumerate(langs)]
-    return Table(f"{DETECTION.slug}_styles", ["mutation-scores.csv"], "l" + "r" * (len(header) - 1), header, rows,
+    return Table(f"{DETECTION.slug}_styles", ["mutation-scores.csv"], "l" + "c" * (len(header) - 1), header, rows,
                  groups)  # fmt: skip
 
 
@@ -1283,7 +1281,7 @@ def offedit(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     header = ["Tool", "Language", "Mutants", _head("With", "changes"), "Share", _head("Extra", "identities"),
               _head("Extra", "sites")]  # fmt: skip
-    return Table(f"{DETECTION.slug}_offedit", ["mutation-scores.csv"], "llrrrrr", header,
+    return Table(f"{DETECTION.slug}_offedit", ["mutation-scores.csv"], "llrrcrr", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip
 
 

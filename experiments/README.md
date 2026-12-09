@@ -679,6 +679,10 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
   check is the plain one, and the file's first line names the files it was written from.
 - Each file is the content of a table only (booktabs rules, bold column titles, the paper's tool badges, sized to the
   text width of its single-column format). The `table` environment, its caption and its label are the paper's.
+- A column's content decides its alignment, the same in every table: text flush left, counts and other numbers of
+  differing length flush right, and cells of one length (a share, a rate with its interval, a mark) centered. The
+  columns stand at the default separation. A table that is wider than the text under full words says so in its
+  second line, for the paper to scale it.
 - `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,
   each cell `\corpusrepo{owner}{name}{commit}`: the paper sets them in a `longtable` and defines the macro as the
   name linked to the repository at its pinned commit.

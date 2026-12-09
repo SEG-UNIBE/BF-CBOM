@@ -92,7 +92,7 @@ def test_the_bar_table_gives_the_verdicts_passed_tools_first():
     assert r"\tool{Tuned}$\ast$ & 14 & -- & -- & 0 & -- & passed \\" in lines
     assert r"\tool{cdxgen} & 0 & -- & 9 & 14 & 0.71 & passed in Go only \\" in lines  # algorithm records only
     assert r"\tool{qScan} & 5 & 5 & 5 & 24 & 1.00 & failed \\" in lines
-    begin = lines.index(r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrl@{}}")
+    begin = lines.index(r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrcl@{}}")
     assert lines[begin - 1] == r"\renewcommand{\arraystretch}{1.12}"  # badges in the rows: the paper's looser rows
     body = lines[lines.index(r"\midrule") + 1 :]
     assert body.index(r"\midrule") == 2 and body[3].startswith(r"\tool{qScan}")  # passed first, then the others
@@ -130,14 +130,13 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     _fits(latex.corpus({"repos": repos}))
     units = [{"tool": t, "packaging": "per algorithm", "records": 999_999, "items": 99_999, "loc_line": 1,
               "loc_none": 0, "outside_code": 1} for t in tools]  # fmt: skip
-    # The overview's ten columns stand closer than the others' and hold four digits per asset type and for the items
-    # (corpus-main's largest are 9'919 and 696): with a fifth digit `analysis report` warns that the table is too wide.
+    # The overview's ten columns at the default separation are a little wider than the text: the paper scales it.
     scans = [{"tool": t, "run": 1, "variant": "original", "status": "ok", "crypto_assets": 99_999,
               "algorithm_assets": 9_999, "certificate_assets": 9_999, "protocol_assets": 9_999,
               "material_assets": 9_999} for t in tools]  # fmt: skip
     overview = latex.overview(scans, [{**u, "items": 9_999} for u in units], names)
-    _fits(overview)
-    assert r"\setlength{\tabcolsep}{4.5pt}" in overview.render("x") and "algorithm" in _rows(overview.render("x"))[-3]
+    assert overview.scaled and overview.width() > latex.TEXTWIDTH_PT and not latex.too_wide([overview])
+    assert r"\tabcolsep" not in overview.render("x") and "algorithm" in _rows(overview.render("x"))[-3]
     runtime = [{"tool": t, "language": lg, "median_sec": 999.0, "p90_sec": 3600.0, "timeouts": 162,
                 "peak_median_mb": 24 * 1024, "peak_max_mb": 99 * 1024, "cores_median": 64.0}
                for t in tools for lg in ["all", *langs]]  # fmt: skip
