@@ -1074,9 +1074,10 @@ def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, 
     return [row for row in out if row[2]]
 
 
-# The fills of the support chart, one per number of tools: one blue from near white to very dark, 12 L* apart from
-# step to step (97 for one tool, 13 for eight), so that the order also reads in grayscale print.
-SUPPORT_RAMP = ["F3F7FC", "C6D6EC", "99B5DF", "6C95CF", "4476B8", "265797", "143B6E", "0A2142"]
+# The fills of the support chart, one per number of tools: from a light yellow over orange, red and purple to a dark
+# indigo, as a temperature scale runs. Every step has its own hue and is 11 L* darker than the one before (96 for
+# one tool, 17 for eight), so that the order also reads in grayscale print.
+SUPPORT_RAMP = ["FDF4CA", "F7CF7F", "FAA251", "F66F51", "DA446C", "A13781", "5C3079", "1B255C"]
 SUPPORT_SCALE = "Number of tools that report the algorithm"
 
 

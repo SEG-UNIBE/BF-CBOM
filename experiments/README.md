@@ -689,7 +689,7 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 - Three charts are written next to the tables, each a TikZ picture of exactly the text width, to be input unscaled
   inside the paper's figure environment: `fig_normalization_ladder.tex` (the agreement ladder, the numbers of
   `tab_agreement_ladder.tex`), `fig_agreement_support.tex` (the algorithms by the number of tools that report
-  them, one segment per number of tools in one color that gets darker with the number) and
+  them, one segment per number of tools on a scale of colors that gets darker with the number) and
   `fig_agreement_details.tex` (the share of the algorithms on which the tools agree per parameter, the numbers of
   `tab_agreement_dimensions.tex` without the call site). The axes of the last two start and end at the same place,
   so the paper can set one above the other, and the bars of all three have one height.
