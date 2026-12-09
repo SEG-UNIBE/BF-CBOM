@@ -40,7 +40,14 @@ from . import latex_values
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
 from .summary_blocks import LEVEL_ORDER, _false, _float, _int, _true, fixed, read_csv, signed
-from .summary_rqs import GAP_TEXT, MATCH_DIMS, spellings_by_tool, support_by_language, support_counts
+from .summary_rqs import (
+    GAP_TEXT,
+    MATCH_DIMS,
+    spellings_by_tool,
+    support_by_language,
+    support_by_tools,
+    support_counts,
+)
 from .tables import LOCATION_KINDS
 
 LATEX_DIR = "latex"
@@ -845,24 +852,45 @@ class Bar:
     """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per fill,
     never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
     printed behind the bar (nothing when empty), and whether a dashed line sets it off from the bars above (the
-    summary bar, or a bar of another kind). The cell at the right edge is the bar's base, a count in parentheses."""
+    summary bar, or a bar of another kind). The cell at the right edge is the bar's base, a count in parentheses.
+    `inside`: one text per segment, printed in the segment where it fits (an empty one is not printed)."""
 
     label: str
     ends: list[float]
     count: str
     behind: str = ""
     summary: bool = False
+    inside: tuple[str, ...] = ()
+
+
+def _ink(fill: str) -> str:
+    """The text color that reads on a fill (an HTML color): white or black, whichever has the higher contrast."""
+    channels = [int(fill[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "white" if 1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05 else "black"
 
 
 def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str], fills: list[str],
-               axis: str, beside: list[Bar] = ()) -> Figure:  # fmt: skip
+               axis: str, beside: list[Bar] = (), legend_title: str = "") -> Figure:  # fmt: skip
     """Horizontal stacked bars on an axis from 0 to 1, the look of every chart: a legend centered above the bars with
     a swatch per fill (no legend without entries), every segment and swatch with a black edge, a left and a lower
     axis line and a light grid behind the bars, with a labeled tick at every tenth and a short one halfway, so that a
     segment's ends can be read off the axis. Each bar's count stands at the right edge, without a title. The text is
     set in the paper's font at the size of its tables. `beside`: the bars of a chart the paper sets above or below
-    this one, whose labels and counts make room here too, so the axes of the two start and end at the same place."""
+    this one, whose labels and counts make room here too, so the axes of the two start and end at the same place.
+    With a `legend_title` the legend is one strip instead: the title, then the swatches side by side in the order of
+    the fills, each with its entry inside it, as a scale of an ordered quantity is read. Bars with a text inside
+    their segments (`Bar.inside`) are higher, so that a line of text fits, and each text takes the color that reads
+    on its fill."""
     bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
+    if any(bar.inside for bar in bars):
+        bar_h, pitch = 8.2, 11.6
+
+    def ink(i: int) -> str:
+        """The option that sets a text on fill `i` in white, nothing where black reads better."""
+        return ",text=white" if _ink(fills[i]) == "white" else ""
+
     label_w = max(_width(bar.label) for bar in [*bars, *beside])
     x0 = label_w + 7.0  # the left axis line, where the bars start
     column_w = max(_width(bar.count) for bar in [*bars, *beside])  # the counts at the right edge
@@ -880,6 +908,9 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
     starts = [left + sum(columns_w[:c]) + 14.0 * c for c in range(columns)]
     entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(legend)]
     legend_h = (entries[-1][1] + 1) * 9.6 + 3.0 if entries else 0.0  # with the space below it
+    cell_w, cell_h = 11.0, 8.2  # a swatch of the strip, as high as a bar with text inside
+    if legend_title:
+        entries, legend_h = [], 1.8 + cell_h + 5.4
     axis_h = 20.5  # the ticks, their labels and the axis label below the bars
     plot_h = len(bars) * pitch + (gap_all if any(bar.summary for bar in bars) else 0.0) + 3.0
     height = legend_h + plot_h + axis_h
@@ -895,6 +926,15 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
         y = height - r * 9.6 - 7.0  # the baseline of the row
         out.append(box(i, x, y - 0.2, x + swatch_w, y - 0.2 + swatch_h))
         out.append(rf"\node[anchor=base west] at ({_pt(x + swatch_w + 3.5)},{_pt(y)}) {{{_tex(text)}}};")
+    if legend_title:
+        title_w = _glyphs(legend_title) * GLYPH_MARGIN
+        x = (TEXTWIDTH_PT - title_w - 6.0 - cell_w * len(legend)) / 2
+        y = height - 1.8 - cell_h / 2 - 2.6  # the baseline that centers a line of text on the strip
+        out.append(rf"\node[anchor=base west] at ({_pt(x)},{_pt(y)}) {{{_tex(legend_title)}}};")
+        for i, text in enumerate(legend):
+            xa = x + title_w + 6.0 + i * cell_w
+            out.append(box(i, xa, y + 2.6 - cell_h / 2, xa + cell_w, y + 2.6 + cell_h / 2))
+            out.append(rf"\node[anchor=base{ink(i)}] at ({_pt(xa + cell_w / 2)},{_pt(y)}) {{{_tex(text)}}};")
     for tick in CHART_TICKS:  # the grid behind the bars, the ticks and their labels below them
         x = x0 + tick * scale
         if tick:
@@ -921,6 +961,10 @@ def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str]
         for i, end in enumerate(bar.ends):
             if end > reached:
                 out.append(box(i, x0 + reached * scale, low, x0 + end * scale, high))
+                text = bar.inside[i] if i < len(bar.inside) else ""
+                if text and (end - reached) * scale >= _glyphs(text) + 3.0:  # with 1.5 pt of the fill on each side
+                    out.append(rf"\node[anchor=base{ink(i)}] at ({_pt(x0 + (reached + end) / 2 * scale)},{_pt(base)}) "
+                               rf"{{{_tex(text)}}};")  # fmt: skip
                 reached = end
         out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(bar.count)}}};")
         if bar.behind:  # on white where it stands on a grid line
@@ -1019,14 +1063,21 @@ SUPPORT_FILLS = [LADDER_FILLS[0], *LADDER_FILLS[2:]]
 SUPPORT_AXIS = "Share of algorithms (cryptographic asset type ``algorithm'')"
 
 
-def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, int, list[int]]]:
-    """Per paper language and then for all of them (`all`): the tools that ran on its repositories, its algorithms at
-    the scoring level and how many of them 1, 2, 3 and 4 or more tools report (groups-exact-run<i>.csv, runs.csv)."""
+def _ran(runs: list[dict], run: int) -> dict[str, set[str]]:
+    """Per language the tools that ran on its repositories (runs.csv): every tool with a scan there that is not
+    recorded as unsupported, whatever the scan's outcome."""
     ran: dict[str, set[str]] = defaultdict(set)
     for r in runs:
         if _int(r.get("run")) == run and (r.get("variant") or "original") == "original":
             if r.get("status") != "unsupported":
                 ran[_language(r.get("language") or "")].add(r["tool"])
+    return ran
+
+
+def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, int, list[int]]]:
+    """Per paper language and then for all of them (`all`): the tools that ran on its repositories, its algorithms at
+    the scoring level and how many of them 1, 2, 3 and 4 or more tools report (groups-exact-run<i>.csv, runs.csv)."""
+    ran = _ran(runs, run)
     by_lang = {label: support_counts(rows) for label, rows in support_by_language(groups)}
     langs = _paper_languages(label for label in by_lang if label != "all")
     out = [(lang, len(ran.get(lang, ())), *by_lang[lang.lower()][:2]) for lang in langs]
@@ -1055,6 +1106,51 @@ def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), 
         return None
     return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars, SUPPORT_LEGEND,
                       SUPPORT_FILLS, SUPPORT_AXIS, _details_bars(match))  # fmt: skip
+
+
+# The fills of the full support chart, one per number of tools: one blue from light to dark, 10 L* apart from step
+# to step (93 for one tool, 22 for eight), so that the order also reads in grayscale print.
+SUPPORT_RAMP = ["E0ECFC", "B4D1F6", "8EB5E8", "6A9AD7", "497FC3", "2C65AA", "184C89", "0B3564"]
+SUPPORT_SCALE = "Number of tools that report the algorithm"
+
+
+def _ramp(steps: int) -> list[str]:
+    """`steps` fills from the lightest to the darkest of `SUPPORT_RAMP`: the ramp itself when it has as many, else
+    colors mixed between its neighbors at even distances."""
+    if steps == len(SUPPORT_RAMP):
+        return list(SUPPORT_RAMP)
+    rgb = [[int(c[i : i + 2], 16) for i in (0, 2, 4)] for c in SUPPORT_RAMP]
+    fills = []
+    for step in range(steps):
+        at = step * (len(rgb) - 1) / max(steps - 1, 1)
+        k = min(int(at), len(rgb) - 2)
+        fills.append("".join(f"{round(a + (b - a) * (at - k)):02X}" for a, b in zip(rgb[k], rgb[k + 1], strict=True)))
+    return fills
+
+
+def support_full_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), run: int = 1) -> Figure | None:
+    """The support chart with one segment per number of tools (groups-exact-run<i>.csv at the scoring level,
+    runs.csv): the same bars, labels and counts, each bar split into the algorithms exactly 1, 2, 3 ... tools report,
+    up to the tools that ran on the language. The fill gets darker with the number of tools and means the same in
+    every bar, so a language's bar ends at the shade of its number of tools. A segment's share is printed inside it
+    where it fits. The legend is the scale of the fills. Its axis starts and ends where the details chart's does."""
+    ran = _ran(runs, run)
+    by_lang = dict(support_by_language(groups))
+    labels = [label for label, *_ in _support(groups, runs, run)]  # the languages, then `all`
+    rows = [(bar, support_by_tools(by_lang.get(label.lower(), [])))
+            for bar, label in zip(_support_bars(groups, runs, run), labels, strict=True)]  # fmt: skip
+    if not rows:
+        return None
+    steps = max([len(tools) for tools in ran.values()] + [k for _, by in rows for k in by])
+    bars = []
+    for bar, by in rows:
+        n = sum(by.values())
+        ends = [sum(c for k, c in by.items() if k <= step) / n for step in range(1, steps + 1)]
+        shares = tuple(fixed(by[step] / n, 2) if by.get(step) else "" for step in range(1, steps + 1))
+        bars.append(Bar(bar.label, ends, bar.count, summary=bar.summary, inside=shares))
+    return _bar_chart(f"{AGREEMENT.slug}_support_full", ["groups-exact-run<i>.csv", "runs.csv"], bars,
+                      [str(step) for step in range(1, steps + 1)], _ramp(steps), SUPPORT_AXIS, _details_bars(match),
+                      SUPPORT_SCALE)  # fmt: skip
 
 
 def support(groups: list[dict], runs: list[dict], run: int = 1) -> Table | None:
@@ -1347,6 +1443,7 @@ def charts(analysis_dir: Path, *, run: int = 1) -> list[Figure]:
     figures = [
         ladder_chart(rows("levels-run{i}.csv"), _names(rows("tools.csv"))),
         support_chart(groups, runs, match, run),
+        support_full_chart(groups, runs, match, run),
         details_chart(match, groups, runs, run),
     ]
     for f in figures:

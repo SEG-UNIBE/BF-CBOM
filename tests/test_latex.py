@@ -379,3 +379,11 @@ def test_the_support_chart_and_table_split_a_languages_algorithms_by_their_tools
     ticks = [line for line in details.splitlines() if line.endswith(("{0.0};", "{1.0};"))]
     assert len(ticks) == 2 and all(tick in beside for tick in ticks)  # both axes start and end at the same place
     assert latex.details_chart([], groups, runs) is None
+    # The full support chart: a segment per number of tools on a ramp, the scale as its legend, shares inside.
+    full = latex.support_full_chart(groups, runs, match)
+    text = full.render("e")
+    assert full.name == "agreement_support_full" and "{Number of tools that report the algorithm}" in text
+    assert text.count(r"\definecolor") == 5 and "{4 or more tools}" not in text  # Go's algorithm of five tools
+    assert "{0.50}" in text and "text=white] " in text and all(tick in text for tick in ticks)
+    assert latex._ramp(8) == latex.SUPPORT_RAMP and latex._ramp(3)[::2] == latex.SUPPORT_RAMP[::7]
+    assert latex.support_full_chart([], runs) is None

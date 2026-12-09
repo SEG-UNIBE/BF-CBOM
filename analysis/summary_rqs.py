@@ -1417,20 +1417,31 @@ def _at_top(levels: list[dict], groups: list[dict]) -> list[str]:
 SUPPORT_BUCKETS = ["1", "2", "3", "4+"]  # an item by the number of tools that report it, as they count
 
 
-def support_counts(rows: list[dict]) -> tuple[int, list[int], list[dict]]:
-    """The items of the exact matcher's repository-scope groups (groups-exact-run<i>.csv) and how many of them each
-    number of tools reports (`SUPPORT_BUCKETS`), with the groups that count. An item is an L4 identity in a
-    repository, counted with the tools of its largest group. A group without a member record of its own is no item,
-    however many generic records hang on it (the rule of tables.matchlevel_row, so all languages together equal
-    the per-level table)."""
+def _support_tools(rows: list[dict]) -> tuple[dict[tuple, int], list[dict]]:
+    """The items of the exact matcher's repository-scope groups (groups-exact-run<i>.csv), each with the number of
+    tools that report it, and the groups that count. An item is an L4 identity in a repository, counted with the
+    tools of its largest group. A group without a member record of its own is no item, however many generic records
+    hang on it (the rule of tables.matchlevel_row, so all languages together equal the per-level table)."""
     rows = [g for g in rows if _int(g.get("member_voter_groups"))]
     best: dict[tuple, int] = {}  # (snapshot, variant, unit) -> the tools of its largest group, as they count
     for g in rows:
         for unit in (g.get("units") or g["key"]).split(";"):  # the L4 identities inside the group
             key = (g["snapshot"], g.get("variant"), unit)
             best[key] = max(best.get(key, 0), _int(g["voter_groups"]))
+    return best, rows
+
+
+def support_counts(rows: list[dict]) -> tuple[int, list[int], list[dict]]:
+    """The items of `_support_tools` and how many of them each number of tools reports (`SUPPORT_BUCKETS`), with the
+    groups that count."""
+    best, rows = _support_tools(rows)
     c = Counter(SUPPORT_BUCKETS[min(v, 4) - 1] for v in best.values())
     return len(best), [c.get(b, 0) for b in SUPPORT_BUCKETS], rows
+
+
+def support_by_tools(rows: list[dict]) -> dict[int, int]:
+    """The same items by the exact number of tools that report them, {tools: items}, without a last class."""
+    return dict(Counter(_support_tools(rows)[0].values()))
 
 
 def support_by_language(groups: list[dict]) -> list[tuple[str, list[dict]]]:

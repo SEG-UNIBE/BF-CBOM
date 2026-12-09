@@ -686,12 +686,14 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 - `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,
   each cell `\corpusrepo{owner}{name}{commit}`: the paper sets them in a `longtable` and defines the macro as the
   name linked to the repository at its pinned commit.
-- Three charts are written next to the tables, each a TikZ picture of exactly the text width, to be input unscaled
+- Four charts are written next to the tables, each a TikZ picture of exactly the text width, to be input unscaled
   inside the paper's figure environment: `fig_normalization_ladder.tex` (the agreement ladder, the numbers of
   `tab_agreement_ladder.tex`), `fig_agreement_support.tex` (the algorithms by the number of tools that report
-  them, the numbers of `tab_agreement_support.tex`) and `fig_agreement_details.tex` (the share of the algorithms on
-  which the tools agree per dimension, the numbers of `tab_agreement_dimensions.tex`). The axes of the last two
-  start and end at the same place, so the paper can set one above the other.
+  them, the numbers of `tab_agreement_support.tex`), `fig_agreement_support_full.tex` (the same bars with one
+  segment per number of tools instead of a last class of four or more, in one color that gets darker with the
+  number, and each share printed in its segment) and `fig_agreement_details.tex` (the share of the algorithms on
+  which the tools agree per dimension, the numbers of `tab_agreement_dimensions.tex`). The axes of the last three
+  start and end at the same place, so the paper can set a support chart above the details chart.
 - `python -m analysis.latex <exp>/_ANALYSIS/` rebuilds them.
 
 **The key numbers as macros, `val_<experiment>.tex`**
