@@ -990,7 +990,8 @@ def _by_level(match: list[dict]) -> list[dict]:
 SUPPORT_LEGEND = ["1 tool", "2 tools", "3 tools", "4 or more tools"]
 # The algorithms only one tool reports in the ladder chart's light gray, the others in three of its colors.
 SUPPORT_FILLS = [LADDER_FILLS[0], *LADDER_FILLS[2:]]
-SUPPORT_AXIS = "Share of algorithms"
+# The bars count algorithms, and the axis names the one CycloneDX asset type they come from.
+SUPPORT_AXIS = "Share of algorithms (cryptographic asset type ``algorithm'')"
 
 
 def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, int, list[int]]]:
