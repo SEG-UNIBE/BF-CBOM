@@ -1148,7 +1148,9 @@ def dimensions(match: list[dict]) -> Table | None:
                  rows)  # fmt: skip
 
 
-DETAILS_FILLS = [LADDER_FILLS[-1]]  # one fill for every bar, the blue of the other charts
+# One fill for every bar: a medium gray that is in no other chart, since a bar here is no class of theirs. In
+# grayscale it lies between the two darkest fills of the support chart, which the paper sets above this one.
+DETAILS_FILLS = ["808080"]
 DETAILS_AXIS = "Share of algorithms on which the tools agree"
 
 
