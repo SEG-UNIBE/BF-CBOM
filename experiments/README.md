@@ -828,7 +828,7 @@ matcher's groups so that a group is never counted twice.
 | Measure | Meaning |
 |---|---|
 | confirmation rate | the share of the tool's items another tool reports too: the same algorithm per repository, the same parameter value, a shared call site |
-| `rate` | the point estimate: the mean of the per-repository rates, with a bootstrap CI of that mean over repositories (`--samples`, default 200) |
+| `rate` | the point estimate: the mean of the per-repository rates, with a bootstrap CI of that mean over repositories (`--samples`, default 1000) |
 | `rate_pooled` | the share over all items |
 | exclusivity | the share no other tool reports at all: `exclusivity` is the mean of the per-repository shares, `exclusivity_pooled` the share over all items |
 | rank | only for tools with items in at least 3 repositories and 10 items in total; others show their rate without a rank or CI |

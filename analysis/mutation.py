@@ -36,7 +36,7 @@ from common.tools_registry import voter_groups
 
 from .levels import identity
 from .normalize.vocab import Vocabulary, load_vocabulary
-from .score import MIN_ITEMS, MIN_REPOS, supported
+from .score import BOOTSTRAP_SAMPLES, MIN_ITEMS, MIN_REPOS, supported
 from .tables import LIST_SEP
 
 DETECTIONS = ("found_repo", "found_file", "found_lines", "found_site", "found_group")
@@ -337,7 +337,7 @@ def _bootstrap(per_repo: dict[str, list[bool]], samples: int, seed: int) -> tupl
     return means[int(0.025 * (samples - 1))], means[int(0.975 * (samples - 1))]
 
 
-def rate_rows(rows: list[dict], *, samples: int = 200, seed: int = BOOTSTRAP_SEED) -> list[dict]:
+def rate_rows(rows: list[dict], *, samples: int = BOOTSTRAP_SAMPLES, seed: int = BOOTSTRAP_SEED) -> list[dict]:
     """mutation-rates.csv: per (tool, language, style or `all`, dimension) the detection rate over the judged mutants:
     mean of per-repository rates, pooled rate, bootstrap CI over repositories when supported (score.py)."""
     cells: dict[tuple, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))
@@ -431,7 +431,7 @@ def _count(v) -> int:
 def score_rows(
     rows: list[dict],
     *,
-    samples: int = 200,
+    samples: int = BOOTSTRAP_SAMPLES,
     seed: int = BOOTSTRAP_SEED,
     baseline: dict[str, dict[str, float]] | None = None,
 ) -> list[dict]:

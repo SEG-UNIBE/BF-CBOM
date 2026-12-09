@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION, RAQUN, RAQUN_NOTE, STABILITY, STABILITY_NOTE
+from .score import BOOTSTRAP_SAMPLES
 from .summary_blocks import (
     CAVEAT,
     LEVEL_ORDER,
@@ -1554,9 +1555,9 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
              "same value, for `location` the same call site.",
              "It is computed per repository and then averaged over the repositories, so one large repository does "
              "not decide it.",
-             "The brackets are a 95 % bootstrap confidence interval: the repositories resampled 200 times, the range "
-             "that holds the middle 95 % of the averages.", "A wide range means few repositories or very different "
-             "ones."),
+             f"The brackets are a 95 % bootstrap confidence interval: the repositories resampled {BOOTSTRAP_SAMPLES} "
+             "times, the range that holds the middle 95 % of the averages.",
+             "A wide range means few repositories or very different ones."),
             ("pooled", "the same share over all the tool's items at once, so large repositories weigh more."),
             ("exclusivity", "the share of its items no other tool reports at all.",
              "Like `rate` it is computed per repository and then averaged over the repositories.",

@@ -394,7 +394,7 @@ RUNTIME_COLUMNS = [
     "cores_p90", "cores_max", "limit_mb", "at_limit", "oom", "memory_failures",
 ]  # fmt: skip
 RUNTIME_MIN_REPOS = 3  # a CI and a size correlation only over at least this many repositories (score.py's MIN_REPOS)
-RUNTIME_BOOTSTRAP = 1000
+RUNTIME_BOOTSTRAP = 1000  # the resamples behind an interval of a median, as many as score.py's BOOTSTRAP_SAMPLES
 
 
 def _quantile(values: list[float], q: float) -> float:

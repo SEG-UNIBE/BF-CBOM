@@ -45,6 +45,7 @@ from .normalize.vocab import Vocabulary, load_vocabulary
 DIMS = ("algorithm", *PARAMETER_DIMS, "location")
 MIN_REPOS = 3  # a tool is ranked only with items in at least this many repositories ...
 MIN_ITEMS = 10  # ... and at least this many items in total
+BOOTSTRAP_SAMPLES = 1000  # the resamples of the repositories behind every interval of a rate or a score
 SCORE_COLUMNS = [
     "dimension", "level", "tool", "voter_group", "repos", "items", "confirmed", "rate", "rate_pooled", "ci_low",
     "ci_high", "exclusive", "exclusivity", "exclusivity_pooled", "majority_items", "majority_covered", "coverage",
@@ -437,7 +438,9 @@ def grouping_rows(
     return rows
 
 
-def bootstrap_ci(obs: Observations, dim: str, *, samples: int = 200, seed: int = 20261018) -> dict[str, tuple]:
+def bootstrap_ci(
+    obs: Observations, dim: str, *, samples: int = BOOTSTRAP_SAMPLES, seed: int = 20261018
+) -> dict[str, tuple]:
     """{tool: (low, high)} 2.5 / 97.5 percentiles of the mean per-repository rate over resampled snapshots."""
     rng = random.Random(seed)
     snapshots = sorted(obs.snapshots)
@@ -518,7 +521,7 @@ def dawid_skene(obs: Observations, *, iterations: int = 50, tol: float = 1e-6) -
 def score_rows(
     obs: Observations,
     *,
-    samples: int = 200,
+    samples: int = BOOTSTRAP_SAMPLES,
     seed: int = 20261018,
     min_repos: int = MIN_REPOS,
     min_items: int = MIN_ITEMS,
