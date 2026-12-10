@@ -57,9 +57,10 @@ def agreement(
 ) -> list[dict]:
     """Per dimension: how many voters report a value inside the group, how many of them carry the majority value,
     that value and every value seen. A voter with several values counts for each. Values are read as admitted at
-    `level` (default: the group's level, else L4: any source; `levels.parameter_at`), so a group at L2 compares
-    standard-field values only. `location` (repo groups only) reads the matcher's `located_voters` /
-    `colocated_voters`: voters that locate the asset at all, and the most that share one call site."""
+    `level` (default: the group's level, else L4: any source but a value derived from another parameter;
+    `levels.parameter_at`), so a group at L2 compares standard-field values only. `location` (repo groups only) reads
+    the matcher's `located_voters` / `colocated_voters`: voters that locate the asset at all, and the most that share
+    one call site."""
     voter_of = voter_of if voter_of is not None else {}
     level = level or group.extra.get("level") or "L4"
     rows = []

@@ -206,7 +206,9 @@ as "another tool uses a verbatim identical spelling". The headline agreement is 
 representational heterogeneity, and every table holds every level. Parameters (key size, mode, padding, curve, digest) get the same
 ladder from L2 on over (algorithm, value) pairs with values from any source: a pair is confirmed when the tool's value
 is admitted at the level (L2 from a standard field, L3 also parsed from the name, L4 from any source) and a record of
-another voter group in the same cluster carries the same admitted value. `--closure` adds the
+another voter group in the same cluster carries the same admitted value. A value we derived from another parameter of
+the record (the key size of a curve, `derived:curve`) is admitted at no level: it restates the curve, and two tools
+that name the same curve agree on the curve, not on a key size as well. `--closure` adds the
 algorithms a record implies (its digest, the `implies` table: HMAC-SHA256 -> HMAC and SHA-256, PBKDF2 -> HMAC) as
 items of the tool, matchable from L3 on (an implication is parsed knowledge; it never merges clusters), so tools that
 expand such hierarchies and tools that do not are compared on equal terms; the plain and the closed numbers are
