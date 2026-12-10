@@ -1047,7 +1047,10 @@ def _by_level(match: list[dict]) -> list[dict]:
 
 
 # The bars count algorithms, and the axis names the one CycloneDX asset type they come from.
-SUPPORT_AXIS = "Share of algorithms (cryptographic asset type ``algorithm'')"
+SUPPORT_AXIS = Tex(
+    r"Share of algorithms (cryptographic asset type \texttt{algorithm})",
+    "Share of algorithms (cryptographic asset type algorithm)",
+)
 
 
 def _ran(runs: list[dict], run: int) -> dict[str, set[str]]:
