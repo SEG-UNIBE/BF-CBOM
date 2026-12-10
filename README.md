@@ -121,7 +121,7 @@ This page gets you started. The details live next to what they describe:
 | [`docs/pilot-2026-10-08/cbom_producers.csv`](docs/pilot-2026-10-08/cbom_producers.csv) | the record of the tool search (status 2026-10-06): 176 candidate CBOM producers with their tier, scope, first publication, popularity and evidence pages; how to read it and how the search was done: [`docs/pilot-2026-10-08/`](docs/pilot-2026-10-08/README.md) |
 | [`docs/tool-versions.md`](docs/tool-versions.md) | every tool's pinned version, its date and how it is pinned |
 | [`docs/findings.md`](docs/findings.md) | the reviews of the paper's runs: what was run, what failed, what the tools do as shipped |
-| [`docs/findings-mutation.md`](docs/findings-mutation.md) | the review of a mutation run, which is not one of the paper's runs |
+| [`docs/findings-mutation.md`](docs/findings-mutation.md) | the review of a mutation run: known calls and decoys injected into 90 repositories, and what the tools found |
 
 ## Setup
 
