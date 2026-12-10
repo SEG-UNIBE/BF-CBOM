@@ -1,4 +1,6 @@
-# Lint, format check and unit tests on every push / PR. No Docker needed.
+# Lint, format check and unit tests on every push to dev or main and on every pull request. No Docker needed.
+# A push whose newest commit is the merge of a pull request is skipped: the pull request's run tested that
+# content already, and the push repeats it on main and again when dev is fast-forwarded to the merge.
 name: ci
 
 on:
@@ -11,6 +13,7 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Merge pull request')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
