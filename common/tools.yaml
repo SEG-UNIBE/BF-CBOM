@@ -225,7 +225,7 @@ tools:
     memory_gb: 16
     approach: "OpenGrep: pattern rules, plus tree-sitter and YARA-X passes"
     vendor: nk-sentinel (individual)
-    url: "https://github.com/nk-sentinel/cipherradar"
+    url: "https://docs.cipherradar.com/"   # the repository (github.com/nk-sentinel/cipherradar) is no longer public since 2026-12; `version_url` is the commit there
     version: "efa5d9d"
     version_url: "https://github.com/nk-sentinel/cipherradar/commit/efa5d9de322c9120b15acc2e958dc6c1c4e609e1"
     shipped: CLI (Go binary)
