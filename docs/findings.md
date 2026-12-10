@@ -83,8 +83,8 @@ and this file does not report them. Those repositories are excluded from the cor
   ground truth counts only the function's own lines, so these places are false ones.
 - **The later experiments** list ten of the eleven passing tools in their specs. CBOMkit-action is left out, since its
   scores equal the server's, and cdxgen runs in Go only (`tool_languages: {cdxgen: [go]}`).
-- **The paper's tables** of the tool selection (`tab_bar_exam_results.tex`, `tab_candidate_tools.tex`,
-  `tab_decoy_types.tex`) are this export's files, unchanged.
+- **The paper's tables** of the tool selection (`tab_bar_exam_results.tex`, `tab_candidate_tools.tex`) are this export's
+  files, unchanged.
 
 ## The corpus: drawn 2026-10-30, redrawn 2026-11-18 without the pilot sets
 - **Why a redraw.** The paper discloses the pilot experiments and says the corpus is held out from them. The draw of
