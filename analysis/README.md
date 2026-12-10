@@ -293,7 +293,7 @@ CBOMkit and CBOMkit-action confirm each other), `llm-merged` (the LLM workers as
 tools of one pattern engine family as one voter: `engine_family` in `tools.yaml`); next to
 it leave-one-voter-out. Whether two tools miss the same injected items more often than chance (conditional
 dependence given the truth, the assumption behind independent voters and Dawid-Skene) can be read from the
-mutation run's `mutation.csv`; the report does not compute it. Agreement on unlabeled data cannot decide
+`mutation.csv` of a mutation run; the report does not compute it. Agreement on unlabeled data cannot decide
 this, since two tools also agree when both are right.
 
 ### What a record's name amounts to (`resolution`)
@@ -408,6 +408,7 @@ per asset type with that type's own field set.
 
 ## Mutants (Detection)
 
+Only a mutation run has mutants ([experiment guide](../experiments/README.md#mutation-runs)), and the paper reports none.
 A mutant's CBOMs are normalized like every other, with the same specs and vocabulary; nothing in the normalizer knows
 about mutants. `analysis/mutation.py` compares each tool's records on a mutant with its records on the original and
 asks whether a new record of the snippet's expected identity (L4, as at the top of the ladder) appeared on

@@ -113,7 +113,7 @@ This page gets you started. The details live next to what they describe:
 
 | Read | For |
 |---|---|
-| [`experiments/README.md`](experiments/README.md) | running batch experiments and reproducing the paper: the specs, their format, corpus sampling, mutants, every `make` command, memory and parallelism, the analysis commands and the tables they write |
+| [`experiments/README.md`](experiments/README.md) | running batch experiments and reproducing the paper: the specs, their format, corpus sampling, mutation runs, every `make` command, memory and parallelism, the analysis commands and the tables they write |
 | [`experiments/corpus/README.md`](experiments/corpus/README.md) | the repository lists, the generated micro projects, their ground truth and the decoys |
 | [`analysis/README.md`](analysis/README.md) | how the analysis reads CBOMs: units (asset, record, item), normalization, the L0-L4 ladder, voter groups, packaging per tool |
 | [`analysis/report/README.md`](analysis/report/README.md) | plot recipes on the analysis tables |
@@ -121,6 +121,7 @@ This page gets you started. The details live next to what they describe:
 | [`docs/pilot-2026-10-08/cbom_producers.csv`](docs/pilot-2026-10-08/cbom_producers.csv) | the record of the tool search (status 2026-10-06): 176 candidate CBOM producers with their tier, scope, first publication, popularity and evidence pages; how to read it and how the search was done: [`docs/pilot-2026-10-08/`](docs/pilot-2026-10-08/README.md) |
 | [`docs/tool-versions.md`](docs/tool-versions.md) | every tool's pinned version, its date and how it is pinned |
 | [`docs/findings.md`](docs/findings.md) | the reviews of the paper's runs: what was run, what failed, what the tools do as shipped |
+| [`docs/findings-mutation.md`](docs/findings-mutation.md) | the review of a mutation run, which is not one of the paper's runs |
 
 ## Setup
 
@@ -359,20 +360,19 @@ make experiment-export NAME=bar-micro            # -> experiments/results/bar-mi
 Unzip the export, open `bar-micro/_ANALYSIS/_SUMMARY.md` and compare its verdicts with those of [the paper's run](docs/findings.md#bar-exam-bar-micro).
 By default the tools run in waves, with a memory budget made for a laptop ([how to change it](experiments/README.md#parallelism-and-memory)).
 
-**Then the paper's experiments.** They ran on a VM with 64 CPUs and 128 GiB of memory, of which the system reports 121.5 GiB:
+**Then the paper's runs.** The bar exam, the corpus experiment and a check on repeated scans ran on a VM with 64 CPUs and 128 GiB of memory, of which the system reports 121.5 GiB:
 
-| Experiment | What it scans | Time | Review |
+| Run | What it scans | Time | Review |
 |---|---|---|---|
 | `bar-micro` | the 3 micro projects, with 14 workers | 1 min | [bar exam](docs/findings.md#bar-exam-bar-micro) |
 | `corpus-main` | 162 GitHub repositories, with 10 tools | 7.5 h | [corpus experiment](docs/findings.md#corpus-experiment-corpus-main) |
-| `mutation-main` | 90 repositories and their 2'693 mutants, with the same tools | 10.5 h | [mutation experiment](docs/findings.md#mutation-experiment-mutation-main) |
 | `stability-pilot` | 13 repositories, three times, with the same tools | 36 min | [repeated scans](docs/findings.md#repeated-scans-stability-pilot) |
 
 The commands, in order, are in the [experiment guide](experiments/README.md#reproducing-the-paper).
 
 **The results.** This repository holds what goes into the runs: the specs, the repositories with their commits, the ground truth, the pinned tools and the analysis.
 The CBOMs and the tables computed from them come with an export, and the paper's LaTeX tables are in its `_ANALYSIS/latex/`.
-The exports of the paper's runs are a dataset of their own on Zenodo, one ZIP per experiment: [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
+The exports of these three runs are a dataset of their own on Zenodo, one ZIP per run: [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
 An unzipped export can be analyzed again without Docker ([how](experiments/README.md#analyzing-a-copied-export-on-the-host)).
 
 ## Developer Notes
@@ -487,17 +487,17 @@ Each `JobResult` records `tool_version` (reported by the worker, e.g. `cdxgen 13
 Batch experiments use two extra services of the stack and keep everything in Docker volumes:
 
 - `gitserver`: a read-only git server on the compose network. Every repository is mirrored there at its pinned commit
-  (volume `git-data`), and every tool clones from it, so all tools scan the same bytes; the mutation run serves its
+  (volume `git-data`), and every tool clones from it, so all tools scan the same bytes; a mutation run serves its
   mutants as branches. It also speaks TLS with a self-signed certificate, since CBOMkit insists on `https://`.
 - `runner`: an on-demand container running `bf-cbom experiment ...`; results land in the `results-data` volume and
   reach the host only through an export.
 
-Everything else (the specs, the corpus, mutants, memory budgets and replicas, the analysis and its tables) is in the
+Everything else (the specs, the corpus, mutation runs, memory budgets and replicas, the analysis and its tables) is in the
 [experiment guide](experiments/README.md).
 
 ## Citation and License
 
 To cite BF-CBOM, use [`CITATION.cff`](CITATION.cff) (GitHub's *Cite this repository*) or its DOI, [10.5281/zenodo.17140610](https://doi.org/10.5281/zenodo.17140610).
-The results of the paper's experiments are cited by their own DOI, [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
+The results of the paper's runs are cited by their own DOI, [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
 
 BF-CBOM is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). The generators it runs keep their own licenses.

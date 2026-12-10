@@ -284,7 +284,7 @@ Short records only, as agreed. "Scope = yes" means a static (code/binary) CBOM e
 
 ## Competing and related studies (CBOM-specific)
 
-"Read" means we have the full text. The last column uses the working numbering of 2026-10-06, not the paper's four questions: RQ1 the landscape and what the tools emit, RQ1.5 conformance to CycloneDX, RQ2 normalization and matchability, RQ3 scoring without ground truth.
+"Read" means we have the full text. The last column uses the working numbering of 2026-10-06, not the paper's questions: RQ1 the landscape and what the tools emit, RQ1.5 conformance to CycloneDX, RQ2 normalization and matchability, RQ3 scoring without ground truth.
 
 | Study | Venue / date | What it does | Tools evaluated | Cites BF-CBOM? | Relation to our RQs |
 |---|---|---|---|---|---|

@@ -50,7 +50,7 @@ k = ml.set_index("level")[["k1", "k2", "k3", "k4plus"]].div(ml["items"].values, 
 agree = ml.set_index("level").filter(like="_agree")                                   # heatmap
 ```
 
-**Per-tool rates with confidence intervals (Agreement; the ranking by F1 is Detection's, `mutation-scores.csv`).**
+**Per-tool rates with confidence intervals (Agreement).**
 ```python
 sc = pd.read_csv(f"{A}/score-run1.csv").query("dimension == 'algorithm'")
 ranked = sc.dropna(subset=["rank", "ci_low", "ci_high"]).sort_values("rate")
