@@ -2,20 +2,21 @@ r"""LaTeX tables for the paper, rendered only from what `analysis report` writes
 `_SUMMARY.md`: `_ANALYSIS/latex/tab_<part>_<what>.tex`, one file per table, each written when its data is there. The
 part is where the paper uses it: the three tables of the subject selection carry the paper's own file names
 (`candidate_tools`, `decoy_types`, `bar_exam_results`), then `design_corpus` and the questions by their titles
-(analysis/rqs.py `slug`: `content_assets` first, what the tools wrote, as written, from runs.csv; then
-`normalization_`, `agreement_` and `detection_`), so a renumbering renames no file. A table that includes RaQuN
-ends in `_raqun` and is written only when the report ran it (`--raqun`); every other table is the exact matcher's.
+(analysis/rqs.py `slug`: `content_`, `normalization_` and `agreement_`), so a renumbering renames no file. The tables
+of an experiment with mutants start with `detection_`. A table that includes RaQuN ends in `_raqun` and is written only
+when the report ran it (`--raqun`); every other table is the exact matcher's.
 
-A file holds the table's content only, written as the paper's `assets/tab_*.tex` are, so it is copied there as it
-is: a `tabular*` (numbers) or `tabularx` (with a column of text) of exactly `\linewidth`, booktabs rules, no vertical
-lines, the rows indented by a tab with their columns aligned, every tool name in the paper's `\tool{}` badge (with the
-looser `\arraystretch` the badges need, scoped to the table). The `table` environment, its caption and its label stay
-in the paper. The layouts are made for Springer's svjour3 in its single-column `smallextended` format at `\small`,
-which the paper's table environments set: 338 pt of text width. `Table.width` estimates a table's natural width from
-glyph widths measured in that class, and a test keeps every layout inside it; nothing is ever scaled. Tools appear
-under their names (`name` in tools.csv) in one order, alphabetical, the same in every table. The paper's preamble
-needs booktabs, tabularx, makecell, siunitx (`\num{}` for every number of four digits or more, so the thousands
-separator is set once there) and the `\tool`, `\yes` and `\no` macros.
+A file holds the table's content only, written as the paper's `assets/tab_*.tex` are, so it is copied there as it is: a
+`tabular*` (numbers) or `tabularx` (with a column of text) of exactly `\linewidth`, booktabs rules, no vertical lines,
+the rows indented by a tab with their columns aligned, every tool name in the paper's `\tool{}` badge (with the looser
+`\arraystretch` the badges need, scoped to the table). The `table` environment, its caption and its label stay in the
+paper. The layouts are made for Springer's svjour3 in its single-column `smallextended` format at `\small`, which the
+paper's table environments set: 338 pt of text width. `Table.width` estimates a table's natural width from glyph widths
+measured in that class, and a test keeps every layout inside it. The one exception is a table marked `scaled`: its
+columns under full words at the default column separation are wider than the text, and the paper scales it to the
+text width. Tools appear under their names (`name` in tools.csv) in one order, alphabetical, the same in every table.
+The paper's preamble needs booktabs, tabularx, makecell, siunitx (`\num{}` for every number of four digits or more, so
+the thousands separator is set once there) and the `\tool`, `\yes`, `\yesin` and `\no` macros.
 
     python -m analysis.latex <exp>/_ANALYSIS [run]    # rebuild from an exported folder
 """
@@ -32,13 +33,21 @@ from pathlib import Path
 import yaml
 
 from common.experiment import spec_path
+from common.jobs import tool_supports
 from mutation.catalog import load_catalog
 
 from . import latex_values
+from .matchers import PARAMETER_DIMS
 from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION
 from .summary import PAPER_LANGUAGES, SMALL_SOURCE_SHARE, _source_share
-from .summary_blocks import LEVEL_ORDER, _float, _int, _true, fixed, read_csv, signed
-from .summary_rqs import GAP_TEXT, MATCH_DIMS
+from .summary_blocks import LEVEL_ORDER, _false, _float, _int, _true, fixed, read_csv, signed
+from .summary_rqs import (
+    GAP_TEXT,
+    MATCH_DIMS,
+    spellings_by_tool,
+    support_by_language,
+    support_by_tools,
+)
 from .tables import LOCATION_KINDS
 
 LATEX_DIR = "latex"
@@ -120,6 +129,7 @@ def _badge(name: str, mark: str = "") -> Tex:
 
 YES = Tex(r"\yes", "✓", 7.0)  # the paper's macros: a green check, a red cross (pifont)
 NO = Tex(r"\no", "✗", 7.0)
+YES_IN = Tex(r"\yesin", "✓", 8.0)  # the paper's filled check: a white check on a green disc
 
 
 def _bold(cell) -> str:
@@ -128,9 +138,10 @@ def _bold(cell) -> str:
     return tex if not tex or r"\textbf" in tex else r"\textbf{" + tex + "}"
 
 
-def _head(*lines: str) -> Tex:
-    """A header cell on several lines, bottom-aligned (makecell)."""
-    return Tex(r"\makecell[b]{" + r"\\".join(_tex(x) for x in lines) + "}", "\n".join(lines))
+def _head(*lines: str, align: str = "r") -> Tex:
+    """A header cell on several lines, bottom-aligned (makecell), its lines aligned like its column (`align`: `l`, `c`
+    or `r`)."""
+    return Tex(r"\makecell[b" + align + "]{" + r"\\".join(_tex(x) for x in lines) + "}", "\n".join(lines))
 
 
 def _num(text: str) -> Tex:
@@ -211,9 +222,18 @@ def _aligned(body: list) -> list[str]:
 
 @dataclass
 class Table:
-    """One table: its name (the file is `tab_<name>.tex`), the files it reads, one letter per column (`l`, `r`, `X`),
-    the header row, the rows (lists of cells, `MIDRULE`, `SPACE` or a `Sub`) and the column groups above the header,
-    each `(first, last, label)` counted from 1."""
+    """One table: its name (the file is `tab_<name>.tex`), the files it reads, one letter per column (`l`, `r`, `c`,
+    `X`), the header row, the rows (lists of cells, `MIDRULE`, `SPACE` or a `Sub`) and the column groups above the
+    header, each `(first, last, label)` counted from 1. Titles are in sentence case: a column's title and a group's
+    label start with a capital, and a column under a group is lowercase, since it continues the group's label. Proper
+    names and symbols keep their form, and an abbreviation ends with a period.
+
+    What a column holds decides its alignment, the same in every table: text is set flush left (a tool, a label, a
+    name, a verdict), a count or another number whose length differs from row to row flush right, so the digits line
+    up (items, repositories, seconds, GiB, also where a dash stands for a missing one), and a cell of one length
+    centered (a share or a rate, a rate with its interval, a mark). A title is aligned like its column and a group's
+    label is centered over its columns. The columns stand at the default separation, spread evenly where the table is
+    narrower than the text, with `@{}` at the two outer edges only."""
 
     name: str
     sources: list[str]
@@ -222,6 +242,7 @@ class Table:
     rows: list
     groups: list[tuple[int, int, str]] = field(default_factory=list)
     specs: dict[int, str] = field(default_factory=dict)  # a column's full spec where the letter is not enough (0-based)
+    scaled: bool = False  # wider than the text under full words: the paper scales it to the text width
 
     def width(self) -> float:
         """The natural width in pt: the widest cell of each column, `X_MIN_PT` for an X column (its text wraps), the
@@ -280,7 +301,9 @@ class Table:
                 *lines,
             ]
         width = self.width()
-        if width > TEXTWIDTH_PT:
+        if self.scaled and width > TEXTWIDTH_PT:
+            fit = f"About {width:.0f} pt wide, for the paper to scale to the {TEXTWIDTH_PT:.0f} pt text width."
+        elif width > TEXTWIDTH_PT:
             fit = f"WIDER THAN THE TEXT: about {width:.0f} pt of {TEXTWIDTH_PT:.0f} pt."
         elif "X" in self.columns:
             fit = "It fills the text width, its text column wraps."
@@ -307,18 +330,41 @@ def _order(tools, names: dict[str, str]) -> list[str]:
 # ----- the subject selection: the candidates, the decoys, the bar exam; then the corpus -----
 
 
-def candidates(tools: list[dict]) -> Table | None:
+# The paper's corpus experiment: its record says which candidates take part in it, and in which languages.
+CORPUS_EXPERIMENT = "corpus-main"
+
+
+def taking_part(spec: dict, tools: list[dict]) -> dict[str, set[str]]:
+    """Per tool of an experiment's record the paper languages it runs in there, in lowercase: the record's `tools`,
+    each with the languages it declares (tools.csv) and the record's `tool_languages` narrowing them, as the planning
+    of the jobs decides it (`tool_supports`). Empty without a record."""
+    declared = {t["tool"]: {"languages": [x.strip() for x in (t.get("languages") or "").split(";") if x.strip()]}
+                for t in tools}  # fmt: skip
+    narrowed = spec.get("tool_languages") or {}
+    return {tool: {lg.lower() for lg in PAPER_LANGUAGES if tool_supports(tool, lg, declared, only=narrowed.get(tool))}
+            for tool in spec.get("tools") or []}  # fmt: skip
+
+
+def candidates(tools: list[dict], corpus_spec: dict | None = None) -> Table | None:
     """The candidate tools (tools.csv, from the registry): each with its citation (`cite`, the paper's bibliography
-    key), how it ships, its version at the cutoff date (a bare commit prefixed `commit`) and whether it declares each
-    paper language (`languages`), as the paper's macros `\\yes` and `\\no`."""
+    key), how it ships, its version at the cutoff date (a bare commit prefixed `commit`) and each paper language.
+    A language the tool declares (`languages`) has the paper's `\\yes`, or its filled `\\yesin` where the tool takes
+    part in the corpus experiment in that language (`corpus_spec`, that experiment's record: `taking_part`). The
+    others have `\\no`. Without the record every declared language has the plain `\\yes`."""
     named = [t for t in tools if t.get("name")]
     if not named:
         return None
+    part = taking_part(corpus_spec or {}, tools)
 
     def version(v: str):
         if not v:
             return DASH
         return f"commit {v}" if re.fullmatch(r"[0-9a-f]{7,}", v) and not v.isdigit() else v
+
+    def mark(tool: str, declared: set[str], language: str):
+        if language not in declared:
+            return NO
+        return YES_IN if language in part.get(tool, ()) else YES
 
     def row(t: dict) -> list:
         name = _badge(t["name"])
@@ -326,12 +372,13 @@ def candidates(tools: list[dict]) -> Table | None:
             # a tie, not a space: the paper keeps a citation on the line of the word it follows
             name = Tex(str(name) + rf"~\citep{{{cite}}}", name.plain + " [0]", (name.pt or 0.0) + CITE_PT)
         langs = {x.strip().lower() for x in (t.get("languages") or "").split(";") if x.strip()}
-        marks = [YES if lg.lower() in langs else NO for lg in PAPER_LANGUAGES]
+        marks = [mark(t["tool"], langs, lg.lower()) for lg in PAPER_LANGUAGES]
         return [name, t.get("shipped") or "", version(t.get("version") or ""), *marks]
 
     rows = [row(t) for t in sorted(named, key=lambda t: (t["name"].casefold(), t["tool"]))]
     header = ["Tool", "Shipped as", "Version", *PAPER_LANGUAGES]
-    return Table("candidate_tools", ["tools.csv"], "lXl" + "c" * len(PAPER_LANGUAGES), header, rows)
+    sources = ["tools.csv", *([f"{CORPUS_EXPERIMENT}/_experiment.yaml"] if corpus_spec else [])]
+    return Table("candidate_tools", sources, "lXl" + "c" * len(PAPER_LANGUAGES), header, rows)
 
 
 # The decoy kinds as the paper presents them, in its order: the catalog id, the label, what the decoy mimics and the
@@ -410,13 +457,13 @@ def bar(micro: list[dict], trace: list[dict], names: dict[str, str]) -> Table | 
     passed = [t for t in tools if verdict(t).startswith("passed")]
     rest = [t for t in tools if t not in passed]
     rows = [row(t) for t in passed] + ([MIDRULE] if passed and rest else []) + [row(t) for t in rest]
-    header = ["Tool", *langs, "All", "Located", "Bar exam verdict"]
+    header = ["Tool", *langs, "all", "located", "Bar exam verdict"]
     scored = [r for r in micro if r["verdict"] in ("pass", "fail")]
     calls = max((_int(r["n_items"]) for r in scored), default=0)
     bar_items = max((_int(r["bar_items"]) for r in scored), default=0)
     groups = [(2, 1 + len(langs), f"Calls found of {calls}, bar {bar_items}"),
               (2 + len(langs), 3 + len(langs), "Algorithm records")]  # fmt: skip
-    return Table("bar_exam_results", ["micro-run<i>.csv", "traceability-run<i>.csv"], "l" + "r" * len(langs) + "rrl",
+    return Table("bar_exam_results", ["micro-run<i>.csv", "traceability-run<i>.csv"], "l" + "r" * len(langs) + "rcl",
                  header, rows, groups)  # fmt: skip
 
 
@@ -450,81 +497,191 @@ def corpus(spec: dict) -> Table | None:
     if len(langs) > 1:
         rows += [MIDRULE, row("all", repos)]
     below = round(SMALL_SOURCE_SHARE * 100)
-    header = ["Language", "Repos", _head("Median", "stars"), "checkout", "source", "median",
+    header = ["Language", "Repositories", _head("Median", "stars"), "checkout", "source", "median",
               Tex(rf"$<$\,{below}\,\%", f"< {below} %")]  # fmt: skip
-    return Table("design_corpus", ["_experiment.yaml"], "lrrrrrr", header, rows,
+    return Table("design_corpus", ["_experiment.yaml"], "lrrrrcr", header, rows,
                  [(4, 5, "Median MiB"), (6, 7, "Source share")])  # fmt: skip
+
+
+@dataclass
+class Listing:
+    """The rows of a table the paper sets itself, a `longtable` over several pages (the file is `tab_<name>.tex`): no
+    environment, no header and no rules, only the rows, with what the paper has to know about them in `note`."""
+
+    name: str
+    sources: list[str]
+    note: str
+    rows: list[list[str]]
+
+    def render(self, experiment: str) -> str:
+        comment = [
+            f"% tab_{self.name}.tex from {experiment} ({', '.join(self.sources)}), written by `analysis report`: "
+            "do not edit, rerun it.",
+            f"% {self.note}",
+        ]
+        return "\n".join(comment + _aligned(self.rows)) + "\n"
+
+
+def repositories(spec: dict) -> Listing | None:
+    """The repositories of the experiment by name (the record, `_experiment.yaml`), one column per paper language,
+    each sorted by name without regard to case as in the summary. A cell is `\\corpusrepo{owner}{name}{commit}`, which
+    the paper defines as the name linked to the repository at its pinned commit. Owner and name stand as GitHub
+    writes them, unescaped. Only repositories on GitHub with a pinned commit are listed."""
+    by_lang: dict[str, list[str]] = defaultdict(list)
+    for r in sorted(spec.get("repos") or [], key=lambda r: (r.get("full_name") or "").lower()):
+        name, commit = r.get("full_name") or "", r.get("commit") or ""
+        url = r.get("git_url") or f"https://github.com/{name}"
+        if name.count("/") != 1 or not commit or r.get("path") or not url.startswith("https://github.com/"):
+            continue
+        owner, repo = name.split("/")
+        by_lang[_language(r.get("language") or "")].append(rf"\corpusrepo{{{owner}}}{{{repo}}}{{{commit}}}")
+    langs = [lang for lang in PAPER_LANGUAGES if lang in by_lang]
+    if not langs:
+        return None
+    longest = max(len(by_lang[lang]) for lang in langs)
+    rows = [[(by_lang[lang][i] if i < len(by_lang[lang]) else "") for lang in langs] for i in range(longest)]
+    note = (f"The rows of a longtable with {len(langs)} column{'s' if len(langs) > 1 else ''} ({' | '.join(langs)}): "
+            "its environment, header, caption and label sit in the paper, which defines "
+            r"\corpusrepo{owner}{name}{commit} (owner and name are not escaped).")  # fmt: skip
+    return Listing("design_repositories", ["_experiment.yaml"], note, rows)
 
 
 # ----- Content -----
 
 
-def assets(runs: list[dict], names: dict[str, str], run: int = 1) -> Table | None:
-    """What each tool wrote, as written (runs.csv, the original variants of one repetition): the repositories with an
-    ok run, the ok runs with no cryptographic asset, the failed runs, and the cryptographic assets by the CycloneDX
-    asset type they declare. Asset counts follow each tool's packaging, so they compare output formats; the volume
-    table counts findings in records and items."""
+ASSET_KINDS = ["algorithm_assets", "certificate_assets", "protocol_assets", "material_assets"]
+
+
+def _scans(runs: list[dict], run: int) -> dict[str, list[dict]]:
+    """Each tool's scans of one repetition on the original variants (runs.csv without the unsupported pairs), empty
+    when no scan gave a CBOM."""
     rows = [r for r in runs if _int(r.get("run")) == run and (r.get("variant") or "original") == "original"]
     if not any(r.get("status") == "ok" for r in rows):
-        return None
+        return {}
     by_tool: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         if r.get("status") != "unsupported":
             by_tool[r["tool"]].append(r)
-    kinds = ["crypto_assets", "algorithm_assets", "certificate_assets", "protocol_assets", "material_assets"]
-    table = []
-    for tool in _order(by_tool, names):
-        rs = by_tool[tool]
-        ok = [r for r in rs if r["status"] == "ok"]
-        table.append([_badge(names.get(tool, tool)), _count(len(ok)),
-                      _count(sum(_int(r.get("crypto_assets")) == 0 for r in ok)), _count(len(rs) - len(ok)),
-                      *(_count(sum(_int(r.get(k)) for r in ok)) for k in kinds)])  # fmt: skip
-    header = ["Tool", "ok", "empty", "failed", "all", "algorithm", "cert.", "proto.", "material"]
-    return Table(f"{CONTENT.slug}_assets", ["runs.csv"], "lrrrrrrrr", header, table,
-                 [(2, 4, "Runs"), (5, 9, "Crypto assets")])  # fmt: skip
+    return by_tool
 
 
-def volume(units: list[dict], unit_repos: list[dict], trace: list[dict], names: dict[str, str]) -> Table | None:
-    """What each tool reports (units-run<i>.csv, units-repo-run<i>.csv, traceability-run<i>.csv): its packaging, its
-    algorithm records and items, the median items per repository with an ok run, the share of its algorithm records
-    with a file and a line and, of those, the share whose lines hold a cryptographic word (strong), and the share of
-    its located records outside the repository's source files."""
-    if not units:
+def _outcomes(scans: list[dict]) -> list[Tex]:
+    """A tool's scans as two cells: with a CBOM and, of those, the ones with no cryptographic asset."""
+    ok = [r for r in scans if r["status"] == "ok"]
+    return [_count(len(ok)), _count(sum(_int(r.get("crypto_assets")) == 0 for r in ok))]
+
+
+def _asset_counts(scans: list[dict]) -> list[Tex]:
+    """The cryptographic assets of a tool's CBOMs by the CycloneDX asset type they declare."""
+    return [_count(sum(_int(r.get(k)) for r in scans if r["status"] == "ok")) for k in ASSET_KINDS]
+
+
+def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: int = 1) -> Table | None:
+    """What the tools report, in one table (runs.csv, units-run<i>.csv): each tool's scans with a CBOM and, of those,
+    the ones with no cryptographic asset; what one cryptographic asset of its CBOMs stands for (the packaging: an
+    algorithm, a hit, a family) and the assets by type (algorithms, certificates, protocols, key material); and its
+    algorithm findings as records and items. Asset counts follow each tool's packaging, so they compare output
+    formats, and the records and items count the findings. Ten columns: the asset types carry short heads, and the
+    table is still a little wider than the text, so the paper scales it (`scaled`)."""
+    by_tool = _scans(runs, run)
+    if not by_tool or not units:
         return None
-    per_repo: dict[str, list[int]] = defaultdict(list)
-    for r in unit_repos:
-        per_repo[r["tool"]].append(_int(r["items"]))
+    unit = {u["tool"]: u for u in units}
+    rows = []
+    for tool in _order(by_tool, names):
+        u = unit.get(tool) or {}
+        counts = [_count(u["records"]), _count(u["items"])] if u else [DASH, DASH]
+        packaging = (u.get("packaging") or "unknown").removeprefix("per ")
+        rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool]), packaging,
+                     *_asset_counts(by_tool[tool]), *counts])  # fmt: skip
+    header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items"]
+    groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 10, "Algorithms")]
+    return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
+                 scaled=True)  # fmt: skip
+
+
+DECLARED_FORMATS = {("CBOM", "1.4-cbom-1.0"): "IBM draft"}  # a declared format that is not a CycloneDX release
+
+
+def _declared(schema: list[dict]) -> str:
+    """The formats a tool's CBOMs declare, short: a CycloneDX release by its number (1.6)."""
+    declared = sorted({(r.get("bom_format") or "", r.get("spec_version") or "") for r in schema})
+    return ", ".join(
+        DECLARED_FORMATS.get(d) or (d[1] if d[0] == "CycloneDX" else " ".join(d).strip()) for d in declared
+    )
+
+
+def _algorithm_trace(trace: list[dict]) -> dict[str, list[dict]]:
+    """Each tool's traceability rows of the asset type `algorithm`."""
     traced: dict[str, list[dict]] = defaultdict(list)
     for r in trace:
         if (r.get("asset_type") or "") == "algorithm":
             traced[r["tool"]].append(r)
-    by_tool = {u["tool"]: u for u in units}
+    return traced
+
+
+def _placed(sources: list[dict]) -> dict[tuple[str, str], dict[str, float]]:
+    """Per tool and dimension, the share of the tool's algorithm assets that carry the value in each kind of place
+    (sources-run<i>.csv)."""
+    placed: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    for r in sources:
+        placed[(r["tool"], r["dimension"])][r["kind"]] = _float(r["share"]) or 0.0
+    return placed
+
+
+def checks(schema: list[dict], sources: list[dict], units: list[dict], trace: list[dict],
+           names: dict[str, str]) -> Table | None:  # fmt: skip
+    """The checks of a tool's CBOMs, in one table (schema-run<i>.csv, sources-run<i>.csv, units-run<i>.csv,
+    traceability-run<i>.csv). Schema: the format the CBOMs declare and the share valid against that version's
+    official schema. Field coverage: the share of the algorithm assets with the primitive in the standard's field.
+    Algorithm family: the share with the family in the standard's field and, when another kind of place carries it
+    for a larger share, that kind and its share. Traceability: the share of the algorithm records with a file and a
+    line, of those the share whose lines hold a cryptographic word (strong), and the share of the located records
+    outside the repository's source files. Nine columns under full words are wider than the text, so the paper
+    scales the table (`scaled`)."""
+    by_schema: dict[str, list[dict]] = defaultdict(list)
+    for r in schema:
+        by_schema[r["tool"]].append(r)
+    if not by_schema:
+        return None
+    placed, traced, unit = _placed(sources), _algorithm_trace(trace), {u["tool"]: u for u in units}
+
+    def field(tool: str, dim: str) -> Tex | str:
+        kinds = placed.get((tool, dim))
+        return _share(kinds.get("field", 0.0)) if kinds else DASH
+
+    def elsewhere(tool: str, dim: str) -> Tex | str:
+        kinds = placed.get((tool, dim), {})
+        others = [(share, kind) for kind, share in kinds.items() if kind != "field"]
+        share, kind = max(others, default=(0.0, ""))
+        return f"{kind} {_share(share)}" if share > kinds.get("field", 0.0) else DASH
+
     rows = []
-    for tool in _order(by_tool, names):
-        u, rs = by_tool[tool], traced.get(tool, [])
+    for tool in _order(by_schema, names):
+        checked = [r for r in by_schema[tool] if r.get("schema")]
+        u, rs = unit.get(tool) or {}, traced.get(tool, [])
+        read = [r for r in rs if r.get("source")]  # the lines are read where the repository's source was
         located = sum(_int(u.get(f"loc_{k}")) for k in LOCATION_KINDS if k != "none")  # records with a place
-        checked = [r for r in rs if r.get("source")]
-        rows.append(
-            [
-                _badge(names.get(tool, tool)),
-                u.get("packaging") or "unknown",
-                _count(u["records"]),
-                _count(u["items"]),
-                _number(_median(per_repo.get(tool, []))),
-                _ratio(sum(_int(r["located_line"]) for r in rs), sum(_int(r["records"]) for r in rs)),
-                _ratio(sum(_int(r["strong"]) for r in checked), sum(_int(r["located_line"]) for r in checked)),
-                _ratio(u.get("outside_code"), located) if "outside_code" in u else DASH,
-            ]
-        )
-    header = ["Tool", "Packaging", "Records", "Items", _head("Items", "per repo"), _head("file", "+line"), "strong",
-              _head("Outside", "code")]  # fmt: skip
-    return Table(f"{CONTENT.slug}_volume", ["units-run<i>.csv", "units-repo-run<i>.csv", "traceability-run<i>.csv"],
-                 "llrrrrrr", header, rows, [(6, 7, "Located")])  # fmt: skip
+        rows.append([
+            _badge(names.get(tool, tool)),
+            _declared(by_schema[tool]),
+            _ratio(sum(_true(r["valid"]) for r in checked), len(checked)),
+            field(tool, "primitive"),
+            field(tool, "family"),
+            elsewhere(tool, "family"),
+            _ratio(sum(_int(r["located_line"]) for r in rs), sum(_int(r["records"]) for r in rs)),
+            _ratio(sum(_int(r["strong"]) for r in read), sum(_int(r["located_line"]) for r in read)),
+            _ratio(u.get("outside_code"), located) if "outside_code" in u else DASH,
+        ])  # fmt: skip
+    header = ["Tool", "version", "valid", "primitive", "in field", "elsewhere", "located", "strong", "outside code"]
+    groups = [(2, 3, "Schema"), (4, 4, "Field coverage"), (5, 6, "Algorithm family"), (7, 9, "Traceability")]
+    sources_read = ["schema-run<i>.csv", "sources-run<i>.csv", "units-run<i>.csv", "traceability-run<i>.csv"]
+    return Table(f"{CONTENT.slug}_checks", sources_read, "llccclccc", header, rows, groups, scaled=True)
 
 
 def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
     """What a scan costs (runtime.csv): the median wall time per language, then over every repository the p90 time,
-    the timeouts, the median and largest peak memory and the median cores kept busy."""
+    the timeouts and the median and largest peak memory."""
     every = {r["tool"]: r for r in runtime if r["language"] == "all"}  # a tool without an ok run keeps its time-outs
     if not every:
         return None
@@ -544,14 +701,14 @@ def cost(runtime: list[dict], names: dict[str, str]) -> Table | None:
         r = every[tool]
         peaks = [gib(r.get("peak_median_mb")), gib(r.get("peak_max_mb"))]
         rows.append([_badge(names.get(tool, tool)), *(col[i] for col in times), p90[i], _count(r.get("timeouts")),
-                     *peaks, _number(r.get("cores_median"))])  # fmt: skip
+                     *peaks])  # fmt: skip
     k = len(cols)
-    header = ["Tool", *cols, "p90 (s)", _head("Time-", "outs"), "median", "max", "Cores"]
+    header = ["Tool", *cols, "p90 (s)", _head("Time-", "outs"), "median", "max"]
     groups = [(2, 1 + k, "Median time (s)"), (4 + k, 5 + k, "Peak memory (GiB)")]
     return Table(f"{CONTENT.slug}_cost", ["runtime.csv"], "l" + "r" * (len(header) - 1), header, rows, groups)
 
 
-# ----- Content, part (b): conformance -----
+# ----- Normalization -----
 
 
 def _code(text: str) -> str:
@@ -572,73 +729,282 @@ def _prose(text: str) -> Tex:
     return Tex("".join(_code(x) if i % 2 else _tex(x) for i, x in enumerate(parts)), text.replace("`", ""))
 
 
-def _error_kind(kind: str, n: int) -> Tex:
-    """A schema error as its rule and the last two steps of its JSON path, `enum parent.field (n)`."""
-    rule, _, path = kind.partition(":")
-    short = ".".join(path.split(".")[-2:]) if path else ""
-    tex = [_tex(rule), *([_code(short)] if short else []), f"({_count(n)})"]
-    plain = [rule, *([short] if short else []), f"({n:,})"]
-    return Tex(" ".join(tex), " ".join(plain))
+# The kinds of addition (registry-run<i>.csv `gap`) in the paper's words.
+GAP_LABELS = {"missing-family": "missing family", "scheme-less": "scheme-less key type",
+              "generic-marker": "generic marker", "non-crypto": "non-cryptographic"}  # fmt: skip
 
 
-def conformance(schema: list[dict], names: dict[str, str]) -> Table | None:
-    """Whether the CBOMs follow the standard they declare (schema-run<i>.csv): the format and version, the CBOMs, the
-    share valid against that version's official schema, and the two most frequent schema errors."""
-    if not schema:
+def _behind(items: list[dict]) -> list[Tex]:
+    """Items as three cells: how many, and the repositories and tools behind them."""
+    return [_count(len(items)), _count(len({r["repo"] for r in items})), _count(len({r["tool"] for r in items}))]
+
+
+def registry(rows_in: list[dict], items: list[dict]) -> Table | None:
+    """The algorithm items by where their family comes from (items-run<i>.csv, registry-run<i>.csv), each row with
+    the items, repositories and tools behind it: first the families of the CycloneDX registry taken together, then
+    every family added to it that the experiment's items rest on, under its kind of addition (named once, at the first
+    family of the kind), then the identities under no family, and all items."""
+    additions = [r for r in rows_in if r["kind"] == "addition" and _int(r["count"])]
+    if not additions or not items:
+        return None
+    rows: list = [["none (in the registry)", "all registry families",
+                   *_behind([r for r in items if not _false(r.get("registry"))])]]  # fmt: skip
+    present = {r["gap"] or "" for r in additions}
+    for gap in [g for g in GAP_TEXT if g in present] + sorted(present - set(GAP_TEXT)):
+        group = sorted((r for r in additions if (r["gap"] or "") == gap), key=lambda r: (-_int(r["count"]), r["name"]))
+        for i, r in enumerate(group):
+            tools = [t for t in (r.get("tools") or "").split(";") if t]
+            rows.append(["" if i else GAP_LABELS.get(gap, gap) or "other", r["name"], _count(r["count"]),
+                         _count(r["repos"]), _count(len(tools))])  # fmt: skip
+    unknown = [r["name"] for r in rows_in if r["kind"] == "unknown" and _int(r["count"])]
+    if unknown:
+        rows.append(["no family", ", ".join(unknown),
+                     *_behind([r for r in items if _false(r.get("registry")) and r["unit"] in unknown])])  # fmt: skip
+    rows += [MIDRULE, ["all", "", *_behind(items)]]
+    return Table(f"{NORMALIZATION.slug}_registry", ["items-run<i>.csv", "registry-run<i>.csv"], "llrrr",
+                 ["Kind of addition", "Family", "Items", "Repositories", "Tools"], rows)  # fmt: skip
+
+
+def normalization_tools(vocab: list[dict], items: list[dict], names: dict[str, str]) -> Table | None:
+    """What normalization meets per tool (vocab.csv, items-run<i>.csv): the distinct identities its mapped names
+    stand for, the distinct spellings behind them and their ratio, then its items and the share of them that rest on
+    a family added to the registry. The last row counts over all tools: an identity once, and a spelling once per
+    identity."""
+    spelled = spellings_by_tool(vocab)
+    if not spelled or not items:
         return None
     by_tool: dict[str, list[dict]] = defaultdict(list)
-    for r in schema:
+    for r in items:
         by_tool[r["tool"]].append(r)
-    rows = []
-    for tool in _order(by_tool, names):
-        rs = by_tool[tool]
-        checked = [r for r in rs if r.get("schema")]
-        kinds: dict[str, int] = defaultdict(int)
-        for r in checked:
-            for item in (r.get("error_kinds") or "").split(";"):
-                if "=" in item:
-                    k, n = item.rsplit("=", 1)
-                    kinds[k] += _int(n)
-        top = sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))[:2]
-        if not checked:
-            errors = DASH
-        elif not top:
-            errors = "none"
-        else:
-            parts = [_error_kind(k, n) for k, n in top]
-            errors = Tex(", ".join(parts), ", ".join(p.plain for p in parts))
-        versions = ", ".join(sorted({f"{r.get('bom_format')} {r.get('spec_version')}" for r in rs}))
-        rows.append([_badge(names.get(tool, tool)), versions, _count(len(rs)),
-                     _ratio(sum(_true(r["valid"]) for r in checked), len(checked)), errors])  # fmt: skip
-    header = ["Tool", "Format", "CBOMs", "Valid", "Most frequent schema errors"]
-    return Table(f"{CONTENT.slug}_conformance", ["schema-run<i>.csv"], "llrrX", header, rows)
+
+    def row(label, idents: dict[str, set[str]], rs: list[dict]) -> list:
+        spellings = sum(len(raws) for raws in idents.values())
+        off = sum(_false(r.get("registry")) for r in rs)
+        return [label, _count(len(idents)) if idents else DASH, _count(spellings) if idents else DASH,
+                _number(spellings / len(idents), 2) if idents else DASH,
+                _count(len(rs)) if rs else DASH, _ratio(off, len(rs))]  # fmt: skip
+
+    rows: list = [row(_badge(names.get(t, t)), spelled.get(t, {}), by_tool.get(t, []))
+                  for t in _order(set(spelled) | set(by_tool), names)]  # fmt: skip
+    across: dict[str, set[str]] = defaultdict(set)
+    for idents in spelled.values():
+        for ident, raws in idents.items():
+            across[ident] |= raws
+    rows += [MIDRULE, row("all", across, items)]
+    return Table(f"{NORMALIZATION.slug}_tools", ["vocab.csv", "items-run<i>.csv"], "lrrrrc",
+                 ["Tool", "Identities", "Spellings", "Per identity", "Items", "Off registry"], rows)  # fmt: skip
 
 
-# ----- Normalization -----
+# ----- Normalization: the ladder as a chart -----
+
+# The levels in the paper's words, as the legend names them.
+LADDER_LEGEND = {"L0": "identical names", "L1": "case and separators", "L2": "standard names and aliases",
+                 "L3": "composite names", "L4": "tool-specific readers"}  # fmt: skip
+# One fill per level, as HTML colors: what is there verbatim in a light gray, what each further level adds in the
+# colors of the rainbow, in its order (red, yellow, green, blue). The red is darker and the green lighter than their
+# neighbors in the rainbow, so that the two also differ for a reader with a red-green deficiency: every pair of the
+# five is 9 or more apart in OKLab under the common color-vision deficiencies and 18 or more with full color vision.
+# In grayscale print every pair is 12 or more L* apart.
+LADDER_FILLS = ["EDEDED", "DC5460", "F6C445", "62BE8E", "2E5A9E"]
+# A chart's text: the paper's own font at the size of its tables and captions.
+CHART_FONT = r"\small"
+CHART_TICKS = tuple(i / 10 for i in range(11))  # labeled, each with a grid line
+CHART_MINOR_TICKS = tuple(i / 20 for i in range(1, 20, 2))  # short marks halfway between them
+LADDER_AXIS = "Share of confirmed items"
 
 
-GAP_LABELS = {"missing-family": "missing family", "generic-marker": "generic marker"}  # registry-run<i>.csv `gap`
+@dataclass
+class Figure:
+    """A chart as a TikZ picture of exactly the text width (the file is `fig_<name>.tex`), drawn in pt: `lines` are
+    the picture's commands, `height` its height in pt."""
+
+    name: str
+    sources: list[str]
+    height: float
+    lines: list[str]
+    font: str = ""  # the font of every text in the picture, the surroundings' when empty
+
+    def render(self, experiment: str) -> str:
+        comment = [
+            f"% fig_{self.name}.tex from {experiment} ({', '.join(self.sources)}), written by `analysis report`: "
+            "do not edit, rerun it.",
+            f"% A TikZ picture of {TEXTWIDTH_PT:.0f} pt by {self.height:.0f} pt, to be input unscaled: the figure "
+            "environment, its caption and its label sit in the paper (svjour3 smallextended, \\small). It needs tikz, "
+            "siunitx and the paper's \\tool macro.",
+        ]
+        picture = [
+            r"\begin{tikzpicture}[x=1pt,y=1pt,inner sep=0pt,outer sep=0pt,line cap=butt,line join=miter,"
+            rf"every node/.style={{font={self.font}}}]",
+            rf"	\useasboundingbox (0,0) rectangle ({TEXTWIDTH_PT:.0f},{_pt(self.height)});",
+            *("\t" + line for line in self.lines),
+            r"\end{tikzpicture}",
+        ]
+        return "\n".join(comment + picture) + "\n"
 
 
-def registry(rows_in: list[dict]) -> Table | None:
-    """The families added to the CycloneDX registry (registry-run<i>.csv), grouped by the kind of gap, each with the
-    items, repositories and tools of the experiment that rest on it and the reason it is an addition."""
-    additions = [r for r in rows_in if r["kind"] == "addition"]
-    if not additions:
+def _pt(v: float) -> str:
+    """A length in pt with two decimals at most, without trailing zeros."""
+    return f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+@dataclass
+class Bar:
+    """One bar of a chart: its label left of the axis, where each of its segments ends on the axis (one end per fill,
+    never decreasing: a segment without width is not drawn), the cell of the column at the right edge, what is
+    printed behind the bar (nothing when empty), and whether it is the summary bar, which a dashed line sets off from
+    the bars above. The cell at the right edge is the bar's base, a count in parentheses."""
+
+    label: str
+    ends: list[float]
+    count: str
+    behind: str = ""
+    summary: bool = False
+
+
+def _ink(fill: str) -> str:
+    """The text color that reads on a fill (an HTML color): white or black, whichever has the higher contrast."""
+    channels = [int(fill[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "white" if 1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05 else "black"
+
+
+def _bar_chart(name: str, sources: list[str], bars: list[Bar], legend: list[str], fills: list[str],
+               axis: str, beside: list[Bar] = (), legend_title: str = "") -> Figure:  # fmt: skip
+    """Horizontal stacked bars on an axis from 0 to 1, the look of every chart: a legend centered above the bars with
+    a swatch per fill (no legend without entries), every segment and swatch with a black edge, a left and a lower
+    axis line and a light grid behind the bars, with a labeled tick at every tenth and a short one halfway, so that a
+    segment's ends can be read off the axis. Each bar's count stands at the right edge, without a title. The text is
+    set in the paper's font at the size of its tables. `beside`: the bars of a chart the paper sets above or below
+    this one, whose labels and counts make room here too, so the axes of the two start and end at the same place.
+    With a `legend_title` the legend is one strip instead: the title, then the swatches side by side in the order of
+    the fills, each with its entry inside it in the color that reads on the fill, as a scale of an ordered quantity
+    is read."""
+    bar_h, pitch, gap_all, swatch_w, swatch_h, edge = 5.8, 9.6, 5.0, 10.0, 5.4, 0.5
+
+    def ink(i: int) -> str:
+        """The option that sets a text on fill `i` in white, nothing where black reads better."""
+        return ",text=white" if _ink(fills[i]) == "white" else ""
+
+    label_w = max(_width(bar.label) for bar in [*bars, *beside])
+    x0 = label_w + 7.0  # the left axis line, where the bars start
+    column_w = max(_width(bar.count) for bar in [*bars, *beside])  # the counts at the right edge
+    behind = _glyphs("0.00") + 5.0 if any(bar.behind for bar in bars) else 0.0  # room for the print behind a bar
+    x1 = TEXTWIDTH_PT - column_w - 6.0 - behind  # where a share of 1 ends
+    scale = x1 - x0
+    # The legend, centered above the bars with its entries in columns: as many columns as fit the width.
+    widths = [swatch_w + 3.5 + _glyphs(text) * GLYPH_MARGIN for text in legend]
+    columns, columns_w = 0, []
+    for columns in range(len(legend), 0, -1):
+        columns_w = [max(widths[c::columns]) for c in range(columns)]
+        if sum(columns_w) + 14.0 * (columns - 1) <= TEXTWIDTH_PT:
+            break
+    left = (TEXTWIDTH_PT - sum(columns_w) - 14.0 * (columns - 1)) / 2
+    starts = [left + sum(columns_w[:c]) + 14.0 * c for c in range(columns)]
+    entries = [(starts[i % columns], i // columns, i, text) for i, text in enumerate(legend)]
+    legend_h = (entries[-1][1] + 1) * 9.6 + 3.0 if entries else 0.0  # with the space below it
+    cell_w, cell_h = 11.0, 8.2  # a swatch of the strip, high enough for the digit inside it
+    if legend_title:
+        entries, legend_h = [], 1.8 + cell_h + 5.4
+    axis_h = 20.5  # the ticks, their labels and the axis label below the bars
+    plot_h = len(bars) * pitch + (gap_all if any(bar.summary for bar in bars) else 0.0) + 3.0
+    height = legend_h + plot_h + axis_h
+    top, floor = height - legend_h, axis_h  # the upper edge of the plot and its lower axis line
+
+    def box(i: int, xa: float, ya: float, xb: float, yb: float) -> str:
+        """A filled rectangle with a black edge, the look of every bar segment and legend swatch."""
+        return (rf"\filldraw[fill=bar{i},draw=black,line width={edge}pt] ({_pt(xa)},{_pt(ya)}) rectangle "
+                rf"({_pt(xb)},{_pt(yb)});")  # fmt: skip
+
+    out = [rf"\definecolor{{bar{i}}}{{HTML}}{{{fill}}}" for i, fill in enumerate(fills)]
+    for x, r, i, text in entries:
+        y = height - r * 9.6 - 7.0  # the baseline of the row
+        out.append(box(i, x, y - 0.2, x + swatch_w, y - 0.2 + swatch_h))
+        out.append(rf"\node[anchor=base west] at ({_pt(x + swatch_w + 3.5)},{_pt(y)}) {{{_tex(text)}}};")
+    if legend_title:
+        title_w = _glyphs(legend_title) * GLYPH_MARGIN
+        x = (TEXTWIDTH_PT - title_w - 6.0 - cell_w * len(legend)) / 2
+        y = height - 1.8 - cell_h / 2 - 2.6  # the baseline that centers a line of text on the strip
+        out.append(rf"\node[anchor=base west] at ({_pt(x)},{_pt(y)}) {{{_tex(legend_title)}}};")
+        for i, text in enumerate(legend):
+            xa = x + title_w + 6.0 + i * cell_w
+            out.append(box(i, xa, y + 2.6 - cell_h / 2, xa + cell_w, y + 2.6 + cell_h / 2))
+            out.append(rf"\node[anchor=base{ink(i)}] at ({_pt(xa + cell_w / 2)},{_pt(y)}) {{{_tex(text)}}};")
+    for tick in CHART_TICKS:  # the grid behind the bars, the ticks and their labels below them
+        x = x0 + tick * scale
+        if tick:
+            out.append(rf"\draw[black!13,line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(top)});")
+        out.append(rf"\draw[line width=0.5pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 2.5)});")
+        out.append(rf"\node[anchor=base] at ({_pt(x)},{_pt(floor - 9.8)}) {{{fixed(tick, 1)}}};")
+    for tick in CHART_MINOR_TICKS:
+        x = x0 + tick * scale
+        out.append(rf"\draw[line width=0.4pt] ({_pt(x)},{_pt(floor)}) -- ({_pt(x)},{_pt(floor - 1.5)});")
+    out.append(rf"\node[anchor=base] at ({_pt(x0 + scale / 2)},2.0) {{{_tex(axis)}}};")
+    y = top - 1.5
+    for bar in bars:
+        if bar.summary:  # a little space and a dashed line set the summary bar off
+            start = x0 - 5.5 - _width(bar.label)  # from where its label begins to the counts at the right edge
+            out.append(rf"\draw[line width=0.4pt,dash pattern=on 2pt off 1.5pt] ({_pt(start)},{_pt(y - gap_all / 2)}) "
+                       rf"-- ({_pt(TEXTWIDTH_PT)},{_pt(y - gap_all / 2)});")  # fmt: skip
+            y -= gap_all
+        low, high, mid = y - (pitch + bar_h) / 2, y - (pitch - bar_h) / 2, y - pitch / 2
+        base = mid - 2.6  # the baseline that centers a line of text on the bar
+        out.append(rf"\draw[line width=0.5pt] ({_pt(x0)},{_pt(mid)}) -- ({_pt(x0 - 2.5)},{_pt(mid)});")
+        gap = 4.0 if r"\tool{" in bar.label else 5.5  # a badge has its own margin
+        out.append(rf"\node[anchor=base east] at ({_pt(x0 - gap)},{_pt(base)}) {{{_tex(bar.label)}}};")
+        reached = 0.0
+        for i, end in enumerate(bar.ends):
+            if end > reached:
+                out.append(box(i, x0 + reached * scale, low, x0 + end * scale, high))
+                reached = end
+        out.append(rf"\node[anchor=base east] at ({_pt(TEXTWIDTH_PT)},{_pt(base)}) {{{_tex(bar.count)}}};")
+        if bar.behind:  # on white where it stands on a grid line
+            out.append(rf"\node[anchor=base west,fill=white,inner xsep=1.5pt,inner ysep=0.6pt] at "
+                       rf"({_pt(x0 + reached * scale + 2.0)},{_pt(base)}) {{{_tex(bar.behind)}}};")  # fmt: skip
+        y -= pitch
+    corner = f"({_pt(x0)},{_pt(floor)})"  # the two axis lines, over the bars' edges
+    out.append(rf"\draw[line width=0.6pt] ({_pt(x0)},{_pt(top)}) -- {corner} -- ({_pt(x1)},{_pt(floor)});")
+    return Figure(name, sources, height, out, CHART_FONT)
+
+
+def _in_parentheses(count) -> Tex:
+    """A bar's base at the right edge of a chart: the count in parentheses."""
+    cell = _count(count)
+    return Tex(f"({cell})", f"({cell.plain})")
+
+
+def _summary_label(text: str) -> Tex:
+    """The label of a chart's summary bar, in bold."""
+    return Tex(r"\textbf{" + _tex(text) + "}", text, _glyphs(text) * 1.08)
+
+
+def ladder_chart(levels: list[dict], names: dict[str, str]) -> Figure | None:
+    """The agreement ladder as a chart (levels-run<i>.csv, algorithm), the numbers of the ladder table: one bar per
+    tool in the order of the tables, under its name in the paper's badge, and one for all tools. A bar's first
+    segment is the share of the tool's items that another voter group also reports at the first level, each further
+    segment what the next level adds (a level only adds matches), so the bar ends at the share of the last level,
+    which is printed behind it. The count in parentheses at the right gives the items the shares are of."""
+    rows_in = [r for r in levels if r.get("dimension", "algorithm") == "algorithm"]
+    by = {(r["tool"], r["level"]): _float(r.get("share")) for r in rows_in}
+    counted = {(r["tool"], r["level"]): r.get("items") for r in rows_in}
+    lvls = [lv for lv in LEVEL_ORDER if any(level == lv for _, level in by)]
+    tools = [t for t in _order({r["tool"] for r in rows_in if r["tool"] != "all"}, names)
+             if all(by.get((t, lv)) is not None for lv in lvls)]  # fmt: skip
+    if not tools or len(lvls) != len(LADDER_FILLS):
         return None
-    present = {r["gap"] or "" for r in additions}
-    gaps = [g for g in GAP_TEXT if g in present] + sorted(present - set(GAP_TEXT))
-    rows: list = []
-    for gap in gaps:
-        rows.append(Sub(GAP_LABELS.get(gap, gap) or "other"))
-        for r in sorted(
-            (r for r in additions if (r["gap"] or "") == gap), key=lambda r: (-_int(r["count"]), r["name"])
-        ):
-            tools = [t for t in (r.get("tools") or "").split(";") if t]
-            rows.append([r["name"], _count(r["count"]), _count(r["repos"]), _count(len(tools)),
-                         _prose((r.get("note") or "").replace("; ", ", "))])  # fmt: skip
-    return Table(f"{NORMALIZATION.slug}_registry", ["registry-run<i>.csv"], "lrrrX",
-                 ["Family", "Items", "Repos", "Tools", "Reason"], rows)  # fmt: skip
+
+    def bar(label: str, tool: str, summary: bool = False) -> Bar:
+        ends, reached = [], 0.0
+        for lv in lvls:
+            reached = max(by[(tool, lv)], reached)
+            ends.append(reached)
+        return Bar(label, ends, _in_parentheses(counted.get((tool, lvls[0]))), _share(by[(tool, lvls[-1])]), summary)
+
+    bars = [bar(_badge(names.get(t, t)), t) for t in tools]
+    if all(by.get(("all", lv)) is not None for lv in lvls):
+        bars.append(bar(_summary_label("all tools"), "all", summary=True))
+    legend = [f"{lv}: {LADDER_LEGEND[lv]}" for lv in lvls]
+    return _bar_chart(f"{NORMALIZATION.slug}_ladder", ["levels-run<i>.csv"], bars, legend, LADDER_FILLS, LADDER_AXIS)
 
 
 # ----- Agreement -----
@@ -665,7 +1031,7 @@ def ladder(levels: list[dict], names: dict[str, str]) -> Table | None:
         rows += [MIDRULE, row("all tools", "all")]
     gain = Tex(rf"{lvls[0]}$\to${lvls[-1]}", pt=_glyphs(lvls[0] + lvls[-1]) + 8.0)  # the arrow is 8 pt
     header = ["Tool", "Items", *lvls, gain]
-    return Table(f"{AGREEMENT.slug}_ladder", ["levels-run<i>.csv"], "l" + "r" * (len(header) - 1), header, rows)
+    return Table(f"{AGREEMENT.slug}_ladder", ["levels-run<i>.csv"], "lr" + "c" * (len(header) - 2), header, rows)
 
 
 # matchlevels-run<i>.csv holds the exact matcher's rows, the only matcher of the paper's tables;
@@ -680,20 +1046,124 @@ def _by_level(match: list[dict]) -> list[dict]:
     return sorted(match, key=lambda r: order.get(r["level"], len(order)))
 
 
+# The bars count algorithms, and the axis names the one CycloneDX asset type they come from.
+SUPPORT_AXIS = Tex(
+    r"Share of algorithms (cryptographic asset type \texttt{algorithm})",
+    "Share of algorithms (cryptographic asset type algorithm)",
+)
+
+
+def _ran(runs: list[dict], run: int) -> dict[str, set[str]]:
+    """Per language the tools that ran on its repositories (runs.csv): every tool with a scan there that is not
+    recorded as unsupported, whatever the scan's outcome."""
+    ran: dict[str, set[str]] = defaultdict(set)
+    for r in runs:
+        if _int(r.get("run")) == run and (r.get("variant") or "original") == "original":
+            if r.get("status") != "unsupported":
+                ran[_language(r.get("language") or "")].add(r["tool"])
+    return ran
+
+
+def _support(groups: list[dict], runs: list[dict], run: int) -> list[tuple[str, int, dict[int, int]]]:
+    """Per paper language and then for all of them (`all`): the tools that ran on its repositories and its algorithms
+    at the scoring level by the number of tools that report them, {tools: algorithms} (groups-exact-run<i>.csv,
+    runs.csv). A language without an algorithm has no row."""
+    ran = _ran(runs, run)
+    by_lang = {label: support_by_tools(rows) for label, rows in support_by_language(groups)}
+    langs = _paper_languages(label for label in by_lang if label != "all")
+    out = [(lang, len(ran.get(lang, ())), by_lang[lang.lower()]) for lang in langs]
+    if by_lang.get("all"):
+        out.append(("all", len(set().union(*ran.values())) if ran else 0, by_lang["all"]))
+    return [row for row in out if row[2]]
+
+
+# The fills of the support chart, one per number of tools: from a light yellow over orange, red and purple to a dark
+# indigo, as a temperature scale runs. Every step has its own hue and is 11 L* darker than the one before (96 for
+# one tool, 17 for eight), so that the order also reads in grayscale print.
+SUPPORT_RAMP = ["FDF4CA", "F7CF7F", "FAA251", "F66F51", "DA446C", "A13781", "5C3079", "1B255C"]
+SUPPORT_SCALE = "Number of tools that report the algorithm"
+
+
+def _ramp(steps: int) -> list[str]:
+    """`steps` fills from the lightest to the darkest of `SUPPORT_RAMP`: the ramp itself when it has as many, else
+    colors mixed between its neighbors at even distances."""
+    if steps == len(SUPPORT_RAMP):
+        return list(SUPPORT_RAMP)
+    rgb = [[int(c[i : i + 2], 16) for i in (0, 2, 4)] for c in SUPPORT_RAMP]
+    fills = []
+    for step in range(steps):
+        at = step * (len(rgb) - 1) / max(steps - 1, 1)
+        k = min(int(at), len(rgb) - 2)
+        fills.append("".join(f"{round(a + (b - a) * (at - k)):02X}" for a, b in zip(rgb[k], rgb[k + 1], strict=True)))
+    return fills
+
+
+def _support_bars(groups: list[dict], runs: list[dict], run: int) -> tuple[list[Bar], int]:
+    """The support chart's bars and the largest number of tools among them: per paper language and for all, the
+    algorithms that exactly 1, 2, 3 ... tools report, one segment each, up to the tools that ran on a language."""
+    rows = _support(groups, runs, run)
+    steps = max([len(tools) for tools in _ran(runs, run).values()] + [k for *_, by in rows for k in by], default=0)
+    bars = []
+    for label, tools, by in rows:
+        n = sum(by.values())
+        ends = [sum(c for k, c in by.items() if k <= step) / n for step in range(1, steps + 1)]
+        text = _summary_label(label) if label == "all" else f"{label} ({tools} tool{'s' if tools != 1 else ''})"
+        bars.append(Bar(text, ends, _in_parentheses(n), summary=label == "all"))
+    return bars, steps
+
+
+def support_chart(groups: list[dict], runs: list[dict], match: list[dict] = (), run: int = 1) -> Figure | None:
+    """The algorithms by the number of tools that report them, as a chart (groups-exact-run<i>.csv at the scoring
+    level, runs.csv): one bar per paper language, labeled with the tools that ran on it, and one for all languages.
+    A bar is all of the language's algorithms, with one segment per number of tools: those exactly 1, 2, 3 ... tools
+    report, up to the tools that ran on the language. The fill gets darker with the number of tools and means the
+    same in every bar, so a language's bar ends at the shade of its number of tools. The legend is the scale of the
+    fills, and the count in parentheses at the right gives the algorithms. Its axis starts and ends where the details
+    chart's does (`match`, matchlevels-run<i>.csv), since the paper sets the two one above the other."""
+    bars, steps = _support_bars(groups, runs, run)
+    if not bars:
+        return None
+    return _bar_chart(f"{AGREEMENT.slug}_support", ["groups-exact-run<i>.csv", "runs.csv"], bars,
+                      [str(step) for step in range(1, steps + 1)], _ramp(steps), SUPPORT_AXIS, _details_bars(match),
+                      SUPPORT_SCALE)  # fmt: skip
+
+
+CONFIRMED = Tex(r"confirmed [95\,\% CI]", "confirmed [95 % CI]")  # a rate with its bootstrap interval, under a group
+
+
+def agreement_tools(scores: list[dict], names: dict[str, str]) -> Table | None:
+    """Agreement per tool, in one table (score-run<i>.csv): the repositories in which it reports algorithms, its
+    algorithm items with the confirmation rate and the majority coverage, and its call sites with their confirmation
+    rate. Each rate is the mean of the per-repository rates, with its bootstrap interval. The repositories are those
+    of the algorithm items: a tool can report an algorithm without a call site, so its call sites may come from fewer
+    (score-run<i>.csv has their number, `repos` of the location). In the one order of every table: the paper makes no
+    ranking claim from them. The rates and the coverage are centered, since their cells have one length, and the
+    counts are set flush right."""
+    by = {(r["dimension"], r["tool"]): r for r in scores}
+    tools = _order({tool for dim, tool in by if dim == "algorithm"}, names)
+    if not tools:
+        return None
+
+    def cells(row: dict | None, *columns: str) -> list:
+        if not row:
+            return [DASH] * (2 + len(columns))
+        return [_count(row["items"]), _interval(row.get("rate"), row.get("ci_low"), row.get("ci_high")),
+                *(_share(row.get(c)) for c in columns)]  # fmt: skip
+
+    rows = [[_badge(names.get(t, t)), _count(by[("algorithm", t)].get("repos")),
+             *cells(by[("algorithm", t)], "coverage"), *cells(by.get(("location", t)))] for t in tools]  # fmt: skip
+    header = ["Tool", "Repos.", "count", CONFIRMED, "coverage", "count", CONFIRMED]
+    return Table(f"{AGREEMENT.slug}_tools", ["score-run<i>.csv"], "lrrccrc", header, rows,
+                 [(3, 5, "Algorithm items"), (6, 7, "Call sites")], scaled=True)  # fmt: skip
+
+
 def _k_cells(r: dict) -> list:
     return [r["level"], _count(r["items"]), *(_ratio(r[c], r["items"]) for c in ("k1", "k2", "k3", "k4plus"))]
 
 
-def kdist(match: list[dict]) -> Table | None:
-    """Items by the number of voter groups that report them (matchlevels-run<i>.csv), per level."""
-    if not match:
-        return None
-    rows = [_k_cells(r) for r in _by_level(match)]
-    return Table(f"{AGREEMENT.slug}_k", ["matchlevels-run<i>.csv"], "lrrrrr", ["Level", "Items", *K_HEADER], rows)
-
-
 def kdist_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
-    """The same with RaQuN's rows below the exact matcher's (matchlevels-raqun-run<i>.csv)."""
+    """Items by the number of voter groups that report them, per level, with RaQuN's rows below the exact matcher's
+    (matchlevels-run<i>.csv, matchlevels-raqun-run<i>.csv)."""
     if not match or not raqun:
         return None
     rows: list = []
@@ -701,7 +1171,7 @@ def kdist_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
         if rows:
             rows.append(MIDRULE)
         rows += [[MATCHERS[matcher] if i == 0 else "", *_k_cells(r)] for i, r in enumerate(_by_level(rs))]
-    return Table(f"{AGREEMENT.slug}_k_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"], "llrrrrr",
+    return Table(f"{AGREEMENT.slug}_k_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"], "llrcccc",
                  ["Matcher", "Level", "Items", *K_HEADER], rows)  # fmt: skip
 
 
@@ -710,48 +1180,61 @@ def _top(match: list[dict]) -> dict | None:
     return next((r for r in match if r["level"] == LEVEL_ORDER[-1]), None)
 
 
+def _dimension_label(d: str) -> str:
+    """A dimension as the paper names it: the location is the call site."""
+    return "call site" if d == "location" else d.replace("_", " ")
+
+
 def _dimension_cells(row: dict, d: str) -> list:
     groups = _int(row.get(f"{d}_groups"))
     return [_count(groups), _share(row.get(f"{d}_agree"))] if groups else [DASH, DASH]
 
 
-def dimensions(match: list[dict]) -> Table | None:
-    """Agreement per dimension at the top level (matchlevels-run<i>.csv): the groups where at least two voter groups
-    give the value, and the share where all of them give the same (for the location: all point at one call site)."""
+# One fill for every bar: a medium gray that is in no other chart, since a bar here is no class of theirs. In
+# grayscale it lies between the two darkest fills of the support chart, which the paper sets above this one.
+DETAILS_FILLS = ["808080"]
+DETAILS_AXIS = "Share of algorithms on which the tools agree"
+
+
+def _details_bars(match: list[dict]) -> list[Bar]:
+    """One bar per parameter of an algorithm with compared groups, in the order of `MATCH_DIMS`: the share where all
+    tools agree. The call site is not a parameter and has no bar."""
     row = _top(match)
     if row is None:
+        return []
+    bars = []
+    for d in PARAMETER_DIMS:
+        if groups := _int(row.get(f"{d}_groups")):
+            share = _float(row.get(f"{d}_agree")) or 0.0
+            bars.append(Bar(_dimension_label(d), [share], _in_parentheses(groups)))
+    return bars
+
+
+def details_chart(match: list[dict], groups: list[dict] = (), runs: list[dict] = (), run: int = 1) -> Figure | None:
+    """Agreement per parameter as a chart (matchlevels-run<i>.csv at the top level): one bar per
+    parameter of an algorithm (key size, mode, padding, curve, digest), as long as the share of the algorithms on
+    which all tools that give the value agree. The count in parentheses at the right gives the algorithms compared,
+    those where at least two tools give the value. Without a legend, since every bar shows the same share. Its axis
+    starts and ends where the support chart's does (`groups`, `runs`), since the paper sets the two one above the
+    other."""
+    bars = _details_bars(match)
+    if not bars:
         return None
-    rows = [[d.replace("_", " "), *_dimension_cells(row, d)] for d in MATCH_DIMS]
-    return Table(f"{AGREEMENT.slug}_dimensions", ["matchlevels-run<i>.csv"], "lrr", ["Dimension", "Groups", "Agree"],
-                 rows)  # fmt: skip
+    return _bar_chart(f"{AGREEMENT.slug}_details", ["matchlevels-run<i>.csv"], bars, [], DETAILS_FILLS, DETAILS_AXIS,
+                      _support_bars(groups, runs, run)[0])  # fmt: skip
 
 
 def dimensions_raqun(match: list[dict], raqun: list[dict]) -> Table | None:
-    """The same with RaQuN's groups next to the exact matcher's (matchlevels-raqun-run<i>.csv)."""
+    """Agreement per dimension at the top level, RaQuN's groups next to the exact matcher's (matchlevels-run<i>.csv,
+    matchlevels-raqun-run<i>.csv): the groups where at least two voter groups give the value, and the share where
+    all of them give the same (for the location: all point at one call site)."""
     tops = [_top(match), _top(raqun)]
     if None in tops:
         return None
-    rows = [[d.replace("_", " "), *(c for row in tops for c in _dimension_cells(row, d))] for d in MATCH_DIMS]
-    groups = [(2 + 2 * i, 3 + 2 * i, name) for i, name in enumerate(MATCHERS.values())]
+    rows = [[_dimension_label(d), *(c for row in tops for c in _dimension_cells(row, d))] for d in MATCH_DIMS]
+    groups = [(2 + 2 * i, 3 + 2 * i, name[:1].upper() + name[1:]) for i, name in enumerate(MATCHERS.values())]
     return Table(f"{AGREEMENT.slug}_dimensions_raqun", ["matchlevels-run<i>.csv", "matchlevels-raqun-run<i>.csv"],
-                 "lrrrr", ["Dimension", *["Groups", "Agree"] * 2], rows, groups)  # fmt: skip
-
-
-def rates(scores: list[dict], names: dict[str, str]) -> list[Table]:
-    """The per-tool rates (score-run<i>.csv), one table per dimension: the repositories and items, the confirmation
-    rate (the mean of the per-repository rates) with its bootstrap interval, exclusivity and majority coverage. In
-    the one order of every table: the paper makes no ranking claim from them."""
-    tables = []
-    for dim in dict.fromkeys(r["dimension"] for r in scores):
-        by = {r["tool"]: r for r in scores if r["dimension"] == dim}
-        rows = [[_badge(names.get(t, t)), _count(by[t].get("repos")), _count(by[t]["items"]),
-                 _interval(by[t].get("rate"), by[t].get("ci_low"), by[t].get("ci_high")),
-                 _share(by[t].get("exclusivity")), _share(by[t].get("coverage"))]
-                for t in _order(by, names)]  # fmt: skip
-        header = ["Tool", "Repos", "Items", Tex(r"Confirmation [95\,\% CI]", "Confirmation [95 % CI]"),
-                  "Exclusivity", "Coverage"]  # fmt: skip
-        tables.append(Table(f"{AGREEMENT.slug}_rates_{dim}", ["score-run<i>.csv"], "lrrlrr", header, rows))
-    return tables
+                 "lrcrc", ["Dimension", *["groups", "agree"] * 2], rows, groups)  # fmt: skip
 
 
 # ----- Detection -----
@@ -785,7 +1268,7 @@ def detection(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     header = ["Tool", "Language", "Calls", Tex(r"Recall [95\,\% CI]", "Recall [95 % CI]"), "Precision",
               Tex(r"F1 [95\,\% CI]", "F1 [95 % CI]")]  # fmt: skip
-    return Table(f"{DETECTION.slug}_scores", ["mutation-scores.csv"], "llrlrl", header,
+    return Table(f"{DETECTION.lower()}_scores", ["mutation-scores.csv"], "llrccc", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip
 
 
@@ -803,14 +1286,14 @@ def styles(scores: list[dict], names: dict[str, str]) -> Table | None:
             for t in _order({s["tool"] for s in rows_in}, names)]  # fmt: skip
     header = ["Tool", *[STYLES[st] for _ in langs for st in shown]]
     groups = [(2 + i * len(shown), 1 + (i + 1) * len(shown), lang) for i, lang in enumerate(langs)]
-    return Table(f"{DETECTION.slug}_styles", ["mutation-scores.csv"], "l" + "r" * (len(header) - 1), header, rows,
+    return Table(f"{DETECTION.lower()}_styles", ["mutation-scores.csv"], "l" + "c" * (len(header) - 1), header, rows,
                  groups)  # fmt: skip
 
 
 def offedit(scores: list[dict], names: dict[str, str]) -> Table | None:
     """Changes off the edit (mutation-scores.csv, all styles), per tool and language: the judged mutants, those whose
-    report has something new outside the inserted lines and their share, and the median new units and sites among
-    them."""
+    report has something new outside the inserted lines and their share, and the median new identities and sites
+    among them."""
     rows_in = [s for s in scores if s.get("style") == "all" and s.get("offedit_share") not in (None, "")]
     if not rows_in:
         return None
@@ -820,9 +1303,9 @@ def offedit(scores: list[dict], names: dict[str, str]) -> Table | None:
                 _share(s.get("offedit_share")), _number(s.get("extra_units_median")),
                 _number(s.get("extra_sites_median"))]  # fmt: skip
 
-    header = ["Tool", "Language", "Mutants", _head("With", "changes"), "Share", _head("Extra", "units"),
+    header = ["Tool", "Language", "Mutants", _head("With", "changes"), "Share", _head("Extra", "identities"),
               _head("Extra", "sites")]  # fmt: skip
-    return Table(f"{DETECTION.slug}_offedit", ["mutation-scores.csv"], "llrrrrr", header,
+    return Table(f"{DETECTION.lower()}_offedit", ["mutation-scores.csv"], "llrrcrr", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip
 
 
@@ -846,21 +1329,25 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
     match, raqun = rows("matchlevels-run{i}.csv"), rows("matchlevels-raqun-run{i}.csv")
     mscores = rows("mutation-scores.csv")
     tables = [
-        candidates(rows("tools.csv")),
+        candidates(rows("tools.csv"), _spec(analysis_dir.parent.parent / CORPUS_EXPERIMENT / analysis_dir.name)),
         decoys(load_catalog("java").decoys),
         bar(rows("micro-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         corpus(_spec(analysis_dir)),
-        assets(rows("runs.csv"), names, run),
-        volume(rows("units-run{i}.csv"), rows("units-repo-run{i}.csv"), rows("traceability-run{i}.csv"), names),
+        overview(rows("runs.csv"), rows("units-run{i}.csv"), names, run),
         cost(rows("runtime.csv"), names),
-        conformance(rows("schema-run{i}.csv"), names),
-        registry(rows("registry-run{i}.csv")),
+        checks(
+            rows("schema-run{i}.csv"),
+            rows("sources-run{i}.csv"),
+            rows("units-run{i}.csv"),
+            rows("traceability-run{i}.csv"),
+            names,
+        ),
+        registry(rows("registry-run{i}.csv"), rows("items-run{i}.csv")),
+        normalization_tools(rows("vocab.csv"), rows("items-run{i}.csv"), names),
         ladder(rows("levels-run{i}.csv"), names),
-        kdist(match),
         kdist_raqun(match, raqun),
-        dimensions(match),
         dimensions_raqun(match, raqun),
-        *rates(rows("score-run{i}.csv"), names),
+        agreement_tools(rows("score-run{i}.csv"), names),
         detection(mscores, names),
         styles(mscores, names),
         offedit(mscores, names),
@@ -871,26 +1358,48 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
     return [t for t in tables if t is not None]
 
 
+def charts(analysis_dir: Path, *, run: int = 1) -> list[Figure]:
+    """Every chart the folder's CSVs have data for."""
+
+    def rows(name: str) -> list[dict]:
+        return read_csv(Path(analysis_dir) / name.format(i=run))
+
+    groups, runs, match = rows("groups-exact-run{i}.csv"), rows("runs.csv"), rows("matchlevels-run{i}.csv")
+    figures = [
+        ladder_chart(rows("levels-run{i}.csv"), _names(rows("tools.csv"))),
+        support_chart(groups, runs, match, run),
+        details_chart(match, groups, runs, run),
+    ]
+    for f in figures:
+        if f is not None:
+            f.sources = [s.replace("<i>", str(run)) for s in f.sources]
+    return [f for f in figures if f is not None]
+
+
 def write(analysis_dir: Path, *, run: int = 1) -> list[Table]:
-    """Write every table into `<analysis_dir>/latex/`, replacing the tables written before; returns them, so a caller
-    can warn about one wider than the text (`Table.width`)."""
+    """Write every table and the list of repositories into `<analysis_dir>/latex/`, replacing the files written
+    before; returns the tables, so a caller can warn about one wider than the text (`Table.width`)."""
     analysis_dir = Path(analysis_dir)
     out = analysis_dir / LATEX_DIR
     out.mkdir(exist_ok=True)
-    for old in out.glob("tab_*.tex"):
+    for old in [*out.glob("tab_*.tex"), *out.glob("fig_*.tex")]:
         old.unlink()
-    experiment = _spec(analysis_dir).get("name") or analysis_dir.parent.name
+    spec = _spec(analysis_dir)
+    experiment = spec.get("name") or analysis_dir.parent.name
     tables = build(analysis_dir, run=run)
-    for table in tables:
-        (out / f"tab_{table.name}.tex").write_text(table.render(experiment), encoding="utf-8")
+    for item in [*tables, repositories(spec)]:
+        if item is not None:
+            (out / f"tab_{item.name}.tex").write_text(item.render(experiment), encoding="utf-8")
+    for chart in charts(analysis_dir, run=run):
+        (out / f"fig_{chart.name}.tex").write_text(chart.render(experiment), encoding="utf-8")
     latex_values.write(analysis_dir, out, run=run)  # the key numbers as macros, next to the tables
     return tables
 
 
 def too_wide(tables: list[Table]) -> list[str]:
-    """A warning for each table whose estimated width is above the text width."""
+    """A warning for each table whose estimated width is above the text width, unless the paper scales it."""
     return [f"tab_{t.name}.tex is about {w:.0f} pt wide, above the {TEXTWIDTH_PT:.0f} pt text width"
-            for t in tables if (w := t.width()) > TEXTWIDTH_PT]  # fmt: skip
+            for t in tables if not t.scaled and (w := t.width()) > TEXTWIDTH_PT]  # fmt: skip
 
 
 if __name__ == "__main__":  # rebuild from an exported folder: python -m analysis.latex <exp>/_ANALYSIS [run]

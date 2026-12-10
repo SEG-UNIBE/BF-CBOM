@@ -147,3 +147,18 @@ def test_location_agreement_needs_every_located_tool_at_one_call_site():
 
     assert (row([10, 11, 40])["location_groups"], row([10, 11, 40])["location_agree"]) == (1, 0.0)
     assert (row([10, 11, 12])["location_groups"], row([10, 11, 12])["location_agree"]) == (1, 1.0)
+
+
+def test_items_are_counted_by_the_voter_groups_of_their_largest_group_with_four_or_more_together():
+    from analysis.tables import matchlevel_row
+
+    records = [_rec(i, t, "AES") for i, t in enumerate("abcde")]  # five tools, each a voter group of its own
+    records += [_rec(10 + i, t, "RSA") for i, t in enumerate("abcd")]
+    records += [_rec(20 + i, t, "HMAC") for i, t in enumerate("abc")]
+    records += [_rec(30, "a", "SHA-256"), _rec(31, "b", "SHA-256"), _rec(40, "a", "MD5", family="MD5")]
+    row = matchlevel_row("exact", "L3", 1, {"s": ExactMatcher(level="L3").match(records)})
+    assert (row["items"], row["k1"], row["k2"], row["k3"], row["k4plus"]) == (5, 1, 1, 1, 2)
+    assert row["share_k2plus"] == 4 / 5 and row["records"] == 15
+    paired = matchlevel_row("exact", "L3", 1, {"s": ExactMatcher(level="L3", voter_of={"b": "a"}).match(records)},
+                            voter_of={"b": "a"})  # fmt: skip
+    assert (paired["k1"], paired["k2"], paired["k3"], paired["k4plus"]) == (2, 1, 1, 1)  # a and b vote as one group

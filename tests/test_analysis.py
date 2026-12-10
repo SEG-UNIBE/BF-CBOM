@@ -94,6 +94,59 @@ def test_score_records_windows_location_free_records_and_extra_families():
     assert score.repo_extra == ["ChaCha"] and "hmac-sha256" in score.repo_missed
 
 
+def test_the_bar_exam_counts_a_report_only_on_the_lines_of_an_item_with_a_fitting_or_unknown_family():
+    """The rules of the bar exam on a hand-made ground truth. An item is found strictly by a record of its family on
+    its own lines, leniently also by a record of unknown family there. A reported place is correct on an item's line
+    with a fitting or unknown family, on a related line and on an accepted line; one line off, or another family on
+    an item's line, is a false place. A key generation is also found by a key record of its family on its lines."""
+    from analysis.groundtruth import KEY_TYPE, TruthAsset, TruthProject, score_records
+    from analysis.normalize import NormRecord
+
+    md5 = TruthAsset("md5", "MD5", frozenset({"MD5"}), (10,), {})
+    rsa = TruthAsset("rsa-keygen", "RSA", frozenset({"RSA"}), (20, 21), {}, keygen=True)
+    aes = TruthAsset("aes", "AES", frozenset({"AES"}), (25,), {})
+    project = TruthProject("p", "python", "app.py", (md5, rsa, aes), related={30: "the constant naming the hash"},
+                           accepted={40: frozenset({"SHA-2"})})  # fmt: skip
+
+    def rec(i, group, line, *, line_end=None, asset_type="algorithm", file="app.py"):
+        return NormRecord(f"t:{i}:0", "t", i, 0, name=f"n{i}", group=group, values={"asset_type": asset_type},
+                          file=file, line=line, line_end=line_end)  # fmt: skip
+
+    assert project.correct_at(10, frozenset({"MD5"})) and project.correct_at(10, frozenset())  # fitting, unknown
+    assert not project.correct_at(10, frozenset({"AES"})) and not project.correct_at(11, frozenset())
+    assert project.correct_at(30, frozenset({"AES"})) and project.correct_at(40, frozenset({"SHA-2"}))
+    assert not project.correct_at(40, frozenset({"MD5"}))
+
+    records = [
+        rec(0, "MD5", 10),  # the item's line and family: found strictly
+        rec(1, None, 21),  # unknown family on the key generation's line: found leniently
+        rec(2, "MD5", 8, line_end=9),  # a window ending one line above the item: a false place
+        rec(3, None, 11),  # unknown family where no item is: a false place
+        rec(4, "RSA", 25),  # another family on the AES item's line: a false place, and AES is not found
+        rec(5, "AES", 30),  # a related line: a correct place, whatever the family
+        rec(6, "SHA-2", 40),  # an accepted line with the accepted family
+        rec(7, "RSA", 50, asset_type=KEY_TYPE),  # a key record of the family, but not on the key generation's lines
+        rec(8, "AES", 25, file="other.py"),  # the item's line number in another file
+    ]
+    score = score_records(records, project, "t")
+    assert score.hits_strict == ["md5"] and score.hits_lenient == ["md5", "rsa-keygen"]
+    assert (score.sites, score.sites_in_file, score.sites_correct) == (8, 7, 4)
+    assert [f["line"] for f in score.false_sites] == [8, 11, 25] and score.false_sites[0]["line_end"] == 9
+    assert score.precision == 4 / 7 and score.recall_strict == 1 / 3 and score.recall_lenient == 2 / 3
+    assert score.f1 == pytest.approx(2 * (4 / 7) * (2 / 3) / (4 / 7 + 2 / 3))
+    assert set(score.hits_repo) == {"md5", "rsa-keygen", "aes"} and score.recall_repo == 1.0  # location ignored
+
+    on_lines = score_records([rec(0, "RSA", 20, asset_type=KEY_TYPE)], project, "t")
+    assert on_lines.hits_strict == ["rsa-keygen"]  # the key record on the key generation's lines counts
+    wrong_key = score_records(
+        [rec(0, "AES", 20, asset_type=KEY_TYPE), rec(1, "AES", 25, asset_type=KEY_TYPE)], project, "t"
+    )
+    assert wrong_key.hits_strict == [] and wrong_key.hits_lenient == []  # another family's key, and no key generation
+    nothing = score_records([], project, "t")
+    assert nothing.precision is None and nothing.f1 == 0.0 and nothing.recall_repo == 0.0
+    assert score_records(records, project, "other-tool").sites == 0  # another tool's records are not this tool's
+
+
 # ----- CSV tables -----
 
 SNAPSHOT = "bfcbom__micro-java@0123456789ab"
@@ -263,9 +316,10 @@ def test_report_command_writes_every_table_and_the_summary(tmp_path, monkeypatch
 
     assert style_issues(summary) == []  # one sentence per line, no semicolons, every collapsible captioned
     assert "RaQuN" not in summary and summary.count("raqun") == 1  # nor a line of it, but the setting `raqun=False`
+    assert "RQ4" not in summary and "mutant" not in summary.lower()  # nor of Detection: no mutants here
     tex = {p.name for p in (out / "latex").iterdir()}  # the paper's tables, from the same CSVs, named by question
-    assert {"tab_bar_exam_results.tex", "tab_content_volume.tex", "tab_agreement_ladder.tex",
-            "tab_agreement_k.tex"} <= tex  # fmt: skip
+    assert {"tab_bar_exam_results.tex", "tab_content_overview.tex", "tab_agreement_ladder.tex",
+            "tab_agreement_tools.tex", "fig_normalization_ladder.tex"} <= tex  # fmt: skip
     assert r"\toprule" in (out / "latex" / "tab_bar_exam_results.tex").read_text(encoding="utf-8")
     macros = (out / "latex" / "val_exp_tables.tex").read_text(encoding="utf-8")  # the key numbers, next to the tables
     stored = _read_csv(out / "runs.csv")
@@ -422,9 +476,9 @@ def test_an_ok_run_without_a_readable_cbom_is_unreadable_never_ok_and_empty(tmp_
     runs = {r["tool"]: r for r in _read_csv(out / "runs.csv")}
     assert runs["cipherradar"]["status"] == "unreadable" and runs["cbomkit"]["status"] == "ok"
     assert {u["tool"] for u in _read_csv(out / "units-run1.csv")} == {"cbomkit"}
-    assets = (out / "latex" / "tab_content_assets.tex").read_text(encoding="utf-8")
-    radar = next(line for line in assets.splitlines() if "CipherRadar" in line)
-    assert [c.strip() for c in radar.split("&")[1:4]] == ["0", "0", "1"]  # ok 0, empty 0, failed 1
+    overview = (out / "latex" / "tab_content_overview.tex").read_text(encoding="utf-8")
+    radar = next(line for line in overview.splitlines() if "CipherRadar" in line)
+    assert [c.strip() for c in radar.split("&")[1:3]] == ["0", "0"]  # no scan with a CBOM, so none of them empty
 
 
 def test_a_failed_report_keeps_the_earlier_one_and_bad_options_stop_before_anything_moves(
@@ -503,7 +557,8 @@ def test_report_with_raqun_adds_its_own_files_section_and_tables(tmp_path, monke
     assert positions == sorted(positions)  # a section of its own, after the questions
     assert "RaQuN" not in summary[: summary.index(f"## {RAQUN}")].replace("- [RaQuN cross-check]", "")
     k_raqun = (out / "latex" / "tab_agreement_k_raqun.tex").read_text(encoding="utf-8")
-    assert "RaQuN" in k_raqun and "RaQuN" not in (out / "latex" / "tab_agreement_k.tex").read_text(encoding="utf-8")
+    assert "RaQuN" in k_raqun
+    assert not any("RaQuN" in (out / "latex" / name).read_text(encoding="utf-8") for name in plain_tex)
 
 
 def test_raqun_is_refused_before_anything_runs_when_pyqun_is_missing(tmp_path, monkeypatch):
@@ -593,7 +648,7 @@ def test_repositories_section_links_pinned_commits_folds_by_language_or_lists_si
     )
     assert rows[1] == "|  |  | [golang-jwt/jwt](https://github.com/golang-jwt/jwt/tree/d4bd) |  |"  # sorted by name
     sized = _repositories({"repos": [{**repos[0], "size_kb": 2048}, {**repos[2], "size_kb": 512}, repos[1]]})
-    assert "| repository | language | size MB |" in sized
+    assert "| repository | language | size MiB |" in sized
     assert "| [jwtk/jjwt](https://github.com/jwtk/jjwt/tree/0df9) | Java | 0.5 |" in sized
     assert f"| [jpadilla/pyjwt](https://github.com/jpadilla/pyjwt/tree/{sha}) | Python | 2.0 |" in sized
     assert "| bfcbom/micro-go (fixture) | Go |  |" in sized
@@ -1003,6 +1058,24 @@ def test_runs_without_a_result_are_listed_by_tool_then_repository():
         "- `alpha` on `o/b` (original, run 1): error, `boom`",
         "- `zeta` on `o/a` (original, run 1): error, `boom`",
     ]
+    assert "1 of the 3 repositories have a result from every run on them." in lines  # o/c
+
+
+def test_the_repositories_section_states_the_draw_of_a_drawn_corpus():
+    from analysis.summary import _draw, _repositories
+
+    stats = {"searched": 53694, "requests": 0, "excluded": 4, "no_crypto": 481, "clone_failed": 0, "unresolved": 4,
+             "no_libraries": 315}  # fmt: skip
+    lines = _draw({"corpus_draw": {"stats": stats}}, 54)
+    assert lines[0] == "The draw of the corpus file went through 858 candidates and sampled 54 of them."
+    passed_over = ("It passed over 804: 481 without cryptography in the pre-filter, 315 that do not declare the "
+                   "snippets' libraries, 4 excluded by name, 4 without a commit at the draw's moment.")  # fmt: skip
+    assert lines[1] == passed_over
+    assert _draw({}, 54) == []  # a hand-made corpus
+    repos = [{"full_name": "o/a", "language": "Go", "commit": "ab" * 20}]
+    assert lines[0].replace("54", "1").replace("858", "805") in _repositories(
+        {"repos": repos, "corpus_draw": {"stats": stats}}
+    )
 
 
 def test_memory_failure_names_why_a_failed_run_may_have_failed_for_memory():
@@ -1138,7 +1211,7 @@ def test_repositories_section_counts_by_language_and_size_stratum():
     assert "the checkout at the pinned commit (`checkout_bytes`" in text
     assert "--size-bins 300-3000,3000-30000,30000-" in text and "--star-bins 50-300,300-2000,2000-" in text
     # the count, the sizes, then the stars; the micro project has no star count
-    assert ("| language | all | < 0.3 MB | 0.3-3 MB | 3-30 MB | >= 30 MB | < 50 stars | 50-300 stars "
+    assert ("| language | all | < 300 KiB | 300-3000 KiB | 3000-30000 KiB | >= 30000 KiB | < 50 stars | 50-300 stars "
             "| 300-2000 stars | >= 2000 stars | stars unknown |") in lines  # fmt: skip
     assert "| Java | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 1 |" in lines
     assert "| Python | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |" in lines
@@ -1151,7 +1224,10 @@ def test_repositories_section_counts_by_language_and_size_stratum():
     starred = _size_strata([{**r, "stars": 10} for r in repos])  # every star count known: no unknown column
     assert "| all | 4 | 1 | 1 | 1 | 1 | 4 | 0 | 0 | 0 |" in starred
     mixed = _size_strata([repos[0], {**repos[1], "checkout_bytes": None}])
-    assert "| language | all | < 0.3 MB | 0.3-3 MB | 3-30 MB | >= 30 MB | size unknown | < 50 stars |" in mixed[0]
+    assert (
+        "| language | all | < 300 KiB | 300-3000 KiB | 3000-30000 KiB | >= 30000 KiB | size unknown | < 50 stars |"
+        in mixed[0]
+    )
     assert "| Java | 2 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 1 |" in mixed
     # the table sits between the intro and the detailed list; no size at all, no table
     section = _repositories({"repos": repos})

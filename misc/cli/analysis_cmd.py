@@ -121,7 +121,9 @@ RAQUN_OPT = typer.Option(
     "the exact matcher: its tables carry `raqun` in their names and the summary gets a section of its own; off by "
     "default (needs the PyQuN package: uv sync --extra raqun)",
 )
-SAMPLES_OPT = typer.Option(200, "--samples", help="Bootstrap resamples over repositories for the score CIs (0: none)")
+SAMPLES_OPT = typer.Option(
+    sc.BOOTSTRAP_SAMPLES, "--samples", help="Bootstrap resamples over repositories for the score CIs (0: none)"
+)
 CONSENSUS_OPT = typer.Option(
     True,
     "--consensus/--no-consensus",
@@ -1042,7 +1044,7 @@ def run_report(
     include_tailored: bool = False,
     closure: bool = False,
     fetch: bool = False,
-    samples: int = 200,
+    samples: int = sc.BOOTSTRAP_SAMPLES,
     consensus: bool = True,
     raqun: bool = False,
     jobs: int = 0,

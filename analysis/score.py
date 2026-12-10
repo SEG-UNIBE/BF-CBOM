@@ -6,7 +6,8 @@ workers). Per tool, dimension and ladder level:
 - **confirmation rate:** the share of the tool's items that at least one other voter group reports too. The point
   estimate is the **mean of the per-repository rates** (the repository is the unit of analysis; a
   repository with 800 items weighs as much as one with 8), the pooled rate is reported next to it;
-- **exclusivity:** the share no other voter group reports at all (pooled);
+- **exclusivity:** the share of the tool's items no other voter group reports at all, as the **mean of the
+  per-repository shares** like the confirmation rate, with the pooled share next to it;
 - **weighted support:** a Dawid-Skene-style EM without labels over the repository-level items (algorithm
   dimension): every voter group is an annotator with a sensitivity and a specificity, every item has a posterior
   probability of being real; a tool's support is the mean posterior of its items. Seeded from the majority vote;
@@ -44,13 +45,16 @@ from .normalize.vocab import Vocabulary, load_vocabulary
 DIMS = ("algorithm", *PARAMETER_DIMS, "location")
 MIN_REPOS = 3  # a tool is ranked only with items in at least this many repositories ...
 MIN_ITEMS = 10  # ... and at least this many items in total
+BOOTSTRAP_SAMPLES = 1000  # the resamples of the repositories behind every interval of a rate or a score
 SCORE_COLUMNS = [
     "dimension", "level", "tool", "voter_group", "repos", "items", "confirmed", "rate", "rate_pooled", "ci_low",
-    "ci_high", "exclusive", "exclusivity", "majority_items", "majority_covered", "coverage", "rank", "ds_support",
+    "ci_high", "exclusive", "exclusivity", "exclusivity_pooled", "majority_items", "majority_covered", "coverage",
+    "rank", "ds_support",
     "ds_sensitivity", "ds_specificity",
 ]  # fmt: skip
-LOO_COLUMNS = ["dimension", "level", "left_out", "kendall_tau", "ranking"]
-GROUPING_COLUMNS = ["dimension", "level", "grouping", "voter_groups", "ranked", "kendall_tau", "ranking"]
+LOO_COLUMNS = ["dimension", "level", "left_out", "kendall_tau", "rate_change", "rate_change_tool", "ranking"]
+GROUPING_COLUMNS = ["dimension", "level", "grouping", "voter_groups", "ranked", "kendall_tau", "rate_change",
+                    "rate_change_tool", "ranking"]  # fmt: skip
 
 AgreeSet = dict[str, set]  # tool -> the items it reports inside one group (a cluster, or a call-site group)
 
@@ -230,6 +234,18 @@ def repo_rates(obs: Observations, dim: str, snapshots: list[str] | None = None) 
     return out
 
 
+def repo_exclusivity(obs: Observations, dim: str, snapshots: list[str] | None = None) -> dict[str, list[float]]:
+    """{tool: the exclusive share of its items per snapshot with at least one item}, in snapshot order: the same
+    base as `repo_rates`."""
+    snapshots = sorted(obs.snapshots) if snapshots is None else snapshots
+    out: dict[str, list[float]] = {t: [] for t in obs.tools}
+    for snapshot in snapshots:
+        for tool, t in obs.tallies(snapshot, dim).items():
+            if tool in out and t.items:
+                out[tool].append(len(t.exclusive) / len(t.items))
+    return out
+
+
 def majority_coverage(
     obs: Observations, dim: str, snapshots: list[str] | None = None
 ) -> dict[str, list[tuple[int, int]]]:
@@ -332,24 +348,36 @@ def spearman(a: dict[str, float], b: dict[str, float]) -> float | None:
     return cov / (va * vb) ** 0.5
 
 
+def largest_rate_change(base: dict[str, list[float]], other: dict[str, list[float]]) -> tuple[float | None, str | None]:
+    """The largest change of a tool's confirmation rate (the mean of its per-repository rates) from `base` to
+    `other`, with its sign, and that tool, among the tools with a rate in both (no tool when no rate changes): what
+    a check moves in the rate itself, next to what it moves in the order."""
+    changes = [(macro(other[t]) - macro(base[t]), t) for t in sorted(base) if base[t] and other.get(t)]
+    if not changes:
+        return None, None
+    change, tool = max(changes, key=lambda c: abs(c[0]))
+    return (change, tool) if change else (0.0, None)  # no rate moves: no tool to name
+
+
 def leave_one_out(obs: Observations, dim: str, *, min_repos: int = MIN_REPOS, min_items: int = MIN_ITEMS) -> list[dict]:
-    """Rankings without each voter group and their Kendall tau against the full ranking."""
-    full = ranking(repo_rates(obs, dim), confirmation(obs, dim), min_repos=min_repos, min_items=min_items)
+    """Rankings without each voter group and their Kendall tau against the full ranking, with the largest change of
+    a remaining tool's confirmation rate."""
+    rates = repo_rates(obs, dim)
+    full = ranking(rates, confirmation(obs, dim), min_repos=min_repos, min_items=min_items)
     rows = []
     for voter in sorted({obs.voter(t) for t in obs.tools}):
         reduced = obs.without(voter, dim)
-        order = ranking(
-            repo_rates(reduced, dim),
-            confirmation(reduced, dim),
-            min_repos=min_repos,
-            min_items=min_items,
-        )
+        reduced_rates = repo_rates(reduced, dim)
+        order = ranking(reduced_rates, confirmation(reduced, dim), min_repos=min_repos, min_items=min_items)
+        change, tool = largest_rate_change(rates, reduced_rates)
         rows.append(
             {
                 "dimension": dim,
                 "level": obs.level,
                 "left_out": voter,
                 "kendall_tau": kendall_tau([t for t in full if obs.voter(t) != voter], order),
+                "rate_change": change,
+                "rate_change_tool": tool,
                 "ranking": order,
             }
         )
@@ -374,23 +402,26 @@ def same_grouping(a: dict[str, str], b: dict[str, str], tools: Iterable[str]) ->
 def grouping_rows(
     by_grouping: dict[str, Observations], *, min_repos: int = MIN_REPOS, min_items: int = MIN_ITEMS
 ) -> list[dict]:
-    """The ranking per dimension under each voter grouping (the sensitivity check of the voter groups) and its
-    Kendall tau against the first grouping's (the declared one). The matcher's groups are the same under every
-    grouping; only who may confirm whom changes, so a different ranking is the grouping's effect alone."""
+    """The ranking per dimension under each voter grouping (the sensitivity check of the voter groups), its Kendall
+    tau against the first grouping's (the declared one) and the largest change of a tool's confirmation rate against
+    it. The matcher's groups are the same under every grouping; only who may confirm whom changes, so a different
+    ranking or rate is the grouping's effect alone."""
     names = list(by_grouping)
     rows = []
     for dim in DIMS:
-        orders = {}
+        orders, rates = {}, {}
         for name, obs in by_grouping.items():
             pooled = confirmation(obs, dim)
             if any(n for n, _, _ in pooled.values()):
-                orders[name] = ranking(repo_rates(obs, dim), pooled, min_repos=min_repos, min_items=min_items)
+                rates[name] = repo_rates(obs, dim)
+                orders[name] = ranking(rates[name], pooled, min_repos=min_repos, min_items=min_items)
         if names[0] not in orders:
             continue
         for name in names:
             if name not in orders:
                 continue
             obs = by_grouping[name]
+            change, tool = largest_rate_change(rates[names[0]], rates[name])
             rows.append(
                 {
                     "dimension": dim,
@@ -399,13 +430,17 @@ def grouping_rows(
                     "voter_groups": len({obs.voter(t) for t in obs.tools}),
                     "ranked": len(orders[name]),
                     "kendall_tau": kendall_tau(orders[names[0]], orders[name]),
+                    "rate_change": change,
+                    "rate_change_tool": tool,
                     "ranking": orders[name],
                 }
             )
     return rows
 
 
-def bootstrap_ci(obs: Observations, dim: str, *, samples: int = 200, seed: int = 20261018) -> dict[str, tuple]:
+def bootstrap_ci(
+    obs: Observations, dim: str, *, samples: int = BOOTSTRAP_SAMPLES, seed: int = 20261018
+) -> dict[str, tuple]:
     """{tool: (low, high)} 2.5 / 97.5 percentiles of the mean per-repository rate over resampled snapshots."""
     rng = random.Random(seed)
     snapshots = sorted(obs.snapshots)
@@ -486,14 +521,15 @@ def dawid_skene(obs: Observations, *, iterations: int = 50, tol: float = 1e-6) -
 def score_rows(
     obs: Observations,
     *,
-    samples: int = 200,
+    samples: int = BOOTSTRAP_SAMPLES,
     seed: int = 20261018,
     min_repos: int = MIN_REPOS,
     min_items: int = MIN_ITEMS,
 ) -> tuple[list[dict], list[dict]]:
     """(score rows, leave-one-out rows) for every dimension; Dawid-Skene columns on the algorithm dimension. `rate`
     is the mean per-repository confirmation rate (the point estimate, with its bootstrap CI), `rate_pooled` the
-    pooled share; `rank` and the CI are given only to tools with enough support (`supported`)."""
+    pooled share; `exclusivity` and `exclusivity_pooled` are the same two readings of the exclusive share; `rank`
+    and the CI are given only to tools with enough support (`supported`)."""
     ds = dawid_skene(obs)
     rows, loo = [], []
     for dim in DIMS:
@@ -501,6 +537,7 @@ def score_rows(
         if not any(n for n, _, _ in pooled.values()):
             continue
         rates = repo_rates(obs, dim)
+        exclusive = repo_exclusivity(obs, dim)
         coverage = majority_coverage(obs, dim)
         order = ranking(rates, pooled, min_repos=min_repos, min_items=min_items)
         cis = bootstrap_ci(obs, dim, samples=samples, seed=seed) if samples else {}
@@ -525,7 +562,8 @@ def score_rows(
                 "ci_low": ci[0],
                 "ci_high": ci[1],
                 "exclusive": e,
-                "exclusivity": e / n,
+                "exclusivity": macro(exclusive[tool]) or 0.0,
+                "exclusivity_pooled": e / n,
                 "majority_items": sum(total for _, total in cov),
                 "majority_covered": sum(c for c, _ in cov),
                 "coverage": statistics.mean(c / total for c, total in cov) if cov else None,

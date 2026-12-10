@@ -1061,6 +1061,18 @@ FRAME_OPT = typer.Option(
     help="Reuse a frame file (`<corpus>-frame.yaml` of an earlier build, or that file zipped): no search, its search "
     "date stands; same languages, bins and cap; crypto checks of unchanged commits are reused",
 )
+ONLY_OPT = typer.Option(
+    None,
+    "--only",
+    help="Draw only these of --languages (comma-separated); the cells of the others are passed over in the same "
+    "order, so a sample of one language goes through every cell as a draw of all languages does",
+)
+SNIPPET_LIBRARIES_OPT = typer.Option(
+    False,
+    "--snippet-libraries",
+    help="Keep only repositories that declare the libraries their language's snippets need (mutation/catalog: pyca "
+    "`cryptography` for Python), so that every snippet can be injected into them",
+)
 AS_OF_OPT = typer.Option(
     None,
     "--as-of",
@@ -1096,6 +1108,8 @@ def corpus_build(
     ),
     frame_in: Path | None = FRAME_OPT,
     as_of: str | None = AS_OF_OPT,
+    only: str | None = ONLY_OPT,
+    snippet_libraries: bool = SNIPPET_LIBRARIES_OPT,
 ):
     """Sample a stratified corpus: per language every (star bin x size bin) cell is enumerated completely and
     `--per-cell` repos are drawn at random (seeded), pre-filtered for first-party crypto usage and pinned to commits;
@@ -1116,9 +1130,14 @@ def corpus_build(
             pushed_within_days=pushed_within_days,
             crypto_filter=not no_crypto_filter,
             seed=seed,
+            only=[x.strip() for x in only.split(",") if x.strip()] if only else None,
+            snippet_libraries=snippet_libraries,
         )
     except ValueError as e:
         _err(f"bins: {e}")
+    drawn = [x for x in params.languages if params.only is None or x in params.only]
+    if params.only and set(params.only) - set(params.languages):
+        _err(f"--only: {', '.join(sorted(set(params.only) - set(params.languages)))} not among --languages")
     if max_repo_size_mb is not None:
         params.max_repo_size_mb = max_repo_size_mb or None
     params.exclude_patterns += [x.strip() for x in exclude.split(",") if x.strip()]
@@ -1142,7 +1161,7 @@ def corpus_build(
                 typer.echo(corpus_mod.github_check(token), err=True)
             except RuntimeError as e:
                 _err(str(e))
-        lines = {lang: progress.line(lang, total=params.per_language, start=False) for lang in params.languages}
+        lines = {lang: progress.line(lang, total=params.per_language, start=False) for lang in drawn}
         begun: set[str] = set()
 
         def status(language: str, picked: int, now: str | None) -> None:
@@ -1195,7 +1214,12 @@ def corpus_prune(
     typer.echo(f"kept {len(pruned['repos'])} repos, pruned {len(pruned['pruned'])}: {target}")
 
 
-SMALLEST_FROM_OPT = typer.Option(..., "--from", help="Corpus experiment whose record and runs the selection reads")
+SMALLEST_FROM_OPT = typer.Option(
+    ...,
+    "--from",
+    help="Corpus experiment whose record and runs the selection reads; given again, a later experiment takes over "
+    "the languages it holds (`--from corpus-main --from corpus-pyca`: Python's hosts come from their own sample)",
+)
 SMALLEST_PER_LANGUAGE_OPT = typer.Option(30, "--per-language", help="Repositories per language")
 SMALLEST_VARIANTS_OPT = typer.Option(
     31, "--variants", help="Runs per repository in the mutation experiment, for the projection (1 + calls + decoys)"
@@ -1205,7 +1229,7 @@ SMALLEST_OUT_OPT = typer.Option(..., "--out", "-o", help="Output corpus YAML")
 
 @corpus_app.command("smallest")
 def corpus_smallest(
-    from_experiment: str = SMALLEST_FROM_OPT,
+    from_experiments: list[str] = SMALLEST_FROM_OPT,
     per_language: int = SMALLEST_PER_LANGUAGE_OPT,
     variants: int = SMALLEST_VARIANTS_OPT,
     out: Path = SMALLEST_OUT_OPT,
@@ -1213,10 +1237,11 @@ def corpus_smallest(
     """The corpus of a mutation experiment: per language the smallest repositories (checkout size) of a corpus
     experiment among those where every supported tool's run was ok, at their pinned commits, and the projected
     length of the mutation run over every repository and over the selection."""
-    exp_dir = experiment_dir(from_experiment)
-    if not is_experiment(exp_dir):
-        _err(f"no experiment '{from_experiment}' under {RESULTS_DIR}")
-    corpus = smallest_clean_corpus(exp_dir, per_language=per_language, variants=variants)
+    exp_dirs = [experiment_dir(name) for name in from_experiments]
+    for name, exp_dir in zip(from_experiments, exp_dirs, strict=True):
+        if not is_experiment(exp_dir):
+            _err(f"no experiment '{name}' under {RESULTS_DIR}")
+    corpus = smallest_clean_corpus(exp_dirs, per_language=per_language, variants=variants)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.safe_dump(corpus, sort_keys=False), encoding="utf-8")
     counts = Counter(r.get("language") for r in corpus["repos"])

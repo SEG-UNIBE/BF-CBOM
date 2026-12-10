@@ -47,6 +47,29 @@ def test_ladder_counts_confirmations_by_other_voter_groups():
     assert rows[("L3", "all")].share == 1.0
 
 
+def test_ladder_counts_its_items_under_stricter_thresholds():
+    records = {
+        ("s", "a"): _records("a", "SHA-256", "AES"),
+        ("s", "b"): _records("b", "sha256", "AES"),
+        ("s", "c"): _records("c", "SHA256", "AES"),
+        ("s", "d"): _records("d", "MD5"),
+        ("s", "e"): _records("e"),  # a CBOM without an algorithm: the tool ran, so it counts for the half
+    }
+    voters = {t: f"g{t}" for t in "abcde"}
+    rows = {(r.level, r.tool): r for r in ladder(records, voters, dims=("algorithm",))}
+
+    def counts(level: str, tool: str) -> tuple:
+        r = rows[(level, tool)]
+        return r.confirmed, r.confirmed_2, r.confirmed_3, r.confirmed_half
+
+    assert counts("L0", "a") == (1, 1, 0, 1)  # AES by two others: three of the five tools, SHA-256 alone
+    assert counts("L1", "a") == (2, 2, 0, 2)  # the three spellings of SHA-256 fold into one
+    assert counts("L4", "d") == (0, 0, 0, 0)  # MD5: one tool of five
+    assert counts("L4", "all") == (6, 6, 0, 6) and rows[("L4", "all")].items == 7
+    by_dim = {(r.dimension, r.level, r.tool): r for r in ladder(records, voters)}
+    assert by_dim[("key_size", "L2", "all")].confirmed_half is None  # the thresholds are the algorithm ladder's
+
+
 def test_ladder_excludes_tailored_pairs_on_both_sides():
     records = {
         ("s", "a"): _records("a", "SHA-256"),
@@ -215,3 +238,29 @@ def test_items_record_whether_their_family_is_the_registrys_and_the_delta_table_
     assert set(layers) == set(lv.LAYERS) and layers["algorithms"] == len(vocab.algorithms) and layers["apis"] > 50
     assert [r["kind"] for r in rows] == ["addition"] * 11 + ["unknown"] + ["layer"] * len(lv.LAYERS)
     assert set(lv.REGISTRY_COLUMNS) == set(rows[0])
+
+
+def test_a_parameter_counts_from_the_level_that_admits_its_source():
+    """L2 admits a value from a standard CycloneDX field, L3 also one parsed from the name, L4 any source. Below L2
+    there is no normalized value, and a custom property is no standard field whatever its path looks like."""
+    from analysis.levels import parameter_at
+    from analysis.normalize import NormRecord
+
+    def rec(via, src):
+        return NormRecord("t:0:0", "t", 0, 0, name="AES-256", values={"key_size": 256}, via={"key_size": via},
+                          src={"key_size": src})  # fmt: skip
+
+    standard = "cryptoProperties.algorithmProperties.parameterSetIdentifier"
+    cases = {
+        ("field", standard): ["L2", "L3", "L4"],
+        ("parse", "name"): ["L3", "L4"],
+        ("field", "properties[qdarpan:key_size]"): ["L4"],  # a field, but not a standard one
+        ("parse", "properties[detail]"): ["L4"],  # parsed, but not from the name
+        ("derived", standard): ["L4"],  # read off a standard path's neighbor by us, not the field's own value
+        ("derived", "derived:family"): ["L4"],
+        ("api", "name"): ["L4"],  # the name is an API, not an algorithm spelling
+    }
+    for (via, src), admitted in cases.items():
+        got = [lv for lv in LEVELS if parameter_at(rec(via, src), lv, "key_size") == 256]
+        assert got == admitted, (via, src)
+    assert all(parameter_at(rec("field", standard), lv, "mode") is None for lv in LEVELS)  # no value, no level

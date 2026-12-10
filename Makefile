@@ -157,7 +157,7 @@ board: ensure-env
 		runner stack board $(ARGS)
 
 # ---- Batch experiments (results stay in the results-data volume; see experiments/README.md) ----
-# make experiment EXP=experiments/mutation-smoke.yaml
+# make experiment EXP=experiments/bar-micro.yaml
 # EXPERIMENT_IMAGE_IDS: the images on this host by content (recorded per session in <exp>/_run-log.json);
 # EXPERIMENT_BUILDS: CONTAINER_BUILDS, recorded too, and the run refuses to start when a worker of the spec or
 # the git server was built from another commit than the runner (`make up-prod` rebuilds them).
@@ -176,7 +176,7 @@ experiment-attach:
 	test -n "$$id" || { echo "no experiment run is running in this stack (make experiment EXP=...)"; exit 1; }; \
 	docker attach --detach-keys='ctrl-p,ctrl-q' $$id
 
-# make experiment-status NAME=mutation-smoke   /   make experiment-list
+# make experiment-status NAME=bar-micro   /   make experiment-list
 experiment-status:
 	docker compose run --rm runner experiment status $(NAME)
 
@@ -188,19 +188,19 @@ experiment-list:
 experiment-verify-mutants:
 	docker compose run --rm runner experiment verify-mutants $(NAME)
 
-# make experiment-collect NAME=mutation-smoke  -> collect results of jobs already queued (after `ARGS=--no-wait`)
+# make experiment-collect NAME=bar-micro  -> collect results of jobs already queued (after `ARGS=--no-wait`)
 experiment-collect:
 	docker compose run --rm runner experiment collect $(NAME) $(ARGS)
 
-# make experiment-cancel NAME=mutation-smoke  -> remove its queued jobs from the worker queues
+# make experiment-cancel NAME=bar-micro  -> remove its queued jobs from the worker queues
 experiment-cancel:
 	docker compose run --rm runner experiment cancel $(NAME)
 
-# make experiment-delete NAME=mutation-smoke  -> removes <name> from the results-data volume (asks first; ARGS=--yes skips)
+# make experiment-delete NAME=bar-micro  -> removes <name> from the results-data volume (asks first; ARGS=--yes skips)
 experiment-delete:
 	docker compose run --rm runner experiment delete $(NAME) $(ARGS)
 
-# make experiment-export NAME=mutation-smoke  -> experiments/results/<name>.zip;
+# make experiment-export NAME=bar-micro  -> experiments/results/<name>.zip;
 # runs `analysis report` first (ARGS=--no-report skips it, ARGS=--raqun adds RaQuN's cross-check, in files of its own)
 experiment-export:
 	mkdir -p experiments/results
@@ -217,7 +217,9 @@ experiment-export-all:
 # plus corpus/corpus-frame.yaml (every cell's population, the crypto checks); ARGS="--frame /data/results/corpus/
 # corpus-frame.yaml --per-cell 2 --out /data/results/corpus/corpus-pc2.yaml" redraws from it without searching
 # (without --out the redraw replaces corpus.yaml); with --as-of <the first draw's moment> the redraw repeats that
-# draw exactly: recorded commits stand, and only what the exclusions changed since is replaced
+# draw exactly: recorded commits stand, and only what the exclusions changed since is replaced; with --only Python
+# --snippet-libraries it samples one language, in the order of a draw of all languages, and only repositories that
+# declare the libraries their snippets need (Python's host sample)
 corpus: ensure-env
 	docker compose run --rm runner experiment corpus build $(ARGS)
 
@@ -225,9 +227,10 @@ corpus: ensure-env
 corpus-prune:
 	docker compose run --rm runner experiment corpus prune $(ARGS)
 
-# make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"  -> per language the 30
-# smallest repos (checkout size) where every supported tool's run was ok, at their pinned commits, and the projected
-# length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/)
+# make corpus-smallest ARGS="--from corpus-main --from corpus-pyca --out /data/results/corpus/mutation-main.yaml"  ->
+# per language the 30 smallest repos (checkout size) where every supported tool's run was ok, at their pinned commits,
+# and the projected length of the mutation run (then `make corpus-export`, and the file goes to experiments/corpus/); a
+# later --from takes over the languages that experiment holds
 corpus-smallest:
 	docker compose run --rm runner experiment corpus smallest $(ARGS)
 

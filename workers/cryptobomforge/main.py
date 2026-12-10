@@ -109,90 +109,6 @@ class CryptobomForgeClient:
         # CodeQL's create and analyze and cryptobom-forge share what is left of the job's time
         self.deadline = deadline or Deadline(timeout_sec)
 
-    def _ensure_context_region(self, sarif_path: str) -> bool:
-        """
-        Best-effort: load a SARIF file and ensure that for any
-        physicalLocation.region, a sibling physicalLocation.contextRegion
-        exists. Some downstream tooling expects contextRegion and may
-        KeyError when it's absent. Returns True if file was modified.
-        """
-        try:
-            with open(sarif_path, encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception as e:
-            logger.warning("Failed to read SARIF %s: %s", sarif_path, e)
-            return False
-
-        modified = False
-
-        def ensure_region_snippet(region_obj: dict) -> bool:
-            changed_local = False
-            if isinstance(region_obj, dict):
-                if not isinstance(region_obj.get("snippet"), dict):
-                    # Provide an empty snippet to satisfy consumers expecting it
-                    region_obj["snippet"] = {"text": ""}
-                    changed_local = True
-            return changed_local
-
-        def patch_physical_location(phys: dict) -> bool:
-            if not isinstance(phys, dict):
-                return False
-            region = phys.get("region")
-            # Only add when region exists and contextRegion is missing
-            changed = False
-            if region:
-                if "contextRegion" not in phys:
-                    try:
-                        # Add sibling contextRegion at physicalLocation level
-                        phys["contextRegion"] = dict(region)
-                        changed = True
-                    except Exception:
-                        pass
-                # Some tools (incorrectly) expect region.contextRegion; add defensively
-                if isinstance(region, dict) and "contextRegion" not in region:
-                    try:
-                        region["contextRegion"] = dict(region)
-                        changed = True
-                    except Exception:
-                        pass
-                # Ensure snippet exists on both region and contextRegion
-                if isinstance(region, dict):
-                    if ensure_region_snippet(region):
-                        changed = True
-                    cr = phys.get("contextRegion")
-                    if isinstance(cr, dict) and ensure_region_snippet(cr):
-                        changed = True
-            return changed
-
-        try:
-            for run in data.get("runs") or []:
-                results = run.get("results") or []
-                for res in results:
-                    # Primary locations
-                    for loc in res.get("locations") or []:
-                        phys = (loc or {}).get("physicalLocation")
-                        if patch_physical_location(phys):
-                            modified = True
-                    # Related locations sometimes also contain physicalLocation
-                    for rloc in res.get("relatedLocations") or []:
-                        phys = (rloc or {}).get("physicalLocation")
-                        if patch_physical_location(phys):
-                            modified = True
-        except Exception as e:
-            logger.warning("Error normalizing SARIF %s: %s", sarif_path, e)
-            modified = False
-
-        if modified:
-            try:
-                with open(sarif_path, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False)
-                logger.info("Patched SARIF to add contextRegion: %s", sarif_path)
-            except Exception as e:
-                logger.warning("Failed to write patched SARIF %s: %s", sarif_path, e)
-                modified = False
-
-        return modified
-
     def _normalize_language(self, language: str | None) -> str | None:
         """Normalize and validate language for CodeQL compatibility.
 
@@ -376,20 +292,16 @@ class CryptobomForgeClient:
             if not os.path.isfile(sarif):
                 trace.add(f"codeql analyze wrote no SARIF file at {sarif}")
                 raise RuntimeError("no_sarif_found")
-            sarif_files = [sarif]
             logger.info("SARIF file: %s", sarif)
 
             # The count goes into the run notes so that a 0 can be checked. An empty result is not
             # short-circuited: cryptobom-forge writes its own empty draft document for it, so every stored CBOM is
-            # the tool's.
-            results_count = self._sarif_results_count(sarif_files[0], trace)
+            # the tool's. The SARIF goes to cryptobom-forge as CodeQL wrote it.
+            results_count = self._sarif_results_count(sarif, trace)
             trace.add(f"codeql results: {results_count if results_count is not None else 'unreadable'}")
 
-            # Normalize SARIF to avoid downstream KeyError on 'contextRegion'
-            self._normalize_sarif_files(sarif_files, trace)
-
             output_path = os.path.join(tmpdir, "cbom.json")
-            if not self._run_cryptobom(sarif_files[0], output_path, trace):
+            if not self._run_cryptobom(sarif, output_path, trace):
                 raise RuntimeError("cryptobom_failed")
 
             try:
@@ -414,18 +326,6 @@ class CryptobomForgeClient:
             logger.debug("Failed to read SARIF stats: %s", e)
             trace.add(f"sarif stat read failed: {e}")
             return None
-
-    def _normalize_sarif_files(self, sarif_files: list[str], trace: Trace) -> None:
-        try:
-            patched = 0
-            for s in sarif_files:
-                if self._ensure_context_region(s):
-                    patched += 1
-            if patched:
-                logger.info("Patched %d SARIF file(s) with contextRegion", patched)
-        except Exception as e:
-            logger.warning("SARIF normalization step failed: %s", e)
-            trace.add(f"sarif normalize failed: {e}")
 
     def _run_cryptobom(self, cryptobom_input: str, output_path: str, trace: Trace) -> bool:
         cmd = ["cryptobom", "generate", cryptobom_input, "--output-file", output_path]

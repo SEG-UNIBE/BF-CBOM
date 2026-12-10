@@ -749,3 +749,22 @@ def test_sources_rows_say_where_each_dimension_lives():
     assert by[("family", "name")]["count"] == 2 and ("family", "field") not in by  # 1.6 has no algorithmFamily
     text = "\n".join(sr._sources(rows))
     assert "### Where the information lives" in text and "| cbomkit | 2 | 0.00 (name 1.00) | 1.00 |" in text
+
+
+def test_a_parameter_set_that_repeats_the_names_digest_length_adds_nothing_and_another_one_stays():
+    """`parameterSetIdentifier` next to a hash: the length the name already says (SHA-256 / 256, MD5 / 128) is no
+    second value, while a length that contradicts the name is kept as the tool wrote it. Next to a cipher or a
+    public-key algorithm the same field is the key size."""
+
+    def values(name: str, param_set: str) -> dict:
+        crypto = {"assetType": "algorithm", "algorithmProperties": {"parameterSetIdentifier": param_set}}
+        doc = {"bomFormat": "CycloneDX", "specVersion": "1.6",
+               "components": [{"type": "cryptographic-asset", "name": name, "cryptoProperties": crypto}]}  # fmt: skip
+        (rec,) = normalize_cbom(doc, "t").records
+        return rec.values
+
+    assert "param_set" not in values("SHA-256", "256") and values("SHA-256", "256")["algorithm"] == "SHA-256"
+    assert "param_set" not in values("MD5", "128")
+    assert values("SHA-256", "512")["param_set"] == "512" and values("SHA-256", "512")["algorithm"] == "SHA-256"
+    assert values("AES", "256")["key_size"] == 256 and "param_set" not in values("AES", "256")
+    assert values("RSA", "2048")["key_size"] == 2048

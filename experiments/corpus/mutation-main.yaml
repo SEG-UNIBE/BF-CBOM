@@ -1,4 +1,7 @@
-selected_from: corpus-main
+selected_from:
+  Java: corpus-main
+  Go: corpus-main
+  Python: corpus-pyca
 rule: per language the 30 repositories with the smallest checkout (all files at the
   pinned commit) among those where every supported tool's run on the original was
   ok
@@ -6,37 +9,42 @@ projection:
   variants: 31
   hours:
     cbomkit:
-    - 219.1
-    - 8.0
+    - 207.8
+    - 8.4
     cdxgen:
-    - 21.2
-    - 6.1
+    - 28.3
+    - 8.8
     cipherradar:
-    - 67.1
-    - 9.1
+    - 65.9
+    - 10.0
     cryptobomforge:
-    - 24.1
-    - 7.0
+    - 23.1
+    - 8.8
     cryptoscan:
-    - 25.8
-    - 1.8
+    - 26.3
+    - 2.1
     pqcheck:
-    - 14.1
-    - 2.3
+    - 15.9
+    - 2.2
     qdarpan:
-    - 12.0
-    - 0.8
+    - 14.1
+    - 1.1
     scanoss:
-    - 26.5
+    - 30.0
     - 1.5
     securin-xbom:
-    - 24.9
-    - 6.3
+    - 26.5
+    - 6.8
     xgrep:
-    - 36.8
-    - 4.6
+    - 43.7
+    - 6.4
 short: {}
 excluded:
+- full_name: badvision/lawless-legends
+  language: Java
+  reason: a failed run in corpus-main
+  runs:
+  - cbomkit:timeout
 - full_name: yuchuangu85/Android_Framework_Source
   language: Java
   reason: a failed run in corpus-main
@@ -53,46 +61,11 @@ excluded:
   reason: a failed run in corpus-main
   runs:
   - cipherradar:error
-- full_name: stanfordnlp/CoreNLP
-  language: Java
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:timeout
 - full_name: google/j2objc
   language: Java
   reason: a failed run in corpus-main
   runs:
   - cipherradar:error
-- full_name: QingyangZhang/EMPO
-  language: Python
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:error
-- full_name: ASPP/pelita
-  language: Python
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:error
-- full_name: PancrePal-xiaoyibao/PancrePal-xiaoyibao
-  language: Python
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:error
-- full_name: real-stanford/universal_manipulation_interface
-  language: Python
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:error
-- full_name: Blizaine/Maestro
-  language: Python
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:error
-- full_name: jeshraghian/snntorch
-  language: Python
-  reason: a failed run in corpus-main
-  runs:
-  - cbomkit:error
 - full_name: hashicorp/terraform-provider-azuread
   language: Go
   reason: a failed run in corpus-main
@@ -103,6 +76,16 @@ excluded:
   reason: a failed run in corpus-main
   runs:
   - cbomkit:timeout
+- full_name: PancrePal-xiaoyibao/PancrePal-xiaoyibao
+  language: Python
+  reason: a failed run in corpus-pyca
+  runs:
+  - cbomkit:error
+- full_name: HazyResearch/minions
+  language: Python
+  reason: a failed run in corpus-pyca
+  runs:
+  - cbomkit:error
 repos:
 - full_name: nelenkov/android-backup-extractor
   git_url: https://github.com/nelenkov/android-backup-extractor.git
@@ -913,863 +896,6 @@ repos:
   source_files: 962
   checkout_bytes: 8677859
   source_bytes: 7636967
-- full_name: maxcountryman/flask-login
-  git_url: https://github.com/maxcountryman/flask-login.git
-  branch: main
-  commit: c8bba84b9ba6768e878317fc46c54bd13fa1ac07
-  language: Python
-  stars: 3676
-  size_kb: 861
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - authentication
-  - login-system
-  - session-management
-  files: 41
-  source_files: 10
-  checkout_bytes: 153971
-  source_bytes: 102373
-- full_name: novnc/websockify
-  git_url: https://github.com/novnc/websockify.git
-  branch: master
-  commit: 1e284ea2c825377ec09b40164b64f6e0778e31fc
-  language: Python
-  stars: 4486
-  size_kb: 4807
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  - ssl
-  topics:
-  - bridge
-  - certificate
-  - javascript
-  - novnc
-  - proxy
-  - python
-  - ssl
-  - subprotocol
-  - traffic
-  - websocket-protocol
-  - websocket-proxy
-  - websockets
-  - websockify
-  - wss
-  files: 50
-  source_files: 20
-  checkout_bytes: 251797
-  source_bytes: 179365
-- full_name: jhj0517/Whisper-WebUI
-  git_url: https://github.com/jhj0517/Whisper-WebUI.git
-  branch: master
-  commit: c3bb3b18e959826b28b1192486a8d5b361b6a4e0
-  language: Python
-  stars: 2900
-  size_kb: 1570
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - ai
-  - gradio
-  - open-source
-  - python
-  - pytorch
-  - web-ui
-  - whisper
-  files: 111
-  source_files: 65
-  checkout_bytes: 325117
-  source_bytes: 237581
-- full_name: lilydjwg/winterpy
-  git_url: https://github.com/lilydjwg/winterpy.git
-  branch: master
-  commit: 033ce9547f0a0b97a87dc1595abaa102d0c512bd
-  language: Python
-  stars: 229
-  size_kb: 1266
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - misc
-  - python
-  files: 125
-  source_files: 82
-  checkout_bytes: 364444
-  source_bytes: 294377
-- full_name: thewhiteh4t/FinalRecon
-  git_url: https://github.com/thewhiteh4t/FinalRecon.git
-  branch: master
-  commit: b5db3a46921195bec643065c560e19741852957c
-  language: Python
-  stars: 3041
-  size_kb: 417
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - pyca
-  - ssl
-  topics:
-  - crawler
-  - directory-search
-  - dns-enumeration
-  - headers
-  - javascript-crawler
-  - pentest-tool
-  - pentesting
-  - pentesting-tools
-  - port-scanning
-  - python3
-  - reconnaissance
-  - ssl-certificate
-  - subdomain-enumeration
-  - traceroute
-  - web-penetration-testing
-  - web-reconnaissance
-  - webpentest
-  - whois
-  files: 51
-  source_files: 36
-  checkout_bytes: 391039
-  source_bytes: 103842
-- full_name: py-smart-gardena/hass-gardena-smart-system
-  git_url: https://github.com/py-smart-gardena/hass-gardena-smart-system.git
-  branch: master
-  commit: 316c8b88d13c52c85d9e30103fbd8f6c82b28c0a
-  language: Python
-  stars: 319
-  size_kb: 490
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - ssl
-  topics:
-  - gardena
-  - gardena-api
-  - gardena-smart-system
-  - home-assistant
-  - homeassistant
-  files: 70
-  source_files: 30
-  checkout_bytes: 659963
-  source_bytes: 311477
-- full_name: uziii2208/PwnRM
-  git_url: https://github.com/uziii2208/PwnRM.git
-  branch: master
-  commit: e3379fc033a6179229d6d6c74c2ddddd0dbb4e01
-  language: Python
-  stars: 94
-  size_kb: 3817
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - pyca
-  - hashlib
-  - ssl
-  - pycryptodome
-  topics:
-  - active-directory
-  - adtriage
-  - amsi-bypass
-  - ctf
-  - ethical-hacking
-  - impacket
-  - lateral-movement
-  - offensive-security
-  - penetration-testing
-  - post-exploitation
-  - powershell
-  - rce
-  - red-teaming
-  - windows
-  - windows-security
-  - winrm
-  files: 81
-  source_files: 58
-  checkout_bytes: 700573
-  source_bytes: 315599
-- full_name: lebrice/SimpleParsing
-  git_url: https://github.com/lebrice/SimpleParsing.git
-  branch: master
-  commit: 7a706bee8b258b548cb979c7321c1ba0cf8413e6
-  language: Python
-  stars: 550
-  size_kb: 1375
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - argparse
-  - argparse-alternative
-  - argument-parsing
-  - dataclasses
-  - python
-  files: 206
-  source_files: 151
-  checkout_bytes: 1043533
-  source_bytes: 815365
-- full_name: xaf/qolsysgw
-  git_url: https://github.com/xaf/qolsysgw.git
-  branch: main
-  commit: dc0c82852689c1ab2e4e5c86ccb7e1142bfa9efd
-  language: Python
-  stars: 218
-  size_kb: 733
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - ssl
-  topics:
-  - appdaemon
-  - automation
-  - hacs
-  - home-assistant
-  - home-automation
-  - qolsys
-  files: 104
-  source_files: 47
-  checkout_bytes: 1070272
-  source_bytes: 330833
-- full_name: cloudinary/pycloudinary
-  git_url: https://github.com/cloudinary/pycloudinary.git
-  branch: master
-  commit: 6ab5c2b239fe9685d77a96134971605d99d9ebdc
-  language: Python
-  stars: 262
-  size_kb: 1758
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - cloudinary
-  - cloudinary-api
-  - cloudinary-python-sdk
-  - cloudinary-sdk
-  - django
-  - image-manipulation
-  - image-processing
-  - python
-  - python-sdk
-  - sdk-python
-  - video-manipulation
-  - video-processing
-  files: 157
-  source_files: 96
-  checkout_bytes: 1087376
-  source_bytes: 773930
-- full_name: django-oscar/django-oscar-api
-  git_url: https://github.com/django-oscar/django-oscar-api.git
-  branch: main
-  commit: 0a8a36d7897e0a8a386671332bc292724e07414d
-  language: Python
-  stars: 377
-  size_kb: 1659
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - api
-  - django
-  - oscar
-  - rest
-  - restful
-  files: 146
-  source_files: 92
-  checkout_bytes: 1226117
-  source_bytes: 455326
-- full_name: heffneil/esphome-enhanced-dashboard
-  git_url: https://github.com/heffneil/esphome-enhanced-dashboard.git
-  branch: main
-  commit: 706d8eebe005fef93c4b3a997a4f4082f65a2ef6
-  language: Python
-  stars: 67
-  size_kb: 1042
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  files: 20
-  source_files: 5
-  checkout_bytes: 1280079
-  source_bytes: 105127
-- full_name: MaxApiTeam/PyMax
-  git_url: https://github.com/MaxApiTeam/PyMax.git
-  branch: main
-  commit: c4cb917d354a1179be625925530d72c8aaa969ff
-  language: Python
-  stars: 286
-  size_kb: 1816
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  - ssl
-  topics:
-  - api
-  - max
-  - max-api-selfbot
-  - max-api-userbot
-  - max-messenger
-  - maxapi-python
-  - pymax
-  - python
-  - selfbot
-  - userbot
-  - vk
-  - vkontakte
-  - websockets
-  files: 302
-  source_files: 212
-  checkout_bytes: 1521184
-  source_bytes: 723321
-- full_name: Rustam-Z/hamroh
-  git_url: https://github.com/Rustam-Z/hamroh.git
-  branch: main
-  commit: 0970d3a3dc8ff50970998515afe4ef79510f397e
-  language: Python
-  stars: 55
-  size_kb: 1710
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  topics:
-  - ai-agent
-  - ai-assistant
-  - nanoclaw
-  - openclaw
-  files: 249
-  source_files: 199
-  checkout_bytes: 1802534
-  source_bytes: 1242712
-- full_name: sammchardy/python-binance
-  git_url: https://github.com/sammchardy/python-binance.git
-  branch: master
-  commit: 7d7b7fb029631db74852b2e84ed237911307495f
-  language: Python
-  stars: 7218
-  size_kb: 2226
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  - pycryptodome
-  topics:
-  - api
-  - binance
-  - cryptocurrency
-  - python
-  - python2
-  - python3
-  - websockets
-  files: 116
-  source_files: 75
-  checkout_bytes: 1833938
-  source_bytes: 1478556
-- full_name: SmallPeaches/DanmakuRender
-  git_url: https://github.com/SmallPeaches/DanmakuRender.git
-  branch: v5
-  commit: ab8d3f398831390bf07e7fbeb8682e17079af643
-  language: Python
-  stars: 723
-  size_kb: 1110
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  - ssl
-  - other
-  files: 177
-  source_files: 150
-  checkout_bytes: 1941465
-  source_bytes: 1181067
-- full_name: kyutai-labs/pocket-tts
-  git_url: https://github.com/kyutai-labs/pocket-tts.git
-  branch: main
-  commit: b20753acd269264fe62c8a4ca55c043b034709e3
-  language: Python
-  stars: 10132
-  size_kb: 2150
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  files: 174
-  source_files: 92
-  checkout_bytes: 2058753
-  source_bytes: 590030
-- full_name: LuteOrg/lute-v3
-  git_url: https://github.com/LuteOrg/lute-v3.git
-  branch: develop
-  commit: 933d0840aede93b3999e6017ba7f5eba5e41206d
-  language: Python
-  stars: 1603
-  size_kb: 3665
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  topics:
-  - language-learning
-  - lute
-  files: 634
-  source_files: 233
-  checkout_bytes: 3156472
-  source_bytes: 746984
-- full_name: MrGeDiao/shuorenhua
-  git_url: https://github.com/MrGeDiao/shuorenhua.git
-  branch: main
-  commit: e33d5eb6420ba3468043791a57d71c153b0a8691
-  language: Python
-  stars: 2377
-  size_kb: 4990
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  topics:
-  - agent-skill
-  - ai-writing
-  - anti-slop
-  - chatgpt
-  - chinese
-  - claude-code
-  - codex
-  - cursor
-  - developer-tools
-  - openclaw
-  - prompt
-  - prompt-engineering
-  - rewriting
-  - skill
-  - text-quality
-  - writing
-  files: 107
-  source_files: 12
-  checkout_bytes: 3213494
-  source_bytes: 241528
-- full_name: QuinnDamerell/OctoPrint-OctoEverywhere
-  git_url: https://github.com/QuinnDamerell/OctoPrint-OctoEverywhere.git
-  branch: master
-  commit: 0f19f5dcca23a5047938cb3c2aeb30691ed4d238
-  language: Python
-  stars: 306
-  size_kb: 2916
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  - ssl
-  - other
-  topics:
-  - 3d-printer
-  - 3d-printing
-  - ai
-  - android
-  - bambu-lab
-  - community
-  - fluidd
-  - fluiddpi
-  - image-classification
-  - ios
-  - klipper
-  - mainsail
-  - mainsail-os
-  - moonraker
-  - octopi
-  - octoprint
-  - webapp
-  - webcam-streaming
-  files: 313
-  source_files: 268
-  checkout_bytes: 3661527
-  source_bytes: 3341068
-- full_name: PeterGriffinJin/Search-R1
-  git_url: https://github.com/PeterGriffinJin/Search-R1.git
-  branch: main
-  commit: 598e61bd1d36895726d28a8d06b3a15bed19f5d3
-  language: Python
-  stars: 5553
-  size_kb: 3161
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  files: 245
-  source_files: 191
-  checkout_bytes: 4691107
-  source_bytes: 1413221
-- full_name: secureagentics/Adrian
-  git_url: https://github.com/secureagentics/Adrian.git
-  branch: main
-  commit: 8ad3bdb4abb2184fd56c00718b82c4d8a497bc16
-  language: Python
-  stars: 587
-  size_kb: 1454
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  - ssl
-  topics:
-  - aarm
-  - agent-security
-  - agentic-ai
-  - agentic-security
-  - agents
-  - ai
-  - ai-agents
-  - ai-governance
-  - ai-security
-  - langchain
-  - langgraph
-  - llm-security
-  - mcp
-  - mcp-security
-  - observability
-  - openai-agents
-  - prompt-injection
-  - runtime-security
-  - self-hosted
-  - threat-detection
-  files: 442
-  source_files: 182
-  checkout_bytes: 4803594
-  source_bytes: 2663033
-- full_name: ait-testbed/attackmate
-  git_url: https://github.com/ait-testbed/attackmate.git
-  branch: main
-  commit: d2edd8bfbb4d18bf4788f222022fe8c73d8fb58f
-  language: Python
-  stars: 51
-  size_kb: 75997
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 30000
-    - 1572864
-  crypto_apis:
-  - ssl
-  topics:
-  - api
-  - attack
-  - automation
-  - automation-framework
-  - cybersecurity
-  - exploit
-  - metasploit
-  - orchestration
-  - pentest
-  - python
-  - redteam
-  - rootkit
-  - security
-  - sliver
-  - testbed
-  - training
-  files: 238
-  source_files: 100
-  checkout_bytes: 5073981
-  source_bytes: 359475
-- full_name: honey720/chzzk-vod-downloader-v2
-  git_url: https://github.com/honey720/chzzk-vod-downloader-v2.git
-  branch: main
-  commit: 7860053b1e9410cf75143de784a0b2f9a79a014e
-  language: Python
-  stars: 71
-  size_kb: 14657
-  stratum:
-    stars:
-    - 50
-    - 300
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  - pycryptodome
-  topics:
-  - chzzk
-  files: 343
-  source_files: 294
-  checkout_bytes: 5289698
-  source_bytes: 4655739
-- full_name: pathintegral-institute/mcpm.sh
-  git_url: https://github.com/pathintegral-institute/mcpm.sh.git
-  branch: main
-  commit: 0119b7f8e7453a3941f290b31fa1d64dc0322ca5
-  language: Python
-  stars: 1018
-  size_kb: 4386
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  topics:
-  - ai
-  - claude-desktop
-  - cli
-  - cline
-  - continue
-  - cursor
-  - goose
-  - homebrew
-  - llm
-  - mcp
-  - package-manager
-  - pip
-  - profile
-  - routing
-  - sse
-  - stdio
-  - tools
-  - windsurf
-  files: 576
-  source_files: 115
-  checkout_bytes: 6064025
-  source_bytes: 851392
-- full_name: chubin/cheat.sh
-  git_url: https://github.com/chubin/cheat.sh.git
-  branch: master
-  commit: 06af0000259bde1a347da368225c5962d7ffed3e
-  language: Python
-  stars: 41841
-  size_kb: 4715
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  topics:
-  - cheatsheet
-  - cli
-  - command-line
-  - curl
-  - documentation
-  - examples
-  - hacktoberfest2021
-  - help
-  - terminal
-  - tldr
-  files: 126
-  source_files: 43
-  checkout_bytes: 6205954
-  source_bytes: 179230
-- full_name: pickles4evaaaa/mybibliotheca
-  git_url: https://github.com/pickles4evaaaa/mybibliotheca.git
-  branch: main
-  commit: 629b5c76a1a3d094d7f673643e93214111fc9c32
-  language: Python
-  stars: 595
-  size_kb: 73950
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 30000
-    - 1572864
-  crypto_apis:
-  - hashlib
-  - ssl
-  files: 395
-  source_files: 178
-  checkout_bytes: 7985607
-  source_bytes: 3898487
-- full_name: openstack/rally
-  git_url: https://github.com/openstack/rally.git
-  branch: master
-  commit: 8cc6edc4bac0c88c92a080182e5e5b28abd0e209
-  language: Python
-  stars: 345
-  size_kb: 26426
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - hashlib
-  files: 683
-  source_files: 370
-  checkout_bytes: 8001486
-  source_bytes: 2509423
-- full_name: blakeandersonw/core-oss
-  git_url: https://github.com/blakeandersonw/core-oss.git
-  branch: main
-  commit: a9707bb91fdc841091c61b72ef035b3311fa4f25
-  language: Python
-  stars: 434
-  size_kb: 3686
-  stratum:
-    stars:
-    - 300
-    - 2000
-    size_kb:
-    - 3000
-    - 30000
-  crypto_apis:
-  - pyca
-  - hashlib
-  - other
-  files: 579
-  source_files: 269
-  checkout_bytes: 8469047
-  source_bytes: 2372785
-- full_name: huggingface/smollm
-  git_url: https://github.com/huggingface/smollm.git
-  branch: main
-  commit: 438be18dae658a638f3a6976fdf5190bb6d68619
-  language: Python
-  stars: 3940
-  size_kb: 1718
-  stratum:
-    stars:
-    - 2000
-    - null
-    size_kb:
-    - 300
-    - 3000
-  crypto_apis:
-  - hashlib
-  - ssl
-  files: 712
-  source_files: 428
-  checkout_bytes: 8565864
-  source_bytes: 3543481
 - full_name: prometheus-community/avalanche
   git_url: https://github.com/prometheus-community/avalanche.git
   branch: main
@@ -2630,3 +1756,868 @@ repos:
   source_files: 114
   checkout_bytes: 4572940
   source_bytes: 1908890
+- full_name: pudo/dataset
+  git_url: https://github.com/pudo/dataset.git
+  branch: main
+  commit: db592cc041014762bba55fd544e982170831f227
+  language: Python
+  stars: 4866
+  size_kb: 812
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - hashlib
+  topics:
+  - database
+  - python
+  - sql
+  files: 37
+  source_files: 12
+  checkout_bytes: 272471
+  source_bytes: 82914
+- full_name: Yubico/python-yubihsm
+  git_url: https://github.com/Yubico/python-yubihsm.git
+  branch: main
+  commit: 44a5ab52e0697c67b36c6dec953db08a6b7b183a
+  language: Python
+  stars: 53
+  size_kb: 586
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  files: 56
+  source_files: 32
+  checkout_bytes: 331186
+  source_bytes: 273022
+- full_name: thewhiteh4t/FinalRecon
+  git_url: https://github.com/thewhiteh4t/FinalRecon.git
+  branch: master
+  commit: b5db3a46921195bec643065c560e19741852957c
+  language: Python
+  stars: 3041
+  size_kb: 417
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - ssl
+  topics:
+  - crawler
+  - directory-search
+  - dns-enumeration
+  - headers
+  - javascript-crawler
+  - pentest-tool
+  - pentesting
+  - pentesting-tools
+  - port-scanning
+  - python3
+  - reconnaissance
+  - ssl-certificate
+  - subdomain-enumeration
+  - traceroute
+  - web-penetration-testing
+  - web-reconnaissance
+  - webpentest
+  - whois
+  files: 51
+  source_files: 36
+  checkout_bytes: 391039
+  source_bytes: 103842
+- full_name: jahwag/ctxsync
+  git_url: https://github.com/jahwag/ctxsync.git
+  branch: master
+  commit: 3ae5228a8388587341ed1b91c3f99eeabd3cc507
+  language: Python
+  stars: 740
+  size_kb: 719
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  topics:
+  - claude-ai
+  - llm
+  - productivity-tool
+  - python
+  files: 59
+  source_files: 36
+  checkout_bytes: 518618
+  source_bytes: 217701
+- full_name: zhayujie/bot-on-anything
+  git_url: https://github.com/zhayujie/bot-on-anything.git
+  branch: master
+  commit: 61aa79da629c0278006eb71f772121bc6b6613af
+  language: Python
+  stars: 4219
+  size_kb: 369
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - hashlib
+  - ssl
+  - other
+  topics:
+  - chatgpt
+  - claude
+  - gemini
+  - gmail
+  - slack
+  - telegram
+  - web
+  files: 62
+  source_files: 41
+  checkout_bytes: 658332
+  source_bytes: 161501
+- full_name: uziii2208/PwnRM
+  git_url: https://github.com/uziii2208/PwnRM.git
+  branch: master
+  commit: e3379fc033a6179229d6d6c74c2ddddd0dbb4e01
+  language: Python
+  stars: 94
+  size_kb: 3817
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - pycryptodome
+  topics:
+  - active-directory
+  - adtriage
+  - amsi-bypass
+  - ctf
+  - ethical-hacking
+  - impacket
+  - lateral-movement
+  - offensive-security
+  - penetration-testing
+  - post-exploitation
+  - powershell
+  - rce
+  - red-teaming
+  - windows
+  - windows-security
+  - winrm
+  files: 81
+  source_files: 58
+  checkout_bytes: 700573
+  source_bytes: 315599
+- full_name: hcraveiro/Home-Assistant-FusionSolar-App
+  git_url: https://github.com/hcraveiro/Home-Assistant-FusionSolar-App.git
+  branch: main
+  commit: acd58a18579f1cc4bde487d7a45e0d1ddfe2303c
+  language: Python
+  stars: 76
+  size_kb: 858
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  files: 66
+  source_files: 54
+  checkout_bytes: 760901
+  source_bytes: 513075
+- full_name: matrixleons/evilwaf
+  git_url: https://github.com/matrixleons/evilwaf.git
+  branch: main
+  commit: c730845ec64a2d0b8d70775478162e4faf35dbf2
+  language: Python
+  stars: 932
+  size_kb: 1708
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  topics:
+  - bug-bounty-tools
+  - firewall
+  - mitm-proxy
+  - pentest
+  - proxy
+  - red-team
+  - waf
+  - waf-bypass
+  - waf-bypass-tool
+  files: 71
+  source_files: 17
+  checkout_bytes: 775779
+  source_bytes: 357953
+- full_name: UlionTse/translators
+  git_url: https://github.com/UlionTse/translators.git
+  branch: master
+  commit: 2c3b1d348467304109ab3c0fbb05bdc4d1db4f9b
+  language: Python
+  stars: 2698
+  size_kb: 1075
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  topics:
+  - alibaba
+  - argos
+  - baidu
+  - bing
+  - caiyun
+  - deepl
+  - google
+  - iciba
+  - iflytek
+  - itranslate
+  - lara
+  - lingvanex
+  - modernmt
+  - mymemory
+  - papago
+  - reverso
+  - sogou
+  - tencent
+  - yandex
+  - youdao
+  files: 20
+  source_files: 5
+  checkout_bytes: 906314
+  source_bytes: 694620
+- full_name: spyboy-productions/CloakQuest3r
+  git_url: https://github.com/spyboy-productions/CloakQuest3r.git
+  branch: main
+  commit: 2c6faf649170b194e12915c657d9c7ad8c7b6add
+  language: Python
+  stars: 2282
+  size_kb: 1187
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - ssl
+  topics:
+  - bypass-cloudflare
+  - bypass-hostname
+  - bypass-waf
+  - cloudflare
+  - cloudflare-ip
+  - dns-analysis
+  - dns-history
+  - dnssec
+  - exploit
+  - information-gathering
+  - ip-history
+  - osint-tool
+  - pentesting-tools
+  - ssl-certificate-analysis
+  - ssl-certificates
+  - subdomain-ip
+  - subdomain-scanner
+  files: 11
+  source_files: 1
+  checkout_bytes: 1181869
+  source_bytes: 12471
+- full_name: aiortc/aioquic
+  git_url: https://github.com/aiortc/aioquic.git
+  branch: main
+  commit: 8c5c6b49ee8c0d19b310c9b9e6a3b6301360dbb0
+  language: Python
+  stars: 2016
+  size_kb: 2327
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - ssl
+  - pyOpenSSL
+  topics:
+  - asyncio
+  - http3
+  - network
+  - python
+  - quic
+  - tls
+  files: 109
+  source_files: 62
+  checkout_bytes: 1363011
+  source_bytes: 1295938
+- full_name: jrnl-org/jrnl
+  git_url: https://github.com/jrnl-org/jrnl.git
+  branch: main
+  commit: 90de4948d79a4fca8c7238dd2487b599f458c903
+  language: Python
+  stars: 7352
+  size_kb: 5124
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  topics:
+  - cli
+  - command-line
+  - encrypted
+  - journal
+  - journal-application
+  - jrnl
+  - note-taking
+  - notes
+  - productivity
+  - python
+  - shell
+  files: 258
+  source_files: 76
+  checkout_bytes: 1537554
+  source_bytes: 277990
+- full_name: Loukious/TikTokStreamKeyGenerator
+  git_url: https://github.com/Loukious/TikTokStreamKeyGenerator.git
+  branch: main
+  commit: fe875893cc579b869349702cf451c23ae603de4e
+  language: Python
+  stars: 264
+  size_kb: 1828
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - hashlib
+  - ssl
+  - pycryptodome
+  topics:
+  - obs
+  - obs-studio
+  - stream-key
+  - streaming
+  - streamkeys
+  - tiktok
+  files: 68
+  source_files: 50
+  checkout_bytes: 2197510
+  source_bytes: 778416
+- full_name: aws/aws-encryption-sdk-python
+  git_url: https://github.com/aws/aws-encryption-sdk-python.git
+  branch: master
+  commit: a6c0413bb0ddc9bccdefad9f1d2c031e0bc4db29
+  language: Python
+  stars: 255
+  size_kb: 2565
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  files: 480
+  source_files: 277
+  checkout_bytes: 2230339
+  source_bytes: 1651483
+- full_name: vsys-host/shkeeper.io
+  git_url: https://github.com/vsys-host/shkeeper.io.git
+  branch: main
+  commit: e6a41284cf36c3837a155339912480c4371e7b63
+  language: Python
+  stars: 635
+  size_kb: 1787
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - other
+  topics:
+  - accept-crypto
+  - accept-crypto-payments
+  - crypto
+  - crypto-gateway
+  - crypto-payment
+  - crypto-payment-api
+  - crypto-payment-gateway
+  - crypto-payments
+  - crypto-processor
+  - cryptocurrency-payments
+  - gateway
+  - gateway-api
+  - gateway-service
+  - gateway-services
+  - open-source
+  - payment-gateway
+  - payment-processing
+  - payment-processor
+  - self-hosted
+  - self-hosted-api
+  files: 218
+  source_files: 94
+  checkout_bytes: 3078371
+  source_bytes: 342724
+- full_name: Taering365/ai_voip
+  git_url: https://github.com/Taering365/ai_voip.git
+  branch: main
+  commit: 3d85e7c1bcf3a40a791d133dd6eb56c8bba288af
+  language: Python
+  stars: 57
+  size_kb: 2171
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - other
+  files: 139
+  source_files: 65
+  checkout_bytes: 3394778
+  source_bytes: 673238
+- full_name: William-Lu-stack/Flawless
+  git_url: https://github.com/William-Lu-stack/Flawless.git
+  branch: main
+  commit: 147c5e848c23da5f6de390d894580f3082d5507e
+  language: Python
+  stars: 767
+  size_kb: 2149
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  topics:
+  - agenticops
+  - ai
+  - aiops
+  - aisre
+  - cloud
+  - cloud-native
+  - devops
+  - kubernetes
+  - llm
+  - mcp
+  - observability
+  - sre
+  files: 236
+  source_files: 121
+  checkout_bytes: 3930835
+  source_bytes: 2537380
+- full_name: jborean93/pypsrp
+  git_url: https://github.com/jborean93/pypsrp.git
+  branch: master
+  commit: deac7f27b739d0c267888880cd7decf108505c4e
+  language: Python
+  stars: 392
+  size_kb: 1466
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - pyca
+  - hashlib
+  files: 120
+  source_files: 31
+  checkout_bytes: 4369340
+  source_bytes: 677215
+- full_name: Ciiceronee/Ciiceronee
+  git_url: https://github.com/Ciiceronee/Ciiceronee.git
+  branch: master
+  commit: acc7fec929be129b8b6d0e3240ad5b48b4a04f20
+  language: Python
+  stars: 542
+  size_kb: 2189
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - hashlib
+  - ssl
+  files: 250
+  source_files: 163
+  checkout_bytes: 4428461
+  source_bytes: 2736993
+- full_name: benavlabs/FastAPI-boilerplate
+  git_url: https://github.com/benavlabs/FastAPI-boilerplate.git
+  branch: main
+  commit: 2d0ca1a79a09f6b4ec2c23520d6d63496536489a
+  language: Python
+  stars: 2102
+  size_kb: 5845
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  topics:
+  - alembic
+  - api
+  - arq
+  - async
+  - cache
+  - docker
+  - docker-compose
+  - fastapi
+  - fastapi-boilerplate
+  - postgres
+  - pydantic-v2
+  - python
+  - redis
+  - sqlalchemy
+  - uvicorn
+  files: 511
+  source_files: 414
+  checkout_bytes: 4896347
+  source_bytes: 1601478
+- full_name: RsaCtfTool/RsaCtfTool
+  git_url: https://github.com/RsaCtfTool/RsaCtfTool.git
+  branch: master
+  commit: 4ffadb014df02988a5325e4bfdf15a92f5dcd044
+  language: Python
+  stars: 7201
+  size_kb: 8896
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - pycryptodome
+  topics:
+  - cryptography
+  - rsa
+  - rsa-attack
+  files: 239
+  source_files: 114
+  checkout_bytes: 5138257
+  source_bytes: 564834
+- full_name: agbcloud/agbcloud-sdk
+  git_url: https://github.com/agbcloud/agbcloud-sdk.git
+  branch: master
+  commit: 48d56e02f9a9cf48fbd7c593cd2193850a68aee4
+  language: Python
+  stars: 206
+  size_kb: 2239
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+  crypto_apis:
+  - ssl
+  topics:
+  - ai
+  - ai-agents
+  - code-interpreter
+  - gpt
+  - llm
+  - python
+  - sandbox
+  files: 708
+  source_files: 415
+  checkout_bytes: 5920959
+  source_bytes: 4195758
+- full_name: rosenvladimirov/odoo-claude-mcp
+  git_url: https://github.com/rosenvladimirov/odoo-claude-mcp.git
+  branch: '3.0'
+  commit: a194de652155b848fe78c2da8c6a052bda347045
+  language: Python
+  stars: 51
+  size_kb: 3657
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  topics:
+  - ai-agents
+  - anthropic
+  - bulgaria
+  - claude
+  - claude-code
+  - docker
+  - kubernetes
+  - l10n
+  - mcp
+  - mcp-server
+  - model-context-protocol
+  - multi-tenant
+  - odoo
+  - odoo-bulgaria
+  - odoo-erp
+  - self-hosted
+  - xml-rpc
+  files: 264
+  source_files: 94
+  checkout_bytes: 7161581
+  source_bytes: 1882932
+- full_name: pickles4evaaaa/mybibliotheca
+  git_url: https://github.com/pickles4evaaaa/mybibliotheca.git
+  branch: main
+  commit: 629b5c76a1a3d094d7f673643e93214111fc9c32
+  language: Python
+  stars: 595
+  size_kb: 73950
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+  crypto_apis:
+  - hashlib
+  - ssl
+  files: 395
+  source_files: 178
+  checkout_bytes: 7985607
+  source_bytes: 3898487
+- full_name: blakeandersonw/core-oss
+  git_url: https://github.com/blakeandersonw/core-oss.git
+  branch: main
+  commit: a9707bb91fdc841091c61b72ef035b3311fa4f25
+  language: Python
+  stars: 434
+  size_kb: 3686
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - other
+  files: 579
+  source_files: 269
+  checkout_bytes: 8469047
+  source_bytes: 2372785
+- full_name: fumingyang2004/Tulpa
+  git_url: https://github.com/fumingyang2004/Tulpa.git
+  branch: main
+  commit: 6753a28a9757c93c0ad34ed54064965df2cb081c
+  language: Python
+  stars: 491
+  size_kb: 5776
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - pycryptodome
+  topics:
+  - ai-agents
+  - antigravity
+  - bilibili
+  - claude-code
+  - codex
+  - deepseek-harness
+  - gpt
+  - mcp
+  - onebot
+  - qq-bot
+  - snowluma
+  - workbuddy
+  files: 542
+  source_files: 363
+  checkout_bytes: 8854198
+  source_bytes: 4030246
+- full_name: P0luz/Ombre-Brain
+  git_url: https://github.com/P0luz/Ombre-Brain.git
+  branch: main
+  commit: 115d831d979bf67efc7150f976e2cb34c333c935
+  language: Python
+  stars: 1503
+  size_kb: 12523
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - hashlib
+  files: 504
+  source_files: 444
+  checkout_bytes: 9585639
+  source_bytes: 4712262
+- full_name: GLechevalier/nff-firmware
+  git_url: https://github.com/GLechevalier/nff-firmware.git
+  branch: main
+  commit: 3402dc916e3d1a2ee3c7e183ca7a70ba981b67c8
+  language: Python
+  stars: 73
+  size_kb: 76765
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  files: 1249
+  source_files: 496
+  checkout_bytes: 13536777
+  source_bytes: 2457646
+- full_name: coffee-man666/mommy-chaogu
+  git_url: https://github.com/coffee-man666/mommy-chaogu.git
+  branch: main
+  commit: dc88666ce35c4e681be57436a912a49201409e43
+  language: Python
+  stars: 59
+  size_kb: 10386
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - hashlib
+  files: 748
+  source_files: 474
+  checkout_bytes: 13579774
+  source_bytes: 4229798
+- full_name: CassInfra/KubeDoor
+  git_url: https://github.com/CassInfra/KubeDoor.git
+  branch: main
+  commit: 19777c58371a8f32ea92420882ac59cfd8b46483
+  language: Python
+  stars: 500
+  size_kb: 27890
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  topics:
+  - kubedoor
+  files: 665
+  source_files: 194
+  checkout_bytes: 13920954
+  source_bytes: 2807496

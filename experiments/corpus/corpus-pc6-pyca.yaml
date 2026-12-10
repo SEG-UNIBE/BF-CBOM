@@ -1,0 +1,3251 @@
+generated_at: '2026-12-04T12:16:56Z'
+params:
+  languages:
+  - Java
+  - Python
+  - Go
+  per_cell: 6
+  per_language: 54
+  star_bins:
+  - - 50
+    - 300
+  - - 300
+    - 2000
+  - - 2000
+    - null
+  size_bins_kb:
+  - - 300
+    - 3000
+  - - 3000
+    - 30000
+  - - 30000
+    - 1572864
+  max_repo_size_mb: 1536
+  pushed_since: '2025-10-30'
+  search_date: '2026-10-30'
+  crypto_filter: true
+  exclude_patterns:
+  - cbom
+  - benchmark
+  - sonar-cryptography
+  - cryptobom
+  - crypto-finder
+  - cryptoscan
+  seed: 20261015
+  only:
+  - Python
+  snippet_libraries: true
+  as_of: '2026-10-30T15:05:23Z'
+cells:
+- language: Python
+  stars:
+  - 50
+  - 300
+  size_kb:
+  - 300
+  - 3000
+  population: 13449
+  enumerated: 13449
+  tried: 237
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 50
+  - 300
+  size_kb:
+  - 3000
+  - 30000
+  population: 14369
+  enumerated: 14368
+  tried: 59
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 50
+  - 300
+  size_kb:
+  - 30000
+  - 1572864
+  population: 9742
+  enumerated: 9743
+  tried: 99
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 300
+  - 2000
+  size_kb:
+  - 300
+  - 3000
+  population: 3658
+  enumerated: 3658
+  tried: 230
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 300
+  - 2000
+  size_kb:
+  - 3000
+  - 30000
+  population: 4875
+  enumerated: 4875
+  tried: 54
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 300
+  - 2000
+  size_kb:
+  - 30000
+  - 1572864
+  population: 3922
+  enumerated: 3922
+  tried: 32
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 2000
+  - null
+  size_kb:
+  - 300
+  - 3000
+  population: 668
+  enumerated: 668
+  tried: 79
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 2000
+  - null
+  size_kb:
+  - 3000
+  - 30000
+  population: 1348
+  enumerated: 1348
+  tried: 47
+  sampled: 6
+  quota: 6
+- language: Python
+  stars:
+  - 2000
+  - null
+  size_kb:
+  - 30000
+  - 1572864
+  population: 1663
+  enumerated: 1663
+  tried: 21
+  sampled: 6
+  quota: 6
+stats:
+  searched: 53694
+  requests: 0
+  excluded: 4
+  no_crypto: 481
+  clone_failed: 0
+  unresolved: 4
+  no_libraries: 315
+excluded:
+- full_name: withzombies/bnil-graph
+  reason: no first-party crypto usage
+- full_name: cholmes/qgis_plugin_gpq_downloader
+  reason: no first-party crypto usage
+- full_name: neo4j-labs/rdflib-neo4j
+  reason: no first-party crypto usage
+- full_name: xaf/qolsysgw
+  reason: does not declare the snippets' libraries
+- full_name: MaxApiTeam/PyMax
+  reason: does not declare the snippets' libraries
+- full_name: cloudinary/pycloudinary
+  reason: does not declare the snippets' libraries
+- full_name: Rustam-Z/hamroh
+  reason: does not declare the snippets' libraries
+- full_name: lilydjwg/winterpy
+  reason: does not declare the snippets' libraries
+- full_name: heffneil/esphome-enhanced-dashboard
+  reason: does not declare the snippets' libraries
+- full_name: kolinger/rd-usb
+  reason: does not declare the snippets' libraries
+- full_name: ArchiveTeam/seesaw-kit
+  reason: does not declare the snippets' libraries
+- full_name: Unclecheng-li/Hello-AI
+  reason: does not declare the snippets' libraries
+- full_name: KevinHang/Letify
+  reason: does not declare the snippets' libraries
+- full_name: herumi/fmath
+  reason: no first-party crypto usage
+- full_name: 0seba/VoxCPMANE
+  reason: no first-party crypto usage
+- full_name: OpenApi-5p/py5paisa
+  reason: does not declare the snippets' libraries
+- full_name: McGill-NLP/agent-reward-bench
+  reason: no first-party crypto usage
+- full_name: sunanhe/MedDr
+  reason: no first-party crypto usage
+- full_name: SingTown/OpenMV-Pan-Tilt
+  reason: no first-party crypto usage
+- full_name: gabreek/qt-yascrcpygui
+  reason: no first-party crypto usage
+- full_name: reinesana/Charlie-Kirkification
+  reason: no first-party crypto usage
+- full_name: 1ch1n/mychatarchive
+  reason: does not declare the snippets' libraries
+- full_name: beeware/cricket
+  reason: no first-party crypto usage
+- full_name: onism1767-creator/potato
+  reason: does not declare the snippets' libraries
+- full_name: schumannx/full-stack-data-engineering
+  reason: does not declare the snippets' libraries
+- full_name: PRBonn/PINGS
+  reason: no first-party crypto usage
+- full_name: carohauta/oma-helen-ha-integration
+  reason: no first-party crypto usage
+- full_name: awss1i/assay
+  reason: does not declare the snippets' libraries
+- full_name: tylertitsworth/ai-cluster
+  reason: no first-party crypto usage
+- full_name: openatx/atxserver2-android-provider
+  reason: does not declare the snippets' libraries
+- full_name: netresearch/php-modernization-skill
+  reason: no first-party crypto usage
+- full_name: roytuts/flask
+  reason: no first-party crypto usage
+- full_name: balisujohn/localwriter
+  reason: does not declare the snippets' libraries
+- full_name: datasets/gdp
+  reason: no first-party crypto usage
+- full_name: jtsylve/re-mcp
+  reason: no first-party crypto usage
+- full_name: apimartd13sn/ai-gateway-sdk-python
+  reason: no first-party crypto usage
+- full_name: ynab/ynab-sdk-python
+  reason: does not declare the snippets' libraries
+- full_name: jks-prv/kiwiclient
+  reason: does not declare the snippets' libraries
+- full_name: aplbrain/grand
+  reason: does not declare the snippets' libraries
+- full_name: vals-ai/finance-agent-v2
+  reason: no first-party crypto usage
+- full_name: thekeymachine/TKM
+  reason: does not declare the snippets' libraries
+- full_name: foundation-model-stack/bamba
+  reason: no first-party crypto usage
+- full_name: andbad/HA_PowerControl
+  reason: no first-party crypto usage
+- full_name: wwwcojp/ja_sentence_segmenter
+  reason: no first-party crypto usage
+- full_name: abhinavk99/jikanpy
+  reason: no first-party crypto usage
+- full_name: pfnet/pytorch-pfn-extras
+  reason: no first-party crypto usage
+- full_name: OCA/odoorpc
+  reason: no first-party crypto usage
+- full_name: 1Password/ansible-onepasswordconnect-collection
+  reason: no first-party crypto usage
+- full_name: trustedsec/SeeYouCM-Thief
+  reason: no first-party crypto usage
+- full_name: closeio/cleancat
+  reason: no first-party crypto usage
+- full_name: kyuz0/strix-halo-ds4-toolbox
+  reason: no first-party crypto usage
+- full_name: wzzll123/MultiKernelBench
+  reason: does not declare the snippets' libraries
+- full_name: kosarev/z80
+  reason: no first-party crypto usage
+- full_name: binhanchen25-arch/agent_plus
+  reason: does not declare the snippets' libraries
+- full_name: vulnersCom/vulners-agent
+  reason: no first-party crypto usage
+- full_name: malfite-labs/aix-skill
+  reason: does not declare the snippets' libraries
+- full_name: jeeftor/HomeAssistant
+  reason: no first-party crypto usage
+- full_name: intel/vc-intrinsics
+  reason: no first-party crypto usage
+- full_name: luhipi/sarvey
+  reason: no first-party crypto usage
+- full_name: anduril/lattice-sdk-python
+  reason: no first-party crypto usage
+- full_name: cellebrite-labs/ida_kcpp
+  reason: no first-party crypto usage
+- full_name: jkutaso/SHADE-Arena
+  reason: does not declare the snippets' libraries
+- full_name: jonhadfield/python-hosts
+  reason: no first-party crypto usage
+- full_name: vstorm-co/pydantic-ai-todo
+  reason: no first-party crypto usage
+- full_name: soupday/CCiC-Blender-Pipeline-Plugin
+  reason: no first-party crypto usage
+- full_name: FearL0rd/ComfyUI-ParallelAnything
+  reason: no first-party crypto usage
+- full_name: pallets/pallets-sphinx-themes
+  reason: no first-party crypto usage
+- full_name: DUpdateSystem/UpgradeAll-rules
+  reason: no first-party crypto usage
+- full_name: marcosd4h/DeepExtractIDA
+  reason: does not declare the snippets' libraries
+- full_name: apimartfus0/ai-api-directory
+  reason: no first-party crypto usage
+- full_name: piercelamb/deep-implement
+  reason: no first-party crypto usage
+- full_name: rosetta-rs/argparse-rosetta-rs
+  reason: no first-party crypto usage
+- full_name: bm-github/owasp-social-osint-agent
+  reason: does not declare the snippets' libraries
+- full_name: frans-fuerst/track
+  reason: no first-party crypto usage
+- full_name: blixvip/easyedit
+  reason: commit not resolved
+- full_name: t3knobox/klik-anim-skill-creation
+  reason: no first-party crypto usage
+- full_name: ToyotaResearchInstitute/turbompc
+  reason: no first-party crypto usage
+- full_name: jina-ai/jina-grep-cli
+  reason: no first-party crypto usage
+- full_name: xr997/LAMB
+  reason: does not declare the snippets' libraries
+- full_name: xuemian168/bazi-skill
+  reason: does not declare the snippets' libraries
+- full_name: aruhier/virt-backup
+  reason: no first-party crypto usage
+- full_name: AI4AI-for-Anything/ResearchBoost-Agent
+  reason: does not declare the snippets' libraries
+- full_name: mukul975/mcp-windows-automation
+  reason: does not declare the snippets' libraries
+- full_name: ethankruse/kepler_orrery
+  reason: no first-party crypto usage
+- full_name: lna-lab/distill-kura
+  reason: does not declare the snippets' libraries
+- full_name: aiagenta2z/onekey-gateway
+  reason: no first-party crypto usage
+- full_name: haiiliin/pyqtribbon
+  reason: no first-party crypto usage
+- full_name: DataDog/ghbuster
+  reason: no first-party crypto usage
+- full_name: NVlabs/alpamayo-coc-autolabeler
+  reason: no first-party crypto usage
+- full_name: lucidrains/x-ppo
+  reason: no first-party crypto usage
+- full_name: John-Wendell/DDPG-AirSim-Drone-Obstacle-Avoidance
+  reason: no first-party crypto usage
+- full_name: csu-hmc/GaitAnalysisToolKit
+  reason: no first-party crypto usage
+- full_name: a554b554/Reactant
+  reason: does not declare the snippets' libraries
+- full_name: nanotaboada/python-samples-fastapi-restful
+  reason: no first-party crypto usage
+- full_name: fgaim/gpuview
+  reason: no first-party crypto usage
+- full_name: cluic/wxauto-restful-api
+  reason: does not declare the snippets' libraries
+- full_name: PGV-da/PM
+  reason: no first-party crypto usage
+- full_name: hootnot/saxo_openapi
+  reason: no first-party crypto usage
+- full_name: kubescape/cel-admission-library
+  reason: no first-party crypto usage
+- full_name: gugarosa/learnergy
+  reason: no first-party crypto usage
+- full_name: Tecnativa/docker-duplicity
+  reason: no first-party crypto usage
+- full_name: AmanCode22/deeperseeker
+  reason: does not declare the snippets' libraries
+- full_name: sde1000/python-dali
+  reason: no first-party crypto usage
+- full_name: pantheon5100/pid_diffusion
+  reason: no first-party crypto usage
+- full_name: Erriez/R421A08-rs485-8ch-relay-board
+  reason: no first-party crypto usage
+- full_name: hunyadi/md2conf
+  reason: does not declare the snippets' libraries
+- full_name: fhightower/ioc-finder
+  reason: no first-party crypto usage
+- full_name: mludvig/aws-ssm-tools
+  reason: no first-party crypto usage
+- full_name: py-pa/django-minio-storage
+  reason: no first-party crypto usage
+- full_name: faccts/orca-external-tools
+  reason: no first-party crypto usage
+- full_name: yzg1226/mcd-party-officer
+  reason: no first-party crypto usage
+- full_name: dzumq/Linux-Larp
+  reason: no first-party crypto usage
+- full_name: mtheli/philips_sonicare_ble
+  reason: no first-party crypto usage
+- full_name: salan668/FAE
+  reason: does not declare the snippets' libraries
+- full_name: PJDude/librer
+  reason: no first-party crypto usage
+- full_name: wenb1n-dev/SmartDB_MCP
+  reason: does not declare the snippets' libraries
+- full_name: django-commons/drf-excel
+  reason: no first-party crypto usage
+- full_name: gong208/SAM-V
+  reason: does not declare the snippets' libraries
+- full_name: weipu-zhang/STORM
+  reason: no first-party crypto usage
+- full_name: KwanWaiChung/MT-Eval
+  reason: no first-party crypto usage
+- full_name: lunarring/lunar_tools
+  reason: no first-party crypto usage
+- full_name: openwisp/django-loci
+  reason: no first-party crypto usage
+- full_name: Jinfeng-Xu/FKAN-GCF
+  reason: no first-party crypto usage
+- full_name: mackilanu/grimaur
+  reason: no first-party crypto usage
+- full_name: dwavesystems/dwave-system
+  reason: no first-party crypto usage
+- full_name: IUnlimit/opennews
+  reason: does not declare the snippets' libraries
+- full_name: code-root/tiktok-android-signing-toolkit
+  reason: does not declare the snippets' libraries
+- full_name: LukeSerne/DecompVis
+  reason: no first-party crypto usage
+- full_name: IVUL-KAUST/VideoAuto-R1
+  reason: does not declare the snippets' libraries
+- full_name: michael-liumh/binlog2sql
+  reason: no first-party crypto usage
+- full_name: The-Swarm-Corporation/AI-CoScientist
+  reason: no first-party crypto usage
+- full_name: dbfixtures/mirakuru
+  reason: no first-party crypto usage
+- full_name: hilmiazizi/tokopaedi
+  reason: no first-party crypto usage
+- full_name: Rahix/FusedFilamentDesign
+  reason: no first-party crypto usage
+- full_name: KTH-RPL/OpenSceneFlow
+  reason: no first-party crypto usage
+- full_name: inventree/inventree-python
+  reason: no first-party crypto usage
+- full_name: linuxmint/mintdrivers
+  reason: no first-party crypto usage
+- full_name: posit-dev/orbital
+  reason: no first-party crypto usage
+- full_name: QuantaAlpha/chain-of-mindset
+  reason: no first-party crypto usage
+- full_name: peterlee0127/tensorflow-nvJetson
+  reason: no first-party crypto usage
+- full_name: Hacking-Notes/VulnScan
+  reason: no first-party crypto usage
+- full_name: xiaomi-research/shuffle-r1
+  reason: no first-party crypto usage
+- full_name: apcamargo/taxopy
+  reason: no first-party crypto usage
+- full_name: Tencent/Game-Creation-Agents
+  reason: does not declare the snippets' libraries
+- full_name: Peopl3s/clean-architecture-fastapi-project-template
+  reason: no first-party crypto usage
+- full_name: CSlawyer1985/contract-review-pro
+  reason: no first-party crypto usage
+- full_name: bartn8/stereoanywhere
+  reason: no first-party crypto usage
+- full_name: scottviteri/UniversalBackrooms
+  reason: no first-party crypto usage
+- full_name: 000ylop/galgame_cn
+  reason: does not declare the snippets' libraries
+- full_name: mtivadar/qiew
+  reason: no first-party crypto usage
+- full_name: relston/mark
+  reason: no first-party crypto usage
+- full_name: apimartozv7b/gemini-omni-1.1-flash-ext-reverse-api-id
+  reason: no first-party crypto usage
+- full_name: zhuchenyu2008/RSS-AI
+  reason: does not declare the snippets' libraries
+- full_name: adamsmaka/flutter-mcp
+  reason: no first-party crypto usage
+- full_name: zzl0720-2025/System_Programming_Suite
+  reason: does not declare the snippets' libraries
+- full_name: engram-ae/noapi-google-search-mcp
+  reason: does not declare the snippets' libraries
+- full_name: shpaker/feedforbot
+  reason: does not declare the snippets' libraries
+- full_name: Nextron-Labs/surface-watch
+  reason: does not declare the snippets' libraries
+- full_name: sdelements/django-security
+  reason: does not declare the snippets' libraries
+- full_name: OpenWebRL/OpenWebRL
+  reason: does not declare the snippets' libraries
+- full_name: widgetti/ipyvue
+  reason: no first-party crypto usage
+- full_name: google/nsscache
+  reason: no first-party crypto usage
+- full_name: Kza56/OFK_Atas_GEX
+  reason: no first-party crypto usage
+- full_name: apimartot/imagen-4.0-apimart-api-ko
+  reason: no first-party crypto usage
+- full_name: langchain-ai/langchain-weaviate
+  reason: no first-party crypto usage
+- full_name: googleforgames/GenAI-quickstart
+  reason: no first-party crypto usage
+- full_name: g2maf/G2MAF
+  reason: no first-party crypto usage
+- full_name: alexzorin/certbot-dns-multi
+  reason: no first-party crypto usage
+- full_name: BingLi37/checkin-panel
+  reason: no first-party crypto usage
+- full_name: s-morgan-jeffries/apple-mail-fast-mcp
+  reason: does not declare the snippets' libraries
+- full_name: orkaa/diun-dash
+  reason: no first-party crypto usage
+- full_name: kakao/FunctionChat-Bench
+  reason: no first-party crypto usage
+- full_name: Fadi88/AoC
+  reason: does not declare the snippets' libraries
+- full_name: HayesBarber/spaced-repetition-learning
+  reason: no first-party crypto usage
+- full_name: danyQe/codebase-mcp
+  reason: does not declare the snippets' libraries
+- full_name: anetczuk/LinakDeskApp
+  reason: no first-party crypto usage
+- full_name: yangqi1309134997-coder/ai-novel-generator
+  reason: does not declare the snippets' libraries
+- full_name: Bitvested/ta.py
+  reason: no first-party crypto usage
+- full_name: scylladb/scylla-ansible-roles
+  reason: no first-party crypto usage
+- full_name: supermihi/pytaglib
+  reason: does not declare the snippets' libraries
+- full_name: warpnet/salt-lint
+  reason: does not declare the snippets' libraries
+- full_name: Lexsi-Labs/Orion-MSP
+  reason: no first-party crypto usage
+- full_name: indiesoftby/defold-agent-config
+  reason: no first-party crypto usage
+- full_name: jdeanwallace/jinjabread
+  reason: no first-party crypto usage
+- full_name: PennyLaneAI/pennylane-cirq
+  reason: no first-party crypto usage
+- full_name: simon-r/dr14_t.meter
+  reason: does not declare the snippets' libraries
+- full_name: ScrapingBee/scrapingbee-cli
+  reason: does not declare the snippets' libraries
+- full_name: aws-neuron/neuronx-distributed
+  reason: does not declare the snippets' libraries
+- full_name: realjaymes/marketingagentskills
+  reason: no first-party crypto usage
+- full_name: laixintao/slic-python-implementation
+  reason: no first-party crypto usage
+- full_name: wwy155/NsDiff
+  reason: does not declare the snippets' libraries
+- full_name: robin0505/PKU-Get
+  reason: no first-party crypto usage
+- full_name: songjiun10-collab/Senior-thinking-skills
+  reason: no first-party crypto usage
+- full_name: AlameerAshraf/tokentoll
+  reason: does not declare the snippets' libraries
+- full_name: taylor-geospatial/s2-stac-geoparquet
+  reason: does not declare the snippets' libraries
+- full_name: abhishek-ram/django-pyas2
+  reason: no first-party crypto usage
+- full_name: ZekaiSuni/claude-for-legal-turkish
+  reason: commit not resolved
+- full_name: tianxiaoMCU/RTT2UART
+  reason: no first-party crypto usage
+- full_name: emiliensocchi/azurehound-queries
+  reason: no first-party crypto usage
+- full_name: Yelp/py_zipkin
+  reason: no first-party crypto usage
+- full_name: wd-sir/UAVDETR
+  reason: does not declare the snippets' libraries
+- full_name: John-owo/pcb-agent-workflow
+  reason: does not declare the snippets' libraries
+- full_name: boschresearch/ros_license_toolkit
+  reason: no first-party crypto usage
+- full_name: reignite/burnout.io
+  reason: no first-party crypto usage
+- full_name: PacktPublishing/Hands-On-Genetic-Algorithms-with-Python-Second-Edition
+  reason: no first-party crypto usage
+- full_name: Fshihe/dlssg-framegen-tool
+  reason: does not declare the snippets' libraries
+- full_name: jakelever/kindred
+  reason: does not declare the snippets' libraries
+- full_name: psyb0t/docker-stealthy-auto-browse
+  reason: does not declare the snippets' libraries
+- full_name: robbinjanssen/home-assistant-omnik-inverter
+  reason: no first-party crypto usage
+- full_name: JasonKyng/NAGL
+  reason: no first-party crypto usage
+- full_name: KlingAIResearch/MultiShotMaster
+  reason: no first-party crypto usage
+- full_name: jhauret/vibravox
+  reason: no first-party crypto usage
+- full_name: yanguo888/fakabot
+  reason: does not declare the snippets' libraries
+- full_name: shahcolate/pocket-libre
+  reason: no first-party crypto usage
+- full_name: google/torchax
+  reason: no first-party crypto usage
+- full_name: h4de5/home-assistant-toshiba_ac
+  reason: no first-party crypto usage
+- full_name: Qquanwei/emacs
+  reason: no first-party crypto usage
+- full_name: cddjr/check
+  reason: does not declare the snippets' libraries
+- full_name: R0rt1z2/liblk
+  reason: does not declare the snippets' libraries
+- full_name: blackducksoftware/hub-rest-api-python
+  reason: no first-party crypto usage
+- full_name: dengyie/awesome-skills
+  reason: does not declare the snippets' libraries
+- full_name: owkin/histoplus
+  reason: no first-party crypto usage
+- full_name: pgoslatara/dbt-beyond-the-basics
+  reason: no first-party crypto usage
+- full_name: c4rlo/vimhelp
+  reason: does not declare the snippets' libraries
+- full_name: NVlabs/neuralappearance
+  reason: does not declare the snippets' libraries
+- full_name: angr/archinfo
+  reason: no first-party crypto usage
+- full_name: juliaError/econ-TopJournal-writing-Skill
+  reason: does not declare the snippets' libraries
+- full_name: Luo-Yihao/Atom3d
+  reason: does not declare the snippets' libraries
+- full_name: XiantingWu/VeriRepro
+  reason: does not declare the snippets' libraries
+- full_name: kamaradclimber/heishamon-homeassistant
+  reason: no first-party crypto usage
+- full_name: smkrv/ha-weathersense
+  reason: no first-party crypto usage
+- full_name: Yaozzz666/DSCF-SR
+  reason: no first-party crypto usage
+- full_name: QingyangZhang/EMPO
+  reason: does not declare the snippets' libraries
+- full_name: gmberton/EarthLoc
+  reason: no first-party crypto usage
+- full_name: n6333373/sublime-self-patcher
+  reason: no first-party crypto usage
+- full_name: yanone/speedpunk
+  reason: no first-party crypto usage
+- full_name: allenai/molmo-motion
+  reason: does not declare the snippets' libraries
+- full_name: jannikmi/extremitypathfinder
+  reason: no first-party crypto usage
+- full_name: batmanlab/Mammo-CLIP
+  reason: no first-party crypto usage
+- full_name: rekter0/exploits
+  reason: no first-party crypto usage
+- full_name: bcefghj/miniClaudeCode
+  reason: no first-party crypto usage
+- full_name: SJTU-DENG-Lab/WLA
+  reason: no first-party crypto usage
+- full_name: xlyu0106/VisMem
+  reason: no first-party crypto usage
+- full_name: eggzec/mcerp
+  reason: no first-party crypto usage
+- full_name: ASPP/pelita
+  reason: does not declare the snippets' libraries
+- full_name: riscv/docs-resources
+  reason: no first-party crypto usage
+- full_name: husarion/rosbot_ros
+  reason: no first-party crypto usage
+- full_name: Parker-Lyu/Learn-TensorRT
+  reason: does not declare the snippets' libraries
+- full_name: rflepp/SplitterNet-Efficient-Mobile-Denoising-Models-CVPR2024
+  reason: no first-party crypto usage
+- full_name: chensunlai/claude-code-instructkr
+  reason: no first-party crypto usage
+- full_name: honey720/chzzk-vod-downloader-v2
+  reason: does not declare the snippets' libraries
+- full_name: kubeflow/sdk
+  reason: no first-party crypto usage
+- full_name: CodeHedge/biscuit_flasher
+  reason: does not declare the snippets' libraries
+- full_name: s-allius/tsun-gen3-proxy
+  reason: no first-party crypto usage
+- full_name: OCA/product-configurator
+  reason: no first-party crypto usage
+- full_name: apimartop/llm-gateway-no-vpn
+  reason: no first-party crypto usage
+- full_name: yang-0201/MHAF-YOLO
+  reason: does not declare the snippets' libraries
+- full_name: ningmeng446/LocalSmartRAG
+  reason: does not declare the snippets' libraries
+- full_name: PerkLab/SlicerSandbox
+  reason: no first-party crypto usage
+- full_name: boston-harness-group/remote-factory
+  reason: does not declare the snippets' libraries
+- full_name: AZidan/codemap
+  reason: does not declare the snippets' libraries
+- full_name: XAITK/xaitk-saliency
+  reason: no first-party crypto usage
+- full_name: AI4Science-WestlakeU/scDFM
+  reason: no first-party crypto usage
+- full_name: lxndrblz/forensicsim
+  reason: no first-party crypto usage
+- full_name: marcologous/hanken-grotesk
+  reason: no first-party crypto usage
+- full_name: cfreal/ten
+  reason: does not declare the snippets' libraries
+- full_name: TencentCloudADP/youtu-rag
+  reason: does not declare the snippets' libraries
+- full_name: zlab-princeton/i1
+  reason: does not declare the snippets' libraries
+- full_name: nikships/muse-cli
+  reason: no first-party crypto usage
+- full_name: bhavsec/autopentest-ai
+  reason: does not declare the snippets' libraries
+- full_name: alibaba-damo-academy/MedEvalKit
+  reason: does not declare the snippets' libraries
+- full_name: jhogsett/EMA-VFI-WebUI
+  reason: does not declare the snippets' libraries
+- full_name: smithandrewjohn/kindalive
+  reason: does not declare the snippets' libraries
+- full_name: andgoldschmidt/derivative
+  reason: no first-party crypto usage
+- full_name: GIScience/openpoiservice
+  reason: no first-party crypto usage
+- full_name: nordlow/compiler-benchmark
+  reason: benchmarks of any kind (benchmark)
+- full_name: CMU-cabot/cabot
+  reason: no first-party crypto usage
+- full_name: Gurupatil0003/01_Flask_Tutorial
+  reason: no first-party crypto usage
+- full_name: hj-n/zadu
+  reason: no first-party crypto usage
+- full_name: Decompollaborate/spimdisasm
+  reason: does not declare the snippets' libraries
+- full_name: Qiskit/qiskit-addon-mthree
+  reason: no first-party crypto usage
+- full_name: AlekseyKorshuk/yoomoney-api
+  reason: no first-party crypto usage
+- full_name: xnuinside/simple-ddl-parser
+  reason: no first-party crypto usage
+- full_name: atmtools/typhon
+  reason: no first-party crypto usage
+- full_name: AIRI-Institute/nablaDFT
+  reason: does not declare the snippets' libraries
+- full_name: ait-testbed/attackmate
+  reason: does not declare the snippets' libraries
+- full_name: AGProjects/sylkserver
+  reason: does not declare the snippets' libraries
+- full_name: endoflife-date/release-data
+  reason: does not declare the snippets' libraries
+- full_name: Xinzhe99/OpenFocus
+  reason: does not declare the snippets' libraries
+- full_name: alanwilter/acpype
+  reason: does not declare the snippets' libraries
+- full_name: sildater/parangonar
+  reason: no first-party crypto usage
+- full_name: unixfreaxjp/malwaremustdie
+  reason: does not declare the snippets' libraries
+- full_name: cnhaox/NeRF-HuGS
+  reason: no first-party crypto usage
+- full_name: Basement-Renovator/basement-renovator
+  reason: no first-party crypto usage
+- full_name: materialsproject/matbench
+  reason: does not declare the snippets' libraries
+- full_name: mbuesch/awlsim
+  reason: does not declare the snippets' libraries
+- full_name: gnana70/tamil_ocr
+  reason: no first-party crypto usage
+- full_name: MiraGeoscience/geoh5py
+  reason: no first-party crypto usage
+- full_name: isce-framework/dolphin
+  reason: no first-party crypto usage
+- full_name: dubr1k/GigaAMGUI
+  reason: does not declare the snippets' libraries
+- full_name: PyPSA/powerplantmatching
+  reason: does not declare the snippets' libraries
+- full_name: felixleopoldo/benchpress
+  reason: no first-party crypto usage
+- full_name: Y-Research-SBU/TimeSeriesScientist
+  reason: no first-party crypto usage
+- full_name: NOVAglow646/Monet
+  reason: no first-party crypto usage
+- full_name: varkenvarken/blenderaddons
+  reason: does not declare the snippets' libraries
+- full_name: negset/Firple
+  reason: no first-party crypto usage
+- full_name: KeithSloan/GDML
+  reason: no first-party crypto usage
+- full_name: prowler-cloud/prowler-studio
+  reason: no first-party crypto usage
+- full_name: tonegas/nnodely
+  reason: no first-party crypto usage
+- full_name: mlcommons/modelbench
+  reason: does not declare the snippets' libraries
+- full_name: 2022hpsk/SpeakerMemR1
+  reason: does not declare the snippets' libraries
+- full_name: hongweilibran/wmh_ibbmTum
+  reason: no first-party crypto usage
+- full_name: VAIL-UCLA/UrbanVerse
+  reason: does not declare the snippets' libraries
+- full_name: jkwang28/OSDFace
+  reason: no first-party crypto usage
+- full_name: JianghaiSCU/SIED
+  reason: no first-party crypto usage
+- full_name: divyaprakash0426/autoshorts
+  reason: does not declare the snippets' libraries
+- full_name: raman325/lock_code_manager
+  reason: does not declare the snippets' libraries
+- full_name: qiauil/torchfsm
+  reason: no first-party crypto usage
+- full_name: shadowsock5/Poc
+  reason: does not declare the snippets' libraries
+- full_name: BruceFeIix/picker
+  reason: does not declare the snippets' libraries
+- full_name: glotaran/pyglotaran
+  reason: no first-party crypto usage
+- full_name: Yanshi-Robotics/nerv
+  reason: does not declare the snippets' libraries
+- full_name: AIR-DISCOVER/FreeAskWorld
+  reason: does not declare the snippets' libraries
+- full_name: OpenGeoVis/PVGeo
+  reason: no first-party crypto usage
+- full_name: thalesgroup-cert/suspicious
+  reason: does not declare the snippets' libraries
+- full_name: NVIDIA/nvalchemi-toolkit-ops
+  reason: does not declare the snippets' libraries
+- full_name: mkashwin/unifiednamespace
+  reason: does not declare the snippets' libraries
+- full_name: cisagov/CSAF
+  reason: no first-party crypto usage
+- full_name: twjackysu/TWSEMCPServer
+  reason: does not declare the snippets' libraries
+- full_name: yo-WASSUP/Good-Tennis
+  reason: no first-party crypto usage
+- full_name: open-experiments/agent-school
+  reason: does not declare the snippets' libraries
+- full_name: wwhenxuan/PySDKit
+  reason: no first-party crypto usage
+- full_name: haoyuwang99/AgentSpec
+  reason: no first-party crypto usage
+- full_name: zfw1226/active_tracking_rl
+  reason: no first-party crypto usage
+- full_name: Walpth/Charge-Grinder
+  reason: does not declare the snippets' libraries
+- full_name: Gameye98/DTL-X
+  reason: does not declare the snippets' libraries
+- full_name: xraypy/XrayDB
+  reason: no first-party crypto usage
+- full_name: SimHacker/moollm
+  reason: does not declare the snippets' libraries
+- full_name: gyorilab/indra
+  reason: does not declare the snippets' libraries
+- full_name: MiniMax-AI/MiniMax-Provider-Verifier
+  reason: does not declare the snippets' libraries
+- full_name: dawndrain/movie-gen
+  reason: no first-party crypto usage
+- full_name: camUrban/PteraSoftware
+  reason: does not declare the snippets' libraries
+- full_name: clEsperanto/pyclesperanto
+  reason: no first-party crypto usage
+- full_name: kundajelab/tfmodisco
+  reason: no first-party crypto usage
+- full_name: jiayaoqijia/cryptoskill
+  reason: does not declare the snippets' libraries
+- full_name: welchbj/ctf
+  reason: does not declare the snippets' libraries
+- full_name: Hugoberry/pbixray
+  reason: no first-party crypto usage
+- full_name: agilexrobotics/piper_isaac_sim
+  reason: no first-party crypto usage
+- full_name: comp-imaging/ProxImaL
+  reason: no first-party crypto usage
+- full_name: muadzhdz/laporan-generator
+  reason: no first-party crypto usage
+- full_name: google/weather-tools
+  reason: does not declare the snippets' libraries
+- full_name: mosaichunk/MosaiChunk
+  reason: does not declare the snippets' libraries
+- full_name: overdev/raylib-py
+  reason: no first-party crypto usage
+- full_name: Dongping-Chen/GUI-World
+  reason: no first-party crypto usage
+- full_name: UESTC-nnLab/MoPKL
+  reason: no first-party crypto usage
+- full_name: xlab-uiuc/acto
+  reason: no first-party crypto usage
+- full_name: Sharpiless/L2M
+  reason: does not declare the snippets' libraries
+- full_name: a1401358759/my_site
+  reason: does not declare the snippets' libraries
+- full_name: Fwooffy/Qpro-Enhanced-FT-Wireless
+  reason: does not declare the snippets' libraries
+- full_name: wanxueyao/MMGraphRAG
+  reason: does not declare the snippets' libraries
+- full_name: appeler/ethnicolr
+  reason: does not declare the snippets' libraries
+- full_name: Lo4pca/NoobCTF
+  reason: no first-party crypto usage
+- full_name: Caltech-geoquake/PySeismoSoil
+  reason: no first-party crypto usage
+- full_name: JiSenHua/ComfyUI-TD
+  reason: no first-party crypto usage
+- full_name: volexity/donut-decryptor
+  reason: no first-party crypto usage
+- full_name: yueliu1999/FlipAttack
+  reason: no first-party crypto usage
+- full_name: victorpoughon/torchlensmaker
+  reason: no first-party crypto usage
+- full_name: abdelfattah-lab/xKV
+  reason: no first-party crypto usage
+- full_name: ga1i13o/FoundYou
+  reason: does not declare the snippets' libraries
+- full_name: tenstorrent/tt-xla
+  reason: does not declare the snippets' libraries
+- full_name: XavierCHEN34/LivePhoto
+  reason: does not declare the snippets' libraries
+- full_name: Open-X-Humanoid/x-humanoid-training-toolchain
+  reason: no first-party crypto usage
+- full_name: ChiSu001/SAT-HMR
+  reason: no first-party crypto usage
+- full_name: SimonGiebenhain/video-diffusion-avatars
+  reason: does not declare the snippets' libraries
+- full_name: andydandy74/ClockworkForDynamo
+  reason: no first-party crypto usage
+- full_name: chenglou/sotaku
+  reason: does not declare the snippets' libraries
+- full_name: HKUDS/FutureShow
+  reason: no first-party crypto usage
+- full_name: py-smart-gardena/hass-gardena-smart-system
+  reason: does not declare the snippets' libraries
+- full_name: secureagentics/Adrian
+  reason: does not declare the snippets' libraries
+- full_name: SmallPeaches/DanmakuRender
+  reason: does not declare the snippets' libraries
+- full_name: QuinnDamerell/OctoPrint-OctoEverywhere
+  reason: does not declare the snippets' libraries
+- full_name: THUMNLab/AutoGL
+  reason: no first-party crypto usage
+- full_name: ahmedfgad/NumPyCNN
+  reason: no first-party crypto usage
+- full_name: lebrice/SimpleParsing
+  reason: does not declare the snippets' libraries
+- full_name: django-oscar/django-oscar-api
+  reason: does not declare the snippets' libraries
+- full_name: mosquito/aio-pika
+  reason: does not declare the snippets' libraries
+- full_name: e10v/tea-tasting
+  reason: no first-party crypto usage
+- full_name: sloria/konch
+  reason: does not declare the snippets' libraries
+- full_name: ivopetiz/algotrading
+  reason: does not declare the snippets' libraries
+- full_name: 7ossam81/EvoloPy
+  reason: no first-party crypto usage
+- full_name: sanjay3290/ai-skills
+  reason: does not declare the snippets' libraries
+- full_name: mkuf/prind
+  reason: no first-party crypto usage
+- full_name: rebuild-123/Python-Head-First-Design-Patterns
+  reason: no first-party crypto usage
+- full_name: apple-aiml-research/ml-cubifyanything
+  reason: no first-party crypto usage
+- full_name: SamurAIGPT/Seedance-2.5-API
+  reason: no first-party crypto usage
+- full_name: qlabs-eng/slowrun
+  reason: does not declare the snippets' libraries
+- full_name: aio-libs/aiomysql
+  reason: no first-party crypto usage
+- full_name: frida/frida-node
+  reason: no first-party crypto usage
+- full_name: spakin/SimpInkScr
+  reason: no first-party crypto usage
+- full_name: modal-labs/gpu-glossary
+  reason: no first-party crypto usage
+- full_name: jcwillox/hass-auto-backup
+  reason: no first-party crypto usage
+- full_name: jxx123/simglucose
+  reason: no first-party crypto usage
+- full_name: plasma-umass/slipcover
+  reason: no first-party crypto usage
+- full_name: smarkets/marge-bot
+  reason: no first-party crypto usage
+- full_name: harshkedia177/axon
+  reason: does not declare the snippets' libraries
+- full_name: nucleic/atom
+  reason: no first-party crypto usage
+- full_name: AI-Builder-Club/skills
+  reason: no first-party crypto usage
+- full_name: openai/mle-bench
+  reason: does not declare the snippets' libraries
+- full_name: gahogg/Leetcode-Solutions
+  reason: no first-party crypto usage
+- full_name: ua-parser/uap-python
+  reason: does not declare the snippets' libraries
+- full_name: jmrivas86/django-json-widget
+  reason: no first-party crypto usage
+- full_name: colinta/SublimeFileDiffs
+  reason: no first-party crypto usage
+- full_name: lifeiteng/OmniSenseVoice
+  reason: no first-party crypto usage
+- full_name: Mic92/python-mpd2
+  reason: no first-party crypto usage
+- full_name: hoodinformatik/OpenThreat
+  reason: does not declare the snippets' libraries
+- full_name: blueqat/blueqatSDK
+  reason: no first-party crypto usage
+- full_name: kiwiz/gkeepapi
+  reason: no first-party crypto usage
+- full_name: AEON-7/Qwen3.6-27B-AEON-Ultimate-Uncensored-DFlash
+  reason: no first-party crypto usage
+- full_name: geoopt/geoopt
+  reason: no first-party crypto usage
+- full_name: Rose-ZG/SCIG_V2.0
+  reason: does not declare the snippets' libraries
+- full_name: wietze/lnk-it-up
+  reason: no first-party crypto usage
+- full_name: Raiders0786/web3-security-resources
+  reason: no first-party crypto usage
+- full_name: google/fiddle
+  reason: no first-party crypto usage
+- full_name: sensepost/susinternals
+  reason: no first-party crypto usage
+- full_name: pyvisa/pyvisa
+  reason: no first-party crypto usage
+- full_name: apache/rocketmq-client-python
+  reason: no first-party crypto usage
+- full_name: django/asgiref
+  reason: no first-party crypto usage
+- full_name: Tkd-Alex/Twitch-Channel-Points-Miner-v2
+  reason: no first-party crypto usage
+- full_name: MiaAI-Lab/Qwen3.8-Flash-Next-Single-DGX-Spark
+  reason: no first-party crypto usage
+- full_name: WittmannF/sort-google-scholar
+  reason: no first-party crypto usage
+- full_name: TUMFTM/CameraRadarFusionNet
+  reason: no first-party crypto usage
+- full_name: 05bit/peewee-async
+  reason: no first-party crypto usage
+- full_name: Kedreamix/Awesome-Talking-Head-Synthesis
+  reason: no first-party crypto usage
+- full_name: dwadden/dygiepp
+  reason: no first-party crypto usage
+- full_name: zhinkgit/embeddedskills
+  reason: does not declare the snippets' libraries
+- full_name: graphite-project/carbon
+  reason: does not declare the snippets' libraries
+- full_name: superboyyy/xianyu_spider
+  reason: does not declare the snippets' libraries
+- full_name: val1813/kwcode
+  reason: does not declare the snippets' libraries
+- full_name: loonghao/photoshop-python-api-mcp-server
+  reason: no first-party crypto usage
+- full_name: braintrustdata/autoevals
+  reason: no first-party crypto usage
+- full_name: nv-tlabs/vid2player3d
+  reason: no first-party crypto usage
+- full_name: ServiceNow/BrowserGym
+  reason: no first-party crypto usage
+- full_name: mtkennerly/dunamai
+  reason: no first-party crypto usage
+- full_name: seyedehsanhadi/sloptrim
+  reason: does not declare the snippets' libraries
+- full_name: makelinux/linux_kernel_map
+  reason: no first-party crypto usage
+- full_name: 1ove9/antenna-forge
+  reason: no first-party crypto usage
+- full_name: ittuann/Awesome-IntelligentCarRace
+  reason: no first-party crypto usage
+- full_name: qodex-ai/apimesh
+  reason: does not declare the snippets' libraries
+- full_name: kyutai-labs/unmute
+  reason: does not declare the snippets' libraries
+- full_name: barseghyanartur/transliterate
+  reason: no first-party crypto usage
+- full_name: borgwang/tinynn
+  reason: does not declare the snippets' libraries
+- full_name: pytest-dev/pytest-factoryboy
+  reason: no first-party crypto usage
+- full_name: S-Sigdel/vimhjkl
+  reason: no first-party crypto usage
+- full_name: stanfordmlgroup/MedAgentBench
+  reason: no first-party crypto usage
+- full_name: walter-grace/mac-code
+  reason: does not declare the snippets' libraries
+- full_name: SiriusNEO/Triton-Puzzles-Lite
+  reason: no first-party crypto usage
+- full_name: berarma/oversteer
+  reason: no first-party crypto usage
+- full_name: carbonfact/lea
+  reason: does not declare the snippets' libraries
+- full_name: WisconsinAIVision/UniversalFakeDetect
+  reason: does not declare the snippets' libraries
+- full_name: xai-org/plugin-marketplace
+  reason: no first-party crypto usage
+- full_name: rsheftel/pandas_market_calendars
+  reason: no first-party crypto usage
+- full_name: Mic92/strace-macos
+  reason: no first-party crypto usage
+- full_name: Liquid4All/antidoom
+  reason: no first-party crypto usage
+- full_name: ayasa520/redroid-script
+  reason: does not declare the snippets' libraries
+- full_name: christgau/wsdd
+  reason: no first-party crypto usage
+- full_name: FirmWire/FirmWire
+  reason: no first-party crypto usage
+- full_name: qdrant/vector-db-benchmark
+  reason: benchmarks of any kind (benchmark)
+- full_name: ezyang/codemcp
+  reason: does not declare the snippets' libraries
+- full_name: miguelgrinberg/APIFairy
+  reason: no first-party crypto usage
+- full_name: flepied/second-brain-agent
+  reason: does not declare the snippets' libraries
+- full_name: CrawlScript/tf_geometric
+  reason: no first-party crypto usage
+- full_name: narrowfail/django-channels-chat
+  reason: no first-party crypto usage
+- full_name: ReneNulschDE/mbapi2020
+  reason: does not declare the snippets' libraries
+- full_name: sniklaus/3d-ken-burns
+  reason: no first-party crypto usage
+- full_name: ezyang/ghstack
+  reason: does not declare the snippets' libraries
+- full_name: fermionresearch/phonon
+  reason: does not declare the snippets' libraries
+- full_name: Yelp/bravado
+  reason: no first-party crypto usage
+- full_name: ochyai/vibe-local
+  reason: does not declare the snippets' libraries
+- full_name: electkismet/AxData
+  reason: does not declare the snippets' libraries
+- full_name: runesleo/x-reader
+  reason: does not declare the snippets' libraries
+- full_name: ecokayiza/Wallpaper_Manager
+  reason: no first-party crypto usage
+- full_name: ros-tooling/generate_parameter_library
+  reason: no first-party crypto usage
+- full_name: snwfdhmp/awesome-gpt-prompt-engineering
+  reason: no first-party crypto usage
+- full_name: xhluca/bm25s
+  reason: no first-party crypto usage
+- full_name: mechatroner/rainbow_csv
+  reason: no first-party crypto usage
+- full_name: allangood/rtlamr2mqtt
+  reason: does not declare the snippets' libraries
+- full_name: devchilll/scope
+  reason: no first-party crypto usage
+- full_name: 6tail/lunar-python
+  reason: no first-party crypto usage
+- full_name: cryptocj520/crypto-trading-open
+  reason: does not declare the snippets' libraries
+- full_name: AnonymousX1025/AnonXMusic
+  reason: no first-party crypto usage
+- full_name: lxf746/outlook-auto-register
+  reason: does not declare the snippets' libraries
+- full_name: a1ex4/ownfoil
+  reason: does not declare the snippets' libraries
+- full_name: ptn1411/skill
+  reason: does not declare the snippets' libraries
+- full_name: Steffo99/greed
+  reason: no first-party crypto usage
+- full_name: chroming/pdfdir
+  reason: does not declare the snippets' libraries
+- full_name: andrewmcgr/klipper_tmc_autotune
+  reason: no first-party crypto usage
+- full_name: django-commons/django-prometheus
+  reason: no first-party crypto usage
+- full_name: nasa-petal/bidara
+  reason: no first-party crypto usage
+- full_name: jnMetaCode/ai-shortfilm-prompts
+  reason: no first-party crypto usage
+- full_name: cheran-senthil/PyRival
+  reason: no first-party crypto usage
+- full_name: chembl/chembl_webresource_client
+  reason: no first-party crypto usage
+- full_name: gbionics/amp-rsl-rl
+  reason: no first-party crypto usage
+- full_name: asz798838958/aBaiFreeGPT
+  reason: does not declare the snippets' libraries
+- full_name: coffinxp/loxs
+  reason: no first-party crypto usage
+- full_name: JackJuly/linkook
+  reason: no first-party crypto usage
+- full_name: typesafe-ai/typesafe-sdk-python
+  reason: does not declare the snippets' libraries
+- full_name: aFelipeSP/pdfme
+  reason: no first-party crypto usage
+- full_name: JoDehli/PyLoxone
+  reason: does not declare the snippets' libraries
+- full_name: rtuszik/starwarden
+  reason: no first-party crypto usage
+- full_name: patrick-toulme/pyptx
+  reason: does not declare the snippets' libraries
+- full_name: mwilliamson/python-mammoth
+  reason: no first-party crypto usage
+- full_name: yeliudev/VideoMind
+  reason: no first-party crypto usage
+- full_name: brandon-rhodes/python-sgp4
+  reason: no first-party crypto usage
+- full_name: kanzure/pdfparanoia
+  reason: no first-party crypto usage
+- full_name: estebanpdl/telegram-tracker
+  reason: does not declare the snippets' libraries
+- full_name: openatx/adbutils
+  reason: does not declare the snippets' libraries
+- full_name: Aeternalis-Ingenium/FastAPI-Backend-Template
+  reason: does not declare the snippets' libraries
+- full_name: universal-tool-calling-protocol/python-utcp
+  reason: no first-party crypto usage
+- full_name: django-auth-ldap/django-auth-ldap
+  reason: no first-party crypto usage
+- full_name: UNIC-Lab/RadioDiff
+  reason: does not declare the snippets' libraries
+- full_name: touchlab/xcode-kotlin
+  reason: no first-party crypto usage
+- full_name: coracoo/docker2compose
+  reason: does not declare the snippets' libraries
+- full_name: ymcui/Chinese-ELECTRA
+  reason: no first-party crypto usage
+- full_name: getsentry/skills
+  reason: no first-party crypto usage
+- full_name: slhck/ffmpeg-quality-metrics
+  reason: no first-party crypto usage
+- full_name: funstory-ai/aifw
+  reason: does not declare the snippets' libraries
+- full_name: jeanfeydy/geomloss
+  reason: no first-party crypto usage
+- full_name: operatorai/modelstore
+  reason: no first-party crypto usage
+- full_name: grqz/grqz
+  reason: no first-party crypto usage
+- full_name: corrscope/corrscope
+  reason: no first-party crypto usage
+- full_name: MaKTaiL/gemini-srt-translator
+  reason: no first-party crypto usage
+- full_name: ITSpecialist111/ai_automation_suggester
+  reason: no first-party crypto usage
+- full_name: liuzi6612/awesome-web-editor
+  reason: no first-party crypto usage
+- full_name: xai-org/xai-sdk-python
+  reason: no first-party crypto usage
+- full_name: howie6879/Sanic-For-Pythoneer
+  reason: no first-party crypto usage
+- full_name: diivi/aseprite-mcp
+  reason: no first-party crypto usage
+- full_name: tiiuae/Falcon-Perception
+  reason: does not declare the snippets' libraries
+- full_name: VanGong1999/screen-creative-skills
+  reason: no first-party crypto usage
+- full_name: unoconv/unoserver
+  reason: no first-party crypto usage
+- full_name: cr7258/elasticsearch-mcp-server
+  reason: no first-party crypto usage
+- full_name: manzt/juv
+  reason: no first-party crypto usage
+- full_name: remarshal-project/remarshal
+  reason: no first-party crypto usage
+- full_name: openmm/pdbfixer
+  reason: no first-party crypto usage
+- full_name: fabiocaccamo/django-colorfield
+  reason: no first-party crypto usage
+- full_name: TongmingLAIC/AKO4ALL
+  reason: no first-party crypto usage
+- full_name: nlef/moonraker-telegram-bot
+  reason: does not declare the snippets' libraries
+- full_name: codingjoe/django-health-check
+  reason: does not declare the snippets' libraries
+- full_name: ravens/awesome-telco
+  reason: does not declare the snippets' libraries
+- full_name: google/glazier
+  reason: does not declare the snippets' libraries
+- full_name: agno-agi/scout
+  reason: no first-party crypto usage
+- full_name: v8hid/infinite-zoom-automatic1111-webui
+  reason: no first-party crypto usage
+- full_name: www222fff/muse2api
+  reason: does not declare the snippets' libraries
+- full_name: ionelmc/python-redis-lock
+  reason: no first-party crypto usage
+- full_name: unconv-ai/Un-0
+  reason: no first-party crypto usage
+- full_name: togethercomputer/open_deep_research
+  reason: does not declare the snippets' libraries
+- full_name: google-research/sam
+  reason: no first-party crypto usage
+- full_name: wangzhaode/llm-export
+  reason: no first-party crypto usage
+- full_name: lzwme/ql-scripts
+  reason: does not declare the snippets' libraries
+- full_name: AlexxIT/HassWP
+  reason: no first-party crypto usage
+- full_name: facebookresearch/all-atom-diffusion-transformer
+  reason: no first-party crypto usage
+- full_name: Stable-Baselines-Team/stable-baselines3-contrib
+  reason: no first-party crypto usage
+- full_name: Der-Henning/tgtg
+  reason: no first-party crypto usage
+- full_name: OpenBMB/Meshy
+  reason: does not declare the snippets' libraries
+- full_name: econchick/interrogate
+  reason: no first-party crypto usage
+- full_name: coreweave/tensorizer
+  reason: does not declare the snippets' libraries
+- full_name: warproxxx/poly-maker
+  reason: no first-party crypto usage
+- full_name: ceph/cbt
+  reason: does not declare the snippets' libraries
+- full_name: dreamworksanimation/usdmanager
+  reason: no first-party crypto usage
+- full_name: sidor0912/FunPayCardinal
+  reason: does not declare the snippets' libraries
+- full_name: 11273/mooc-work-answer
+  reason: does not declare the snippets' libraries
+- full_name: google-deepmind/kfac-jax
+  reason: no first-party crypto usage
+- full_name: run-llama/notebookllama
+  reason: no first-party crypto usage
+- full_name: Sider-ai/hatchify
+  reason: commit not resolved
+- full_name: btel/svg_utils
+  reason: no first-party crypto usage
+- full_name: Steamauto/Steamauto
+  reason: does not declare the snippets' libraries
+- full_name: asciimoo/exrex
+  reason: no first-party crypto usage
+- full_name: facebookresearch/pixio
+  reason: no first-party crypto usage
+- full_name: Saganaki22/ComfyUI-OmniVoice-TTS
+  reason: no first-party crypto usage
+- full_name: python-injector/injector
+  reason: no first-party crypto usage
+- full_name: nneonneo/iOS-SOCKS-Server
+  reason: does not declare the snippets' libraries
+- full_name: binance/binance-skills-hub
+  reason: does not declare the snippets' libraries
+- full_name: Pogchamp-company/alembic-postgresql-enum
+  reason: no first-party crypto usage
+- full_name: ludeeus/integration_blueprint
+  reason: no first-party crypto usage
+- full_name: NVIDIA/nsight-python
+  reason: no first-party crypto usage
+- full_name: lucidrains/q-transformer
+  reason: no first-party crypto usage
+- full_name: vivekVells/mcp-pandoc
+  reason: no first-party crypto usage
+- full_name: kynan/nbstripout
+  reason: no first-party crypto usage
+- full_name: fudan-generative-vision/WAM-Diff
+  reason: no first-party crypto usage
+- full_name: adamchainz/blacken-docs
+  reason: no first-party crypto usage
+- full_name: cokelaer/spectrum
+  reason: no first-party crypto usage
+- full_name: romgar/django-dirtyfields
+  reason: no first-party crypto usage
+- full_name: facebookresearch/BenchMARL
+  reason: no first-party crypto usage
+- full_name: Erriez/ESPHomePCPowerControlHomeAssistant
+  reason: no first-party crypto usage
+- full_name: asottile/babi
+  reason: does not declare the snippets' libraries
+- full_name: hzxie/GaussianCity
+  reason: no first-party crypto usage
+- full_name: asottile/git-code-debt
+  reason: no first-party crypto usage
+- full_name: rabits/ha-ef-ble
+  reason: does not declare the snippets' libraries
+- full_name: calpaterson/csvbase
+  reason: does not declare the snippets' libraries
+- full_name: leeguooooo/claude-code-usage-bar
+  reason: does not declare the snippets' libraries
+- full_name: fzakaria/sqlelf
+  reason: no first-party crypto usage
+- full_name: mlc-ai/pith-train
+  reason: does not declare the snippets' libraries
+- full_name: se-hwan/cusadi
+  reason: no first-party crypto usage
+- full_name: bird-bench/BIRD-Interact
+  reason: no first-party crypto usage
+- full_name: evo-design/evo
+  reason: does not declare the snippets' libraries
+- full_name: real-stanford/universal_manipulation_interface
+  reason: does not declare the snippets' libraries
+- full_name: sissaschool/xmlschema
+  reason: no first-party crypto usage
+- full_name: lxulxu/WatermarkRemover
+  reason: no first-party crypto usage
+- full_name: jd-opensource/JoyAI-Video-Edit
+  reason: no first-party crypto usage
+- full_name: obitouka/InstagramPrivSniffer
+  reason: no first-party crypto usage
+- full_name: openstack/rally
+  reason: does not declare the snippets' libraries
+- full_name: LuteOrg/lute-v3
+  reason: does not declare the snippets' libraries
+- full_name: pathintegral-institute/mcpm.sh
+  reason: does not declare the snippets' libraries
+- full_name: TeleHuman/PRTS
+  reason: does not declare the snippets' libraries
+- full_name: MouseLand/Kilosort
+  reason: does not declare the snippets' libraries
+- full_name: huggingface/kernels
+  reason: does not declare the snippets' libraries
+- full_name: GoodCoder666/GoogleTranslate_IPFinder
+  reason: no first-party crypto usage
+- full_name: pymeasure/pymeasure
+  reason: no first-party crypto usage
+- full_name: microsoft/MM-REACT
+  reason: does not declare the snippets' libraries
+- full_name: meta-pytorch/opacus
+  reason: no first-party crypto usage
+- full_name: mercedes-benz/odxtools
+  reason: no first-party crypto usage
+- full_name: cherrypy/cherrypy
+  reason: does not declare the snippets' libraries
+- full_name: andreoliwa/nitpick
+  reason: no first-party crypto usage
+- full_name: Fabric-Development/fabric
+  reason: no first-party crypto usage
+- full_name: eyeblech/cinecli
+  reason: no first-party crypto usage
+- full_name: anxdpanic/plugin.video.youtube
+  reason: does not declare the snippets' libraries
+- full_name: HAKORADev/VODER
+  reason: does not declare the snippets' libraries
+- full_name: MiniMax-AI/VTP
+  reason: does not declare the snippets' libraries
+- full_name: syncthing/docs
+  reason: no first-party crypto usage
+- full_name: aeron7/nsepython
+  reason: no first-party crypto usage
+- full_name: CloakHQ/CloakBrowser-Manager
+  reason: does not declare the snippets' libraries
+- full_name: alisaifee/limits
+  reason: no first-party crypto usage
+- full_name: chAng-L19/codex-redteam-mode
+  reason: does not declare the snippets' libraries
+- full_name: prompt-security/ps-fuzz
+  reason: no first-party crypto usage
+- full_name: sumuru789/S2AM3D
+  reason: does not declare the snippets' libraries
+- full_name: inclusionAI/AReno
+  reason: does not declare the snippets' libraries
+- full_name: Linfee/spec-kit-cn
+  reason: does not declare the snippets' libraries
+- full_name: SukramJ/homematicip_local
+  reason: does not declare the snippets' libraries
+- full_name: THUDM/DeepDive
+  reason: no first-party crypto usage
+- full_name: kyuridenamida/atcoder-tools
+  reason: no first-party crypto usage
+- full_name: NVlabs/GraspGen
+  reason: no first-party crypto usage
+- full_name: vinavfx/ComfyUI-for-Nuke
+  reason: does not declare the snippets' libraries
+- full_name: torchbox/django-pattern-library
+  reason: no first-party crypto usage
+- full_name: NVlabs/RADIO
+  reason: does not declare the snippets' libraries
+- full_name: iBaa/PlexConnect
+  reason: does not declare the snippets' libraries
+- full_name: DCI-Agent/DCI-Agent-Lite
+  reason: does not declare the snippets' libraries
+- full_name: deeptime-ml/deeptime
+  reason: no first-party crypto usage
+- full_name: ATH-MaaS/Pixelle-MCP
+  reason: does not declare the snippets' libraries
+- full_name: MrHacker-X/DevilX
+  reason: does not declare the snippets' libraries
+- full_name: rohitg00/awesome-openclaw
+  reason: no first-party crypto usage
+- full_name: opticspy/lightpipes
+  reason: no first-party crypto usage
+- full_name: jonfairbanks/local-rag
+  reason: does not declare the snippets' libraries
+- full_name: Bluefissure/OtterBot
+  reason: does not declare the snippets' libraries
+- full_name: 14790897/handwriting-web
+  reason: no first-party crypto usage
+- full_name: Blizaine/Maestro
+  reason: does not declare the snippets' libraries
+- full_name: HKUST-KnowComp/AutoSchemaKG
+  reason: does not declare the snippets' libraries
+- full_name: dstl/Stone-Soup
+  reason: no first-party crypto usage
+- full_name: scverse/decoupler
+  reason: no first-party crypto usage
+- full_name: op7418/guizang-yingzao-skill
+  reason: does not declare the snippets' libraries
+- full_name: minicoohei/ai-agent-camp
+  reason: does not declare the snippets' libraries
+- full_name: Francis-Rings/FlashPortrait
+  reason: does not declare the snippets' libraries
+- full_name: Cai-aa/CAE-Agent-Hub
+  reason: does not declare the snippets' libraries
+- full_name: v-iashin/video_features
+  reason: does not declare the snippets' libraries
+- full_name: weecology/retriever
+  reason: does not declare the snippets' libraries
+- full_name: kpleo/pyraimd
+  reason: does not declare the snippets' libraries
+- full_name: fabioz/PyDev.Debugger
+  reason: no first-party crypto usage
+- full_name: KanjiVG/kanjivg
+  reason: no first-party crypto usage
+- full_name: NightRang3r/P4wnP1-A.L.O.A.-Payloads
+  reason: no first-party crypto usage
+- full_name: sintel-dev/Orion
+  reason: no first-party crypto usage
+- full_name: buaacyw/code-world-model
+  reason: does not declare the snippets' libraries
+- full_name: vstorm-co/pydantic-deepagents
+  reason: does not declare the snippets' libraries
+- full_name: MicrosoftDocs/visualstudio-docs
+  reason: no first-party crypto usage
+- full_name: team-ocean/veros
+  reason: does not declare the snippets' libraries
+- full_name: pH-7/Download-Simply-Videos-From-YouTube
+  reason: no first-party crypto usage
+- full_name: TaoLiveAIGC/TaoMate
+  reason: does not declare the snippets' libraries
+- full_name: GenericMappingTools/pygmt
+  reason: no first-party crypto usage
+- full_name: zLanqing/codex-claude-academic-skills
+  reason: no first-party crypto usage
+- full_name: cluic/wxauto
+  reason: no first-party crypto usage
+- full_name: greyli/helloflask
+  reason: no first-party crypto usage
+- full_name: randy3k/radian
+  reason: no first-party crypto usage
+- full_name: jhj0517/Whisper-WebUI
+  reason: does not declare the snippets' libraries
+- full_name: adrienverge/yamllint
+  reason: no first-party crypto usage
+- full_name: pytest-dev/pytest-mock
+  reason: no first-party crypto usage
+- full_name: cdgriffith/Box
+  reason: no first-party crypto usage
+- full_name: pynamodb/PynamoDB
+  reason: no first-party crypto usage
+- full_name: maxcountryman/flask-login
+  reason: does not declare the snippets' libraries
+- full_name: huggingface/smollm
+  reason: does not declare the snippets' libraries
+- full_name: blazickjp/arxiv-mcp-server
+  reason: no first-party crypto usage
+- full_name: sirfz/tesserocr
+  reason: no first-party crypto usage
+- full_name: sammchardy/python-binance
+  reason: does not declare the snippets' libraries
+- full_name: Jxck-S/plane-notify
+  reason: no first-party crypto usage
+- full_name: kyutai-labs/pocket-tts
+  reason: does not declare the snippets' libraries
+- full_name: arrow-py/arrow
+  reason: no first-party crypto usage
+- full_name: ahmetoner/whisper-asr-webservice
+  reason: no first-party crypto usage
+- full_name: togethercomputer/RedPajama-Data
+  reason: does not declare the snippets' libraries
+- full_name: apple-aiml-research/ml-ane-transformers
+  reason: no first-party crypto usage
+- full_name: jdepoix/youtube-transcript-api
+  reason: no first-party crypto usage
+- full_name: XiaoMi/ha_xiaomi_home
+  reason: does not declare the snippets' libraries
+- full_name: pallets/quart
+  reason: does not declare the snippets' libraries
+- full_name: OpenMili/aimili-vpngate
+  reason: does not declare the snippets' libraries
+- full_name: corpnewt/gibMacOS
+  reason: no first-party crypto usage
+- full_name: HanaokaYuzu/Gemini-API
+  reason: does not declare the snippets' libraries
+- full_name: gruns/icecream
+  reason: no first-party crypto usage
+- full_name: ywangd/stash
+  reason: does not declare the snippets' libraries
+- full_name: mrexodia/ida-pro-mcp
+  reason: does not declare the snippets' libraries
+- full_name: markqvist/NomadNet
+  reason: does not declare the snippets' libraries
+- full_name: libratbag/piper
+  reason: does not declare the snippets' libraries
+- full_name: kootenpv/yagmail
+  reason: does not declare the snippets' libraries
+- full_name: elliotgao2/gain
+  reason: no first-party crypto usage
+- full_name: mcordts/cityscapesScripts
+  reason: does not declare the snippets' libraries
+- full_name: erpalma/throttled
+  reason: no first-party crypto usage
+- full_name: netbox-community/netbox-docker
+  reason: no first-party crypto usage
+- full_name: apify/agent-skills
+  reason: no first-party crypto usage
+- full_name: dosisod/refurb
+  reason: does not declare the snippets' libraries
+- full_name: elliotgao2/toapi
+  reason: no first-party crypto usage
+- full_name: jamalex/notion-py
+  reason: does not declare the snippets' libraries
+- full_name: satwikkansal/wtfpython
+  reason: no first-party crypto usage
+- full_name: threat9/routersploit
+  reason: does not declare the snippets' libraries
+- full_name: illuin-tech/colpali
+  reason: no first-party crypto usage
+- full_name: p0n1/epub_to_audiobook
+  reason: does not declare the snippets' libraries
+- full_name: ai-robots-txt/ai.robots.txt
+  reason: no first-party crypto usage
+- full_name: webpy/webpy
+  reason: does not declare the snippets' libraries
+- full_name: fabiocaccamo/django-admin-interface
+  reason: does not declare the snippets' libraries
+- full_name: simonw/shot-scraper
+  reason: no first-party crypto usage
+- full_name: tourmind-com/Tourmind-Booking-Skills
+  reason: no first-party crypto usage
+- full_name: ml-tooling/opyrator
+  reason: no first-party crypto usage
+- full_name: AdnanHodzic/auto-cpufreq
+  reason: no first-party crypto usage
+- full_name: blockchain-etl/ethereum-etl
+  reason: no first-party crypto usage
+- full_name: NVlabs/MambaVision
+  reason: does not declare the snippets' libraries
+- full_name: kijai/ComfyUI-SUPIR
+  reason: does not declare the snippets' libraries
+- full_name: dmunozv04/iSponsorBlockTV
+  reason: does not declare the snippets' libraries
+- full_name: overwirehq/claude-code-telegram
+  reason: does not declare the snippets' libraries
+- full_name: sergebulaev/linkedin-skills
+  reason: no first-party crypto usage
+- full_name: gusye1234/nano-graphrag
+  reason: does not declare the snippets' libraries
+- full_name: CLUEbenchmark/CLUE
+  reason: benchmarks of any kind (benchmark)
+- full_name: crystaldba/postgres-mcp
+  reason: no first-party crypto usage
+- full_name: jaredks/rumps
+  reason: no first-party crypto usage
+- full_name: google-gemini/computer-use-preview
+  reason: no first-party crypto usage
+- full_name: MatrixTM/MHDDoS
+  reason: does not declare the snippets' libraries
+- full_name: bytedance/MegaTTS3
+  reason: no first-party crypto usage
+- full_name: open-webui/mcpo
+  reason: does not declare the snippets' libraries
+- full_name: lra/mackup
+  reason: no first-party crypto usage
+- full_name: python-arq/arq
+  reason: no first-party crypto usage
+- full_name: meta-recsys/generative-recommenders
+  reason: does not declare the snippets' libraries
+- full_name: dw-0/kiauh
+  reason: no first-party crypto usage
+- full_name: sooryathejas/METATRON
+  reason: no first-party crypto usage
+- full_name: pyutils/line_profiler
+  reason: no first-party crypto usage
+- full_name: sgl-project/mini-sglang
+  reason: no first-party crypto usage
+- full_name: googlemaps/google-maps-services-python
+  reason: does not declare the snippets' libraries
+- full_name: PeterGriffinJin/Search-R1
+  reason: does not declare the snippets' libraries
+- full_name: ellisdg/3DUnetCNN
+  reason: no first-party crypto usage
+- full_name: cisco-ai-defense/skill-scanner
+  reason: pilot set (pilot-2026-10-22.yaml)
+- full_name: MiniMax-AI/Mini-Agent
+  reason: no first-party crypto usage
+- full_name: SublimeText-Markdown/MarkdownEditing
+  reason: no first-party crypto usage
+- full_name: novnc/websockify
+  reason: does not declare the snippets' libraries
+- full_name: chubin/cheat.sh
+  reason: does not declare the snippets' libraries
+- full_name: InternLM/lmdeploy
+  reason: does not declare the snippets' libraries
+- full_name: jupyter/jupyter
+  reason: no first-party crypto usage
+- full_name: MrGeDiao/shuorenhua
+  reason: does not declare the snippets' libraries
+- full_name: jazzband/Watson
+  reason: commit not resolved
+- full_name: whittlem/pycryptobot
+  reason: does not declare the snippets' libraries
+- full_name: opengaming/osgameclones
+  reason: no first-party crypto usage
+- full_name: jamwithai/production-agentic-rag-course
+  reason: does not declare the snippets' libraries
+- full_name: YeQing17-2026/OmniAgent
+  reason: does not declare the snippets' libraries
+- full_name: philipperemy/keras-tcn
+  reason: no first-party crypto usage
+- full_name: microsoft/pylance-release
+  reason: no first-party crypto usage
+- full_name: google-deepmind/acme
+  reason: no first-party crypto usage
+- full_name: lululxvi/deepxde
+  reason: no first-party crypto usage
+- full_name: deepopen-com/deepopen
+  reason: does not declare the snippets' libraries
+- full_name: jieter/django-tables2
+  reason: no first-party crypto usage
+- full_name: Leonxlnx/earshot
+  reason: does not declare the snippets' libraries
+- full_name: mher/flower
+  reason: does not declare the snippets' libraries
+- full_name: numba/llvmlite
+  reason: no first-party crypto usage
+- full_name: copier-org/copier
+  reason: does not declare the snippets' libraries
+- full_name: GordenSun/GordenSuperPPTSkills
+  reason: no first-party crypto usage
+- full_name: exercism/python
+  reason: no first-party crypto usage
+- full_name: PacktPublishing/Deep-Reinforcement-Learning-Hands-On
+  reason: no first-party crypto usage
+- full_name: 521xueweihan/HelloGitHub
+  reason: no first-party crypto usage
+- full_name: zarr-developers/zarr-python
+  reason: does not declare the snippets' libraries
+- full_name: howie6879/owllook
+  reason: does not declare the snippets' libraries
+- full_name: PyAV-Org/PyAV
+  reason: no first-party crypto usage
+- full_name: rq/rq
+  reason: no first-party crypto usage
+- full_name: nicedreamzapp/claude-code-local
+  reason: does not declare the snippets' libraries
+- full_name: django-webpack/django-webpack-loader
+  reason: no first-party crypto usage
+- full_name: derv82/wifit3
+  reason: does not declare the snippets' libraries
+- full_name: skyzh/tiny-llm
+  reason: does not declare the snippets' libraries
+- full_name: zilliztech/GPTCache
+  reason: no first-party crypto usage
+- full_name: Imbad0202/academic-research-skills
+  reason: does not declare the snippets' libraries
+- full_name: deezer/spleeter
+  reason: does not declare the snippets' libraries
+- full_name: smithyhq/sqladmin
+  reason: no first-party crypto usage
+- full_name: jeshraghian/snntorch
+  reason: does not declare the snippets' libraries
+- full_name: greghesp/ha-bambulab
+  reason: does not declare the snippets' libraries
+- full_name: raullenchai/Rapid-MLX
+  reason: does not declare the snippets' libraries
+- full_name: OpenSPG/KAG
+  reason: does not declare the snippets' libraries
+- full_name: aws/serverless-application-model
+  reason: does not declare the snippets' libraries
+- full_name: githubharald/SimpleHTR
+  reason: no first-party crypto usage
+- full_name: roboflow/rf-detr
+  reason: does not declare the snippets' libraries
+- full_name: PySimpleGUI/PySimpleGUI
+  reason: does not declare the snippets' libraries
+- full_name: WeThinkIn/AIGC-Interview-Book
+  reason: no first-party crypto usage
+- full_name: squidfunk/mkdocs-material
+  reason: does not declare the snippets' libraries
+- full_name: apirrone/Open_Duck_Mini
+  reason: no first-party crypto usage
+- full_name: dynobo/normcap
+  reason: does not declare the snippets' libraries
+- full_name: CHNZYX/Auto_Simulated_Universe
+  reason: no first-party crypto usage
+- full_name: vibrantlabsai/ragas
+  reason: does not declare the snippets' libraries
+- full_name: qutebrowser/qutebrowser
+  reason: does not declare the snippets' libraries
+repos:
+- full_name: hcraveiro/Home-Assistant-FusionSolar-App
+  git_url: https://github.com/hcraveiro/Home-Assistant-FusionSolar-App.git
+  branch: main
+  language: Python
+  stars: 76
+  size_kb: 858
+  pushed_at: '2026-10-30T10:12:04Z'
+  created_at: '2024-12-22T10:10:44Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  commit: acd58a18579f1cc4bde487d7a45e0d1ddfe2303c
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+- full_name: aws/aws-encryption-sdk-python
+  git_url: https://github.com/aws/aws-encryption-sdk-python.git
+  branch: master
+  language: Python
+  stars: 255
+  size_kb: 2565
+  pushed_at: '2026-10-29T21:54:57Z'
+  created_at: '2017-01-23T21:43:26Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: a6c0413bb0ddc9bccdefad9f1d2c031e0bc4db29
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+- full_name: Loukious/TikTokStreamKeyGenerator
+  git_url: https://github.com/Loukious/TikTokStreamKeyGenerator.git
+  branch: main
+  language: Python
+  stars: 264
+  size_kb: 1828
+  pushed_at: '2026-10-26T16:00:46Z'
+  created_at: '2024-01-19T16:57:03Z'
+  topics:
+  - obs
+  - obs-studio
+  - stream-key
+  - streaming
+  - streamkeys
+  - tiktok
+  crypto_apis:
+  - hashlib
+  - ssl
+  - pycryptodome
+  commit: fe875893cc579b869349702cf451c23ae603de4e
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+- full_name: agbcloud/agbcloud-sdk
+  git_url: https://github.com/agbcloud/agbcloud-sdk.git
+  branch: master
+  language: Python
+  stars: 206
+  size_kb: 2239
+  pushed_at: '2026-04-07T04:19:48Z'
+  created_at: '2025-09-03T07:40:05Z'
+  topics:
+  - ai
+  - ai-agents
+  - code-interpreter
+  - gpt
+  - llm
+  - python
+  - sandbox
+  crypto_apis:
+  - ssl
+  commit: 48d56e02f9a9cf48fbd7c593cd2193850a68aee4
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+- full_name: Yubico/python-yubihsm
+  git_url: https://github.com/Yubico/python-yubihsm.git
+  branch: main
+  language: Python
+  stars: 53
+  size_kb: 586
+  pushed_at: '2026-08-13T07:33:34Z'
+  created_at: '2018-11-26T08:14:53Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: 44a5ab52e0697c67b36c6dec953db08a6b7b183a
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+- full_name: Taering365/ai_voip
+  git_url: https://github.com/Taering365/ai_voip.git
+  branch: main
+  language: Python
+  stars: 57
+  size_kb: 2171
+  pushed_at: '2026-05-20T08:22:47Z'
+  created_at: '2026-04-13T09:40:50Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - other
+  commit: 3d85e7c1bcf3a40a791d133dd6eb56c8bba288af
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 300
+    - 3000
+- full_name: uziii2208/PwnRM
+  git_url: https://github.com/uziii2208/PwnRM.git
+  branch: master
+  language: Python
+  stars: 94
+  size_kb: 3817
+  pushed_at: '2026-09-04T07:44:59Z'
+  created_at: '2025-11-23T12:43:24Z'
+  topics:
+  - active-directory
+  - adtriage
+  - amsi-bypass
+  - ctf
+  - ethical-hacking
+  - impacket
+  - lateral-movement
+  - offensive-security
+  - penetration-testing
+  - post-exploitation
+  - powershell
+  - rce
+  - red-teaming
+  - windows
+  - windows-security
+  - winrm
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - pycryptodome
+  commit: e3379fc033a6179229d6d6c74c2ddddd0dbb4e01
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+- full_name: TencentBlueKing/bk-chatbot
+  git_url: https://github.com/TencentBlueKing/bk-chatbot.git
+  branch: master
+  language: Python
+  stars: 56
+  size_kb: 25034
+  pushed_at: '2026-07-23T06:50:21Z'
+  created_at: '2021-05-27T09:24:03Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  - ssl
+  - pycryptodome
+  commit: 4e7dc7a97606f548a831a3809470e682f508ae60
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+- full_name: Cattmonkey/ChaosIntelligence
+  git_url: https://github.com/Cattmonkey/ChaosIntelligence.git
+  branch: main
+  language: Python
+  stars: 205
+  size_kb: 8037
+  pushed_at: '2026-10-24T16:30:44Z'
+  created_at: '2026-10-23T13:04:31Z'
+  topics:
+  - agentic-ai
+  - ai-agents
+  - cli
+  - developer-tools
+  - functional-programming
+  - generative-ui
+  - llm
+  - multi-agent
+  - programming-language
+  - source-available
+  - web-ide
+  - workflow-automation
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: 29488be3f3396e357ee088a18516485c21f92a10
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+- full_name: coffee-man666/mommy-chaogu
+  git_url: https://github.com/coffee-man666/mommy-chaogu.git
+  branch: main
+  language: Python
+  stars: 59
+  size_kb: 10386
+  pushed_at: '2026-10-24T09:33:08Z'
+  created_at: '2026-06-23T15:50:47Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  commit: dc88666ce35c4e681be57436a912a49201409e43
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+- full_name: rosenvladimirov/odoo-claude-mcp
+  git_url: https://github.com/rosenvladimirov/odoo-claude-mcp.git
+  branch: '3.0'
+  language: Python
+  stars: 51
+  size_kb: 3657
+  pushed_at: '2026-10-29T19:31:44Z'
+  created_at: '2026-04-02T19:35:41Z'
+  topics:
+  - ai-agents
+  - anthropic
+  - bulgaria
+  - claude
+  - claude-code
+  - docker
+  - kubernetes
+  - l10n
+  - mcp
+  - mcp-server
+  - model-context-protocol
+  - multi-tenant
+  - odoo
+  - odoo-bulgaria
+  - odoo-erp
+  - self-hosted
+  - xml-rpc
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: a194de652155b848fe78c2da8c6a052bda347045
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+- full_name: APecme/JavSP-Web
+  git_url: https://github.com/APecme/JavSP-Web.git
+  branch: main
+  language: Python
+  stars: 102
+  size_kb: 19843
+  pushed_at: '2026-10-23T01:08:28Z'
+  created_at: '2025-12-09T02:58:58Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  - pycryptodome
+  commit: 23d11f39391ee506d5152119eacba232785a5938
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 3000
+    - 30000
+- full_name: PancrePal-xiaoyibao/PancrePal-xiaoyibao
+  git_url: https://github.com/PancrePal-xiaoyibao/PancrePal-xiaoyibao.git
+  branch: main
+  language: Python
+  stars: 210
+  size_kb: 492792
+  pushed_at: '2025-12-12T03:02:13Z'
+  created_at: '2024-05-09T03:55:41Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - other
+  commit: 71130c6bbbd06085d23b30b55360dfebef2c8ab1
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: ML-TANGO/TANGO
+  git_url: https://github.com/ML-TANGO/TANGO.git
+  branch: main
+  language: Python
+  stars: 159
+  size_kb: 1062604
+  pushed_at: '2026-10-29T03:19:27Z'
+  created_at: '2022-09-06T08:42:23Z'
+  topics:
+  - auto
+  - containers
+  - docker
+  - docker-compose
+  - framework
+  - mlops
+  - msa
+  - nas
+  - tango
+  crypto_apis:
+  - hashlib
+  - other
+  commit: c3f1c45b99dd41fbb9f23f52bc08cd0dee71d1eb
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: ikus060/rdiffweb
+  git_url: https://github.com/ikus060/rdiffweb.git
+  branch: master
+  language: Python
+  stars: 134
+  size_kb: 38044
+  pushed_at: '2026-10-13T17:09:19Z'
+  created_at: '2012-10-22T14:14:23Z'
+  topics:
+  - backup
+  - backup-cli
+  - backup-database
+  - backup-files
+  - backup-manager
+  - backup-script
+  - backup-solution
+  - backup-tool
+  - backup-utility
+  - backups
+  - debian
+  - encoding
+  - ldap
+  - quota
+  - rdiff-backup
+  - rdiffweb
+  - restore
+  - ssh-key
+  - user-quota
+  - web-interface
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: 3347640768d2b8966fb88a74dc049f0db4b673a8
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: wz940216/From0to1-MLLM-StudyLog
+  git_url: https://github.com/wz940216/From0to1-MLLM-StudyLog.git
+  branch: main
+  language: Python
+  stars: 190
+  size_kb: 289452
+  pushed_at: '2026-09-10T06:36:49Z'
+  created_at: '2026-03-20T09:50:46Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  commit: 6c17bed76aa767f7d452bda0c3489fc387976588
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: coffeefuelbump/actual-backend-app
+  git_url: https://github.com/coffeefuelbump/actual-backend-app.git
+  branch: main
+  language: Python
+  stars: 97
+  size_kb: 41217
+  pushed_at: '2026-08-19T22:31:16Z'
+  created_at: '2024-10-21T15:22:24Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - pyOpenSSL
+  - other
+  commit: c62893c30099d71e2b46a8d61fb4e677dbd70d88
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: GLechevalier/nff-firmware
+  git_url: https://github.com/GLechevalier/nff-firmware.git
+  branch: main
+  language: Python
+  stars: 73
+  size_kb: 76765
+  pushed_at: '2026-10-19T16:34:32Z'
+  created_at: '2026-04-25T10:30:48Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 3402dc916e3d1a2ee3c7e183ca7a70ba981b67c8
+  stratum:
+    stars:
+    - 50
+    - 300
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: jborean93/pypsrp
+  git_url: https://github.com/jborean93/pypsrp.git
+  branch: master
+  language: Python
+  stars: 392
+  size_kb: 1466
+  pushed_at: '2026-08-29T10:38:49Z'
+  created_at: '2018-03-24T05:30:09Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: deac7f27b739d0c267888880cd7decf108505c4e
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+- full_name: William-Lu-stack/Flawless
+  git_url: https://github.com/William-Lu-stack/Flawless.git
+  branch: main
+  language: Python
+  stars: 767
+  size_kb: 2149
+  pushed_at: '2026-08-14T09:47:00Z'
+  created_at: '2026-07-10T05:57:02Z'
+  topics:
+  - agenticops
+  - ai
+  - aiops
+  - aisre
+  - cloud
+  - cloud-native
+  - devops
+  - kubernetes
+  - llm
+  - mcp
+  - observability
+  - sre
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 147c5e848c23da5f6de390d894580f3082d5507e
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+- full_name: jahwag/ctxsync
+  git_url: https://github.com/jahwag/ctxsync.git
+  branch: master
+  language: Python
+  stars: 740
+  size_kb: 719
+  pushed_at: '2026-06-11T12:14:19Z'
+  created_at: '2024-07-16T17:13:18Z'
+  topics:
+  - claude-ai
+  - llm
+  - productivity-tool
+  - python
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: 3ae5228a8388587341ed1b91c3f99eeabd3cc507
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+- full_name: Ciiceronee/Ciiceronee
+  git_url: https://github.com/Ciiceronee/Ciiceronee.git
+  branch: master
+  language: Python
+  stars: 542
+  size_kb: 2189
+  pushed_at: '2026-10-11T22:56:42Z'
+  created_at: '2025-12-30T12:50:24Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  - ssl
+  commit: acc7fec929be129b8b6d0e3240ad5b48b4a04f20
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+- full_name: vsys-host/shkeeper.io
+  git_url: https://github.com/vsys-host/shkeeper.io.git
+  branch: main
+  language: Python
+  stars: 635
+  size_kb: 1787
+  pushed_at: '2026-09-09T09:40:38Z'
+  created_at: '2022-05-04T09:04:43Z'
+  topics:
+  - accept-crypto
+  - accept-crypto-payments
+  - crypto
+  - crypto-gateway
+  - crypto-payment
+  - crypto-payment-api
+  - crypto-payment-gateway
+  - crypto-payments
+  - crypto-processor
+  - cryptocurrency-payments
+  - gateway
+  - gateway-api
+  - gateway-service
+  - gateway-services
+  - open-source
+  - payment-gateway
+  - payment-processing
+  - payment-processor
+  - self-hosted
+  - self-hosted-api
+  crypto_apis:
+  - pyca
+  - hashlib
+  - other
+  commit: e6a41284cf36c3837a155339912480c4371e7b63
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+- full_name: matrixleons/evilwaf
+  git_url: https://github.com/matrixleons/evilwaf.git
+  branch: main
+  language: Python
+  stars: 932
+  size_kb: 1708
+  pushed_at: '2026-10-24T11:32:16Z'
+  created_at: '2025-09-26T17:17:50Z'
+  topics:
+  - bug-bounty-tools
+  - firewall
+  - mitm-proxy
+  - pentest
+  - proxy
+  - red-team
+  - waf
+  - waf-bypass
+  - waf-bypass-tool
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: c730845ec64a2d0b8d70775478162e4faf35dbf2
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 300
+    - 3000
+- full_name: blakeandersonw/core-oss
+  git_url: https://github.com/blakeandersonw/core-oss.git
+  branch: main
+  language: Python
+  stars: 434
+  size_kb: 3686
+  pushed_at: '2026-10-27T13:50:58Z'
+  created_at: '2026-03-17T16:25:12Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  - other
+  commit: a9707bb91fdc841091c61b72ef035b3311fa4f25
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+- full_name: P0luz/Ombre-Brain
+  git_url: https://github.com/P0luz/Ombre-Brain.git
+  branch: main
+  language: Python
+  stars: 1503
+  size_kb: 12523
+  pushed_at: '2026-10-15T06:26:58Z'
+  created_at: '2026-04-15T15:09:53Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  commit: 115d831d979bf67efc7150f976e2cb34c333c935
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+- full_name: fumingyang2004/Tulpa
+  git_url: https://github.com/fumingyang2004/Tulpa.git
+  branch: main
+  language: Python
+  stars: 491
+  size_kb: 5776
+  pushed_at: '2026-10-24T12:44:16Z'
+  created_at: '2026-09-26T10:23:53Z'
+  topics:
+  - ai-agents
+  - antigravity
+  - bilibili
+  - claude-code
+  - codex
+  - deepseek-harness
+  - gpt
+  - mcp
+  - onebot
+  - qq-bot
+  - snowluma
+  - workbuddy
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - pycryptodome
+  commit: 6753a28a9757c93c0ad34ed54064965df2cb081c
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+- full_name: CassInfra/KubeDoor
+  git_url: https://github.com/CassInfra/KubeDoor.git
+  branch: main
+  language: Python
+  stars: 500
+  size_kb: 27890
+  pushed_at: '2026-10-29T11:17:52Z'
+  created_at: '2024-12-01T15:24:48Z'
+  topics:
+  - kubedoor
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 19777c58371a8f32ea92420882ac59cfd8b46483
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+- full_name: BSkando/GoogleFindMy-HA
+  git_url: https://github.com/BSkando/GoogleFindMy-HA.git
+  branch: main
+  language: Python
+  stars: 385
+  size_kb: 16851
+  pushed_at: '2026-10-30T06:43:28Z'
+  created_at: '2025-09-08T03:51:25Z'
+  topics:
+  - device-tracking
+  - hacs-integration
+  - integrations
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - pycryptodome
+  - other
+  commit: 99cb801c650b9545f3f34cdc4112ed9ce845e9d7
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+- full_name: HazyResearch/minions
+  git_url: https://github.com/HazyResearch/minions.git
+  branch: main
+  language: Python
+  stars: 1383
+  size_kb: 13875
+  pushed_at: '2026-03-12T05:22:40Z'
+  created_at: '2025-02-03T22:45:08Z'
+  topics: []
+  crypto_apis:
+  - pyca
+  - hashlib
+  - other
+  commit: a87d0ee9063485ae2c065679c0471fd559aa5f4c
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 3000
+    - 30000
+- full_name: pickles4evaaaa/mybibliotheca
+  git_url: https://github.com/pickles4evaaaa/mybibliotheca.git
+  branch: main
+  language: Python
+  stars: 595
+  size_kb: 73950
+  pushed_at: '2026-10-20T14:56:17Z'
+  created_at: '2025-06-11T13:15:50Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  - ssl
+  commit: 629b5c76a1a3d094d7f673643e93214111fc9c32
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: awslabs/automated-security-helper
+  git_url: https://github.com/awslabs/automated-security-helper.git
+  branch: main
+  language: Python
+  stars: 710
+  size_kb: 145246
+  pushed_at: '2026-10-30T08:51:36Z'
+  created_at: '2022-05-29T06:51:50Z'
+  topics:
+  - aws
+  - awslabs
+  - iac
+  - sast
+  - sca
+  - scanner
+  - security
+  crypto_apis:
+  - hashlib
+  commit: d17919639f7e19c0eb2667f937f78830b81a901c
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: AgileRL/AgileRL
+  git_url: https://github.com/AgileRL/AgileRL.git
+  branch: main
+  language: Python
+  stars: 961
+  size_kb: 127986
+  pushed_at: '2026-10-30T11:38:56Z'
+  created_at: '2023-03-01T15:27:51Z'
+  topics:
+  - agents
+  - agilerl
+  - artificial-intelligence
+  - deep-learning
+  - deep-reinforcement-learning
+  - distributed
+  - hpo
+  - hyperparameter-optimization
+  - llm
+  - machine-learning
+  - multi-agent
+  - open-weight
+  - post-training
+  - preference
+  - reasoning
+  - reinforcement-learning
+  - rft
+  - sft
+  - training
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 7a1e6def87bb05d727c25555e47319c9040efbbb
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: UKGovernmentBEIS/inspect_evals
+  git_url: https://github.com/UKGovernmentBEIS/inspect_evals.git
+  branch: main
+  language: Python
+  stars: 725
+  size_kb: 317728
+  pushed_at: '2026-10-30T05:08:47Z'
+  created_at: '2024-10-02T08:10:35Z'
+  topics: []
+  crypto_apis:
+  - hashlib
+  - pycryptodome
+  - other
+  commit: 969e4b2078292a2429274bd3524c64c27f9e0c72
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: SFDO-Tooling/CumulusCI
+  git_url: https://github.com/SFDO-Tooling/CumulusCI.git
+  branch: main
+  language: Python
+  stars: 404
+  size_kb: 102534
+  pushed_at: '2026-10-30T07:47:37Z'
+  created_at: '2014-01-02T20:01:31Z'
+  topics:
+  - cicd
+  - continuous-integration
+  - github
+  - salesforce
+  - salesforce-apex
+  - salesforce-api
+  - salesforce-developers
+  - salesforce-devops
+  - salesforce-isv-developer
+  - salesforce-metadata
+  - salesforcedx
+  - sfdx
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  - other
+  commit: 959527550a7c5abb8af7994ccae7f35a3431c3d5
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: BuntingLabs/mundi.ai
+  git_url: https://github.com/BuntingLabs/mundi.ai.git
+  branch: main
+  language: Python
+  stars: 320
+  size_kb: 97606
+  pushed_at: '2026-08-14T01:56:45Z'
+  created_at: '2025-06-19T21:54:05Z'
+  topics: []
+  crypto_apis:
+  - ssl
+  commit: 7cb0205326c96f46067b1123beabbc102fff8af6
+  stratum:
+    stars:
+    - 300
+    - 2000
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: thewhiteh4t/FinalRecon
+  git_url: https://github.com/thewhiteh4t/FinalRecon.git
+  branch: master
+  language: Python
+  stars: 3041
+  size_kb: 417
+  pushed_at: '2026-06-01T13:21:23Z'
+  created_at: '2019-03-28T15:45:08Z'
+  topics:
+  - crawler
+  - directory-search
+  - dns-enumeration
+  - headers
+  - javascript-crawler
+  - pentest-tool
+  - pentesting
+  - pentesting-tools
+  - port-scanning
+  - python3
+  - reconnaissance
+  - ssl-certificate
+  - subdomain-enumeration
+  - traceroute
+  - web-penetration-testing
+  - web-reconnaissance
+  - webpentest
+  - whois
+  crypto_apis:
+  - pyca
+  - ssl
+  commit: b5db3a46921195bec643065c560e19741852957c
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+- full_name: aiortc/aioquic
+  git_url: https://github.com/aiortc/aioquic.git
+  branch: main
+  language: Python
+  stars: 2016
+  size_kb: 2327
+  pushed_at: '2026-10-16T19:13:38Z'
+  created_at: '2019-02-04T23:27:58Z'
+  topics:
+  - asyncio
+  - http3
+  - network
+  - python
+  - quic
+  - tls
+  crypto_apis:
+  - pyca
+  - ssl
+  - pyOpenSSL
+  commit: 8c5c6b49ee8c0d19b310c9b9e6a3b6301360dbb0
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+- full_name: pudo/dataset
+  git_url: https://github.com/pudo/dataset.git
+  branch: main
+  language: Python
+  stars: 4866
+  size_kb: 812
+  pushed_at: '2026-07-22T12:53:43Z'
+  created_at: '2013-04-01T14:57:55Z'
+  topics:
+  - database
+  - python
+  - sql
+  crypto_apis:
+  - hashlib
+  commit: db592cc041014762bba55fd544e982170831f227
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+- full_name: zhayujie/bot-on-anything
+  git_url: https://github.com/zhayujie/bot-on-anything.git
+  branch: master
+  language: Python
+  stars: 4219
+  size_kb: 369
+  pushed_at: '2026-07-05T13:17:22Z'
+  created_at: '2023-02-09T17:07:29Z'
+  topics:
+  - chatgpt
+  - claude
+  - gemini
+  - gmail
+  - slack
+  - telegram
+  - web
+  crypto_apis:
+  - hashlib
+  - ssl
+  - other
+  commit: 61aa79da629c0278006eb71f772121bc6b6613af
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+- full_name: UlionTse/translators
+  git_url: https://github.com/UlionTse/translators.git
+  branch: master
+  language: Python
+  stars: 2698
+  size_kb: 1075
+  pushed_at: '2026-01-26T19:15:38Z'
+  created_at: '2017-10-09T11:21:20Z'
+  topics:
+  - alibaba
+  - argos
+  - baidu
+  - bing
+  - caiyun
+  - deepl
+  - google
+  - iciba
+  - iflytek
+  - itranslate
+  - lara
+  - lingvanex
+  - modernmt
+  - mymemory
+  - papago
+  - reverso
+  - sogou
+  - tencent
+  - yandex
+  - youdao
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: 2c3b1d348467304109ab3c0fbb05bdc4d1db4f9b
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+- full_name: spyboy-productions/CloakQuest3r
+  git_url: https://github.com/spyboy-productions/CloakQuest3r.git
+  branch: main
+  language: Python
+  stars: 2282
+  size_kb: 1187
+  pushed_at: '2026-01-06T19:57:54Z'
+  created_at: '2023-11-02T05:47:37Z'
+  topics:
+  - bypass-cloudflare
+  - bypass-hostname
+  - bypass-waf
+  - cloudflare
+  - cloudflare-ip
+  - dns-analysis
+  - dns-history
+  - dnssec
+  - exploit
+  - information-gathering
+  - ip-history
+  - osint-tool
+  - pentesting-tools
+  - ssl-certificate-analysis
+  - ssl-certificates
+  - subdomain-ip
+  - subdomain-scanner
+  crypto_apis:
+  - pyca
+  - ssl
+  commit: 2c6faf649170b194e12915c657d9c7ad8c7b6add
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 300
+    - 3000
+- full_name: rust-lang/this-week-in-rust
+  git_url: https://github.com/rust-lang/this-week-in-rust.git
+  branch: main
+  language: Python
+  stars: 2654
+  size_kb: 26451
+  pushed_at: '2026-10-29T01:51:26Z'
+  created_at: '2014-11-05T22:13:01Z'
+  topics:
+  - blog
+  - newsletter
+  - pelican
+  - rust
+  crypto_apis:
+  - pyca
+  - other
+  commit: cc58c5660ecf525b1bdb7011e99f47f0a0aa044c
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+- full_name: simple-login/app
+  git_url: https://github.com/simple-login/app.git
+  branch: master
+  language: Python
+  stars: 7101
+  size_kb: 22109
+  pushed_at: '2026-10-30T10:08:13Z'
+  created_at: '2019-12-18T16:14:58Z'
+  topics:
+  - aliases
+  - email
+  - flask
+  - hacktoberfest
+  - simplelogin
+  crypto_apis:
+  - pyca
+  - hashlib
+  - pycryptodome
+  - other
+  commit: 5c6539fe0489dbe14eb5ef6978f41bfa350c7fb6
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+- full_name: RsaCtfTool/RsaCtfTool
+  git_url: https://github.com/RsaCtfTool/RsaCtfTool.git
+  branch: master
+  language: Python
+  stars: 7201
+  size_kb: 8896
+  pushed_at: '2026-10-23T20:01:57Z'
+  created_at: '2015-03-07T17:29:33Z'
+  topics:
+  - cryptography
+  - rsa
+  - rsa-attack
+  crypto_apis:
+  - pyca
+  - pycryptodome
+  commit: 4ffadb014df02988a5325e4bfdf15a92f5dcd044
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+- full_name: slackapi/python-slack-sdk
+  git_url: https://github.com/slackapi/python-slack-sdk.git
+  branch: main
+  language: Python
+  stars: 4016
+  size_kb: 16856
+  pushed_at: '2026-10-30T05:03:16Z'
+  created_at: '2014-11-10T21:32:02Z'
+  topics:
+  - aiohttp
+  - aiohttp-client
+  - asyncio
+  - python
+  - slack
+  - slackapi
+  - socket-mode
+  - websocket
+  - websocket-client
+  - websockets
+  crypto_apis:
+  - hashlib
+  - ssl
+  commit: 37ffb82dca7b02f6d589de468f364707613238e4
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+- full_name: benavlabs/FastAPI-boilerplate
+  git_url: https://github.com/benavlabs/FastAPI-boilerplate.git
+  branch: main
+  language: Python
+  stars: 2102
+  size_kb: 5845
+  pushed_at: '2026-10-25T20:48:54Z'
+  created_at: '2023-09-21T21:57:50Z'
+  topics:
+  - alembic
+  - api
+  - arq
+  - async
+  - cache
+  - docker
+  - docker-compose
+  - fastapi
+  - fastapi-boilerplate
+  - postgres
+  - pydantic-v2
+  - python
+  - redis
+  - sqlalchemy
+  - uvicorn
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 2d0ca1a79a09f6b4ec2c23520d6d63496536489a
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+- full_name: jrnl-org/jrnl
+  git_url: https://github.com/jrnl-org/jrnl.git
+  branch: main
+  language: Python
+  stars: 7352
+  size_kb: 5124
+  pushed_at: '2026-10-28T13:17:59Z'
+  created_at: '2012-03-29T17:23:58Z'
+  topics:
+  - cli
+  - command-line
+  - encrypted
+  - journal
+  - journal-application
+  - jrnl
+  - note-taking
+  - notes
+  - productivity
+  - python
+  - shell
+  crypto_apis:
+  - pyca
+  - hashlib
+  commit: 90de4948d79a4fca8c7238dd2487b599f458c903
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 3000
+    - 30000
+- full_name: srbhr/Resume-Matcher
+  git_url: https://github.com/srbhr/Resume-Matcher.git
+  branch: main
+  language: Python
+  stars: 28949
+  size_kb: 176223
+  pushed_at: '2026-10-30T06:46:46Z'
+  created_at: '2020-04-08T03:26:49Z'
+  topics:
+  - applicant-tracking-system
+  - ats
+  - hacktoberfest
+  - machine-learning
+  - natural-language-processing
+  - nextjs
+  - python
+  - resume
+  - resume-builder
+  - resume-parser
+  - text-similarity
+  - typescript
+  - vector-search
+  - word-embeddings
+  crypto_apis:
+  - pyca
+  - hashlib
+  - other
+  commit: 8c6a1b75c6f4eb2e7b9d49986dc5d0a80d5a4234
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: iflytek/astron-rpa
+  git_url: https://github.com/iflytek/astron-rpa.git
+  branch: main
+  language: Python
+  stars: 5281
+  size_kb: 205801
+  pushed_at: '2026-10-26T02:13:12Z'
+  created_at: '2025-09-20T08:51:40Z'
+  topics:
+  - agent
+  - ai
+  - astron
+  - automation
+  - data-privacy
+  - enterprise
+  - iflytek-astron
+  - llm
+  - low-code
+  - mcp
+  - no-code
+  - on-premise
+  - python
+  - rpa
+  - security-compliance
+  - self-hosted
+  crypto_apis:
+  - hashlib
+  - ssl
+  - pycryptodome
+  - other
+  commit: df46ed88ac6ab77a8f70720c52739be3b4c735b6
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: readthedocs/readthedocs.org
+  git_url: https://github.com/readthedocs/readthedocs.org.git
+  branch: main
+  language: Python
+  stars: 8405
+  size_kb: 139522
+  pushed_at: '2026-10-29T21:35:38Z'
+  created_at: '2010-08-16T19:18:06Z'
+  topics:
+  - docs
+  - mkdocs
+  - python
+  - sphinx
+  - sphinx-doc
+  crypto_apis:
+  - hashlib
+  commit: f343b74e8cbe292a2d3b8f0ed415fd9cbe1aa57a
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: ibis-project/ibis
+  git_url: https://github.com/ibis-project/ibis.git
+  branch: main
+  language: Python
+  stars: 6687
+  size_kb: 195710
+  pushed_at: '2026-10-29T04:34:17Z'
+  created_at: '2015-04-17T20:43:46Z'
+  topics:
+  - bigquery
+  - clickhouse
+  - database
+  - datafusion
+  - duckdb
+  - impala
+  - mssql
+  - mysql
+  - pandas
+  - polars
+  - postgresql
+  - pyarrow
+  - pyspark
+  - python
+  - snowflake
+  - sql
+  - sqlite
+  - trino
+  crypto_apis:
+  - ssl
+  commit: 8c3800b03f74345686be63134c30a791599f11cd
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: smittix/intercept
+  git_url: https://github.com/smittix/intercept.git
+  branch: main
+  language: Python
+  stars: 2455
+  size_kb: 52082
+  pushed_at: '2026-10-24T14:40:56Z'
+  created_at: '2025-12-19T14:05:44Z'
+  topics:
+  - counter
+  - intelligence
+  - rtlsdr
+  - signal
+  - surveillance
+  - tscm
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 3d39be10ec3fcaaae8468ba9302c3790fc422962
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 30000
+    - 1572864
+- full_name: marimo-team/marimo
+  git_url: https://github.com/marimo-team/marimo.git
+  branch: main
+  language: Python
+  stars: 23372
+  size_kb: 267472
+  pushed_at: '2026-10-30T07:10:46Z'
+  created_at: '2023-08-14T18:56:20Z'
+  topics:
+  - artificial-intelligence
+  - dag
+  - data-science
+  - data-visualization
+  - dataflow
+  - developer-tools
+  - machine-learning
+  - notebooks
+  - pipeline
+  - python
+  - reactive
+  - sql
+  - web-app
+  crypto_apis:
+  - pyca
+  - hashlib
+  - ssl
+  commit: 8c38dde152295ffcaecb1b6b0ce127fed42f507c
+  stratum:
+    stars:
+    - 2000
+    - null
+    size_kb:
+    - 30000
+    - 1572864
+frame_file: corpus-pc6-pyca-frame.yaml

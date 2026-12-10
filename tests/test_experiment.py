@@ -55,6 +55,28 @@ def test_spec_parsing_and_corpus_merge(tmp_path: Path):
     assert [r.full_name for r in spec.repos] == ["a/b", "c/d"]
     assert spec.repos[0].source_url == "https://github.com/a/b.git"
     assert spec.expected_jobs == (1 + 2) * 1 * 2
+    assert spec.corpus_draw is None and spec.latex_prefix is None  # a hand-made corpus file records no draw
+    assert not {"corpus_draw", "latex_prefix"} & set(ex.spec_to_dict(spec))
+
+
+def test_the_record_keeps_how_the_corpus_was_drawn_and_the_prefix_of_the_macros(tmp_path: Path):
+    """A drawn corpus file has `stats`: the record carries them with the draw's parameters, and reads them again from
+    a record, which names no corpus file. `latex_prefix` is letters only, because it starts the names of macros."""
+    drawn = {"generated_at": "2026-11-01T10:00:00Z", "params": {"per_cell": 6, "only": ["Python"]},
+             "stats": {"searched": 9, "excluded": 1, "no_crypto": 2}, "cells": [],
+             "repos": [{"full_name": "a/b", "language": "Python"}]}  # fmt: skip
+    (tmp_path / "corpus.yaml").write_text(yaml.safe_dump(drawn))
+    base = {"name": "corpus-two", "tools": ["x"], "corpus": "corpus.yaml", "latex_prefix": "HostSample"}
+    spec = ex.spec_from_dict(base, base_dir=tmp_path)
+    record = ex.spec_to_dict(spec)
+    assert record["latex_prefix"] == "HostSample"
+    assert record["corpus_draw"] == {k: drawn[k] for k in ("generated_at", "params", "stats")}
+    again = ex.spec_from_dict(record)  # the record: repos listed, no corpus file
+    assert (again.corpus_draw, again.latex_prefix) == (spec.corpus_draw, "HostSample")
+    with pytest.raises(ex.ExperimentError, match="latex_prefix"):
+        ex.spec_from_dict({**base, "latex_prefix": "Host-Sample2"}, base_dir=tmp_path)
+    paper = ex.load_spec(Path(__file__).resolve().parents[1] / "experiments" / "corpus-pyca.yaml")
+    assert paper.latex_prefix == "HostSample" and paper.corpus_draw["stats"]["no_libraries"] == 315
 
 
 def test_branch_is_always_a_string():
@@ -521,15 +543,43 @@ def test_smallest_clean_corpus_takes_the_smallest_repos_where_every_supported_to
             meta["oom_kills"] = 1  # stored ok but OOM-killed meanwhile: read as oom
         (d / "run1.meta.json").write_text(json.dumps(meta))
     registry = {"t1": {"languages": ["java", "python"]}, "t2": {"languages": ["java"]}}  # t2 never runs on Python
-    out = ex.smallest_clean_corpus(exp_dir, per_language=2, variants=10, registry=registry)
+    out = ex.smallest_clean_corpus([exp_dir], per_language=2, variants=10, registry=registry)
     assert [r["full_name"] for r in out["repos"]] == ["o/b2", "o/f7", "o/f6"]
     assert out["repos"][0]["commit"] == "b" * 40 and "variants" not in out["repos"][0]
     assert {e["full_name"]: e["runs"] for e in out["excluded"]} == {
         "o/c3": ["t1:timeout"], "o/d4": [], "o/e5": ["t1:oom", "t2:missing"]}  # fmt: skip
     # t1 ran 7 repos at 0.1 h each (10 runs per repo in the mutation experiment), the selection 3 of them
     assert out["projection"] == {"variants": 10, "hours": {"t1": [7.0, 3.0], "t2": [5.0, 2.0]}}
-    assert out["selected_from"] == "corpus-x" and "smallest checkout" in out["rule"]
+    assert out["selected_from"] == {"Java": "corpus-x", "Python": "corpus-x"} and "smallest checkout" in out["rule"]
     assert out["short"] == {"Python": 1}  # Python has one clean repo, fewer than 2: taken, and said
+
+    # only the first run on the original decides: with repeated runs a failed second run excludes nothing
+    twice = ex.spec_from_dict({"name": "corpus-z", "tools": ["t1"], "repetitions": 2, "repos": [repo("a9", "Java", 7)]})
+    repeated = tmp_path / "corpus-z"
+    ex.write_spec_copy(repeated, twice)
+    d = repeated / "o__a9@aaaaaaaaaaaa" / "original" / "t1"
+    d.mkdir(parents=True)
+    (d / "run1.meta.json").write_text(json.dumps({"status": "ok", "worker": "t1", "duration_sec": 360.0}))
+    (d / "run2.meta.json").write_text(json.dumps({"status": "error", "worker": "t1", "duration_sec": 7200.0}))
+    first = ex.smallest_clean_corpus([repeated], per_language=2, variants=10, registry=registry)
+    assert [r["full_name"] for r in first["repos"]] == ["o/a9"] and first["excluded"] == []
+    assert first["projection"]["hours"] == {"t1": [1.0, 1.0]}  # the first run's time, not the second's
+
+    # the run of one language's host sample takes that language over: Python comes from corpus-y, Java stays corpus-x's
+    second = [repo("a8", "Python", 20), repo("b9", "Python", 10), repo("c0", "Python", 5)]
+    spec = ex.spec_from_dict({"name": "corpus-y", "tools": ["t1"], "repos": second})
+    other = tmp_path / "corpus-y"
+    ex.write_spec_copy(other, spec)
+    for name, status in (("a8", "ok"), ("b9", "ok"), ("c0", "error")):
+        d = other / f"o__{name}@{name[0] * 12}" / "original" / "t1"
+        d.mkdir(parents=True)
+        (d / "run1.meta.json").write_text(json.dumps({"status": status, "worker": "t1", "duration_sec": 720.0}))
+    both = ex.smallest_clean_corpus([exp_dir, other], per_language=2, variants=10, registry=registry)
+    assert [r["full_name"] for r in both["repos"]] == ["o/b2", "o/f7", "o/b9", "o/a8"]
+    assert both["selected_from"] == {"Java": "corpus-x", "Python": "corpus-y"} and both["short"] == {}
+    assert {e["full_name"] for e in both["excluded"]} == {"o/c3", "o/d4", "o/e5", "o/c0"}  # o/f6 is no candidate now
+    # t1: Java's 6 repos at 0.1 h and Python's 3 at 0.2 h, 10 runs each; the selection 2 and 2
+    assert both["projection"]["hours"] == {"t1": [12.0, 6.0], "t2": [5.0, 2.0]}
 
 
 SPECS = sorted((Path(__file__).parent.parent / "experiments").glob("*.yaml"))
@@ -642,3 +692,18 @@ def test_a_mutation_block_names_only_snippets_a_catalog_has():
     assert ex._as_mutation_spec({"snippets": "all"}).snippets is None
     with pytest.raises(ex.ExperimentError, match="rsa-2048-keygn"):
         ex._as_mutation_spec({"snippets": ["rsa-2048-keygn"]})
+
+
+def test_the_planned_runs_are_variants_times_tools_times_repetitions(tmp_path: Path):
+    """Before the mutants exist the spec's own count stands; with them, their exact number per repository (a
+    repository without a host has none), times the tools and the repetitions."""
+    spec = ex.spec_from_dict({"name": "m", "tools": ["t1", "t2"], "repetitions": 3, "mutation": {"per_repo": 2},
+                              "repos": [{"full_name": "o/a", "language": "Java"},
+                                        {"full_name": "o/b", "language": "Java"}]})  # fmt: skip
+    exp_dir = tmp_path / "m"
+    assert ex.expected_jobs(spec, exp_dir) == spec.expected_jobs == 2 * (1 + 2 + 2) * 2 * 3
+    ex.save_mutants(exp_dir, {"repos": {"o/a": {"mutants": [{"id": "m1"}, {"id": "m2"}, {"id": "m3"}]},
+                                        "o/b": {"mutants": [], "notes": ["no host"]}}})  # fmt: skip
+    assert ex.expected_jobs(spec, exp_dir) == ((1 + 3) + (1 + 0)) * 2 * 3
+    plain = ex.spec_from_dict({"name": "c", "tools": ["t1"], "repetitions": 2, "repos": [{"full_name": "o/a"}]})
+    assert ex.expected_jobs(plain, exp_dir) == plain.expected_jobs == 2  # no mutation block: the file is not read

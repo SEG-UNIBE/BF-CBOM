@@ -10,11 +10,23 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION, RAQUN, RAQUN_NOTE, STABILITY, STABILITY_NOTE
+from .rqs import (
+    AGREEMENT,
+    CONTENT,
+    DETECTION,
+    DETECTION_NOTE,
+    NORMALIZATION,
+    RAQUN,
+    RAQUN_NOTE,
+    STABILITY,
+    STABILITY_NOTE,
+)  # fmt: skip
+from .score import BOOTSTRAP_SAMPLES
 from .summary_blocks import (
     CAVEAT,
     LEVEL_ORDER,
     LIST,
+    OK,
     _background,
     _bullets,
     _check,
@@ -36,6 +48,7 @@ from .summary_blocks import (
     _true,
     fixed,
     md_table,
+    signed,
 )
 from .tables import LOCATION_KINDS, RUNTIME_BOOTSTRAP, RUNTIME_MIN_REPOS
 
@@ -965,15 +978,16 @@ GAP_TEXT = {
 def _registry(items: list[dict], registry: list[dict]) -> list[str]:
     """Normalization: the share of items that rest on a family the CycloneDX registry lacks (`registry` in
     items-run<i>.csv) and the complete delta (registry-run<i>.csv): every addition with its gap kind and the items
-    behind it, the units no vocabulary names, and the size of the identifier layer."""
+    behind it, the identities no vocabulary names, and the size of the identifier layer."""
     if not items and not registry:
         return []
     lines = ["### The registry and what it lacks", ""]
     lines += _text(
-        "The vocabulary's canonical level is the CycloneDX 1.7 cryptography registry (`algorithmFamily`), and L2 of "
-        "the ladder normalizes to it alone.",
+        "The vocabulary's canonical names are the families of the CycloneDX 1.7 cryptography registry "
+        "(`algorithmFamily`).",
         "Real CBOMs name things the registry has no entry for, so `algorithms.yaml` adds those families (`additions:`, "
         "each with the kind of gap and its reason).",
+        "L2 of the ladder maps a whole name to a registry family or to an added one alike.",
         "Every item records whether its family is the registry's (`registry` in `items-run<i>.csv`), one row per tool.",
     )
     if items:
@@ -1039,7 +1053,7 @@ def _registry(items: list[dict], registry: list[dict]) -> list[str]:
     if unknown:
         shown = ", ".join(f"`{r['name']}` ({_n(_int(r['count']))}, {r['tools'].replace(';', ', ')})" for r in unknown)
         beyond += _text(
-            f"Units under no family at all: {shown}.",
+            f"Identities under no family at all: {shown}.",
             "Each is a tool's field value taken as written, never checked or dropped, or an algorithm the vocabulary "
             "lists under no family.",
         )
@@ -1060,9 +1074,9 @@ def _identity_of(mapped: str) -> str | None:
     return parts.get("algorithm") or parts.get("family") or None
 
 
-def _spellings(vocab: list[dict]) -> list[str]:
-    """Normalization: how many distinct spellings each tool uses per identity (vocab.csv), and the identities spelled
-    the most ways across tools: the representational heterogeneity in names that L1-L4 of the ladder fold."""
+def spellings_by_tool(vocab: list[dict]) -> dict[str, dict[str, set[str]]]:
+    """Per tool and identity, the distinct raw values the tool wrote for it (vocab.csv): the mapped values of
+    algorithm assets and of records without an asset type."""
     by_tool: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for r in vocab:
         if r.get("status") != "mapped" or (r.get("asset_type") or "algorithm") != "algorithm":
@@ -1070,6 +1084,13 @@ def _spellings(vocab: list[dict]) -> list[str]:
         ident = _identity_of(r.get("mapped") or "")
         if ident:
             by_tool[r["tool"]][ident].add(r["raw"])
+    return by_tool
+
+
+def _spellings(vocab: list[dict]) -> list[str]:
+    """Normalization: how many distinct spellings each tool uses per identity (vocab.csv), and the identities spelled
+    the most ways across tools: the representational heterogeneity in names that L1-L4 of the ladder fold."""
+    by_tool = spellings_by_tool(vocab)
     if not by_tool:
         return []
     lines = ["### Spellings per identity", ""]
@@ -1258,6 +1279,26 @@ def _ladder(all_rows: list[dict], tailored: bool = False) -> list[str]:
             f"Groups whose records name several algorithms (what a level declares the same), per level: {multi}.",
             "Records whose name is no algorithm (`undefined`, `api`, `non-crypto`, `ambiguous`) are no items.",
         ))  # fmt: skip
+    if alls and all(r.get("confirmed_half") not in (None, "") for r in alls.values()):
+        thresholds = [("1 other tool", "confirmed"), ("2 other tools", "confirmed_2"),
+                      ("3 other tools", "confirmed_3"), ("half of the tools", "confirmed_half")]  # fmt: skip
+        ttable = [[label, *[_pct(_int(alls[lv].get(col)) / _int(alls[lv]["items"])) if _int(alls[lv]["items"]) else ""
+                            for lv in levels]] for label, col in thresholds]  # fmt: skip
+        lines += ["#### A stricter threshold", ""]
+        lines += _text(
+            "Does the gain from normalization depend on asking for one other tool only?",
+            "The row `all` of the ladder again, one row per threshold: the share of the tools' items that at least "
+            "that many other tools also report at the level.",
+        )
+        lines += md_table(["confirmed by at least", *levels], ttable, "l" + "r" * len(levels)) + [""]
+        lines += _columns(
+            [
+                ("1 other tool", "the ladder's own threshold, its row `all`."),
+                ("2 other tools, 3 other tools", "at least that many other tools report the item in one group."),
+                ("half of the tools", "the tools in that group, the tool itself included, are at least half of the "
+                 "tools with a CBOM for the repository."),
+            ]
+        )  # fmt: skip
     params = [r for r in all_rows if r.get("dimension", "algorithm") != "algorithm" and r["tool"] == "all"]
     if params:
         dims = list(dict.fromkeys(r["dimension"] for r in params))
@@ -1383,35 +1424,58 @@ def _at_top(levels: list[dict], groups: list[dict]) -> list[str]:
     return lines + _text(*sentences) + overlap
 
 
+SUPPORT_BUCKETS = ["1", "2", "3", "4+"]  # an item by the number of tools that report it, as they count
+
+
+def _support_tools(rows: list[dict]) -> tuple[dict[tuple, int], list[dict]]:
+    """The items of the exact matcher's repository-scope groups (groups-exact-run<i>.csv), each with the number of
+    tools that report it, and the groups that count. An item is an L4 identity in a repository, counted with the
+    tools of its largest group. A group without a member record of its own is no item, however many generic records
+    hang on it (the rule of tables.matchlevel_row, so all languages together equal the per-level table)."""
+    rows = [g for g in rows if _int(g.get("member_voter_groups"))]
+    best: dict[tuple, int] = {}  # (snapshot, variant, unit) -> the tools of its largest group, as they count
+    for g in rows:
+        for unit in (g.get("units") or g["key"]).split(";"):  # the L4 identities inside the group
+            key = (g["snapshot"], g.get("variant"), unit)
+            best[key] = max(best.get(key, 0), _int(g["voter_groups"]))
+    return best, rows
+
+
+def support_counts(rows: list[dict]) -> tuple[int, list[int], list[dict]]:
+    """The items of `_support_tools` and how many of them each number of tools reports (`SUPPORT_BUCKETS`), with the
+    groups that count."""
+    best, rows = _support_tools(rows)
+    c = Counter(SUPPORT_BUCKETS[min(v, 4) - 1] for v in best.values())
+    return len(best), [c.get(b, 0) for b in SUPPORT_BUCKETS], rows
+
+
+def support_by_tools(rows: list[dict]) -> dict[int, int]:
+    """The same items by the exact number of tools that report them, {tools: items}, without a last class."""
+    return dict(Counter(_support_tools(rows)[0].values()))
+
+
+def support_by_language(groups: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The repository-scope groups of all languages together (`all`) and then per language, in the paper's order."""
+    repo = [g for g in groups if g.get("scope") == "repo"]
+    langs = sorted({(g.get("language") or "?").lower() for g in repo}, key=_lang_key)
+    return [("all", repo), *((lg, [g for g in repo if (g.get("language") or "?").lower() == lg]) for lg in langs)]
+
+
 def _overlap(groups: list[dict]) -> list[str]:
     repo = [g for g in groups if g.get("scope") == "repo"]
     if not repo:
         return []
     level = repo[0].get("level") or "?"
-    buckets = ["1", "2", "3", "4+"]
-
-    def bucket(k: int) -> str:
-        return buckets[min(k, 4) - 1]
+    buckets = SUPPORT_BUCKETS
 
     def line(label: str, rows: list[dict]) -> list:
-        best: dict[tuple, int] = {}  # (snapshot, variant, unit) -> the tools of its largest group, as they count
-        # a group without a member record of its own is no item, however many generic records hang on it (the rule
-        # of tables.matchlevel_row, so `all` equals the per-level table)
-        rows = [g for g in rows if _int(g.get("member_voter_groups"))]
-        for g in rows:
-            for unit in (g.get("units") or g["key"]).split(";"):  # the L4 identities inside the group
-                key = (g["snapshot"], g.get("variant"), unit)
-                best[key] = max(best.get(key, 0), _int(g["voter_groups"]))
-        c = Counter(bucket(v) for v in best.values())
-        n = len(best)
+        n, counts, rows = support_counts(rows)
         sites = sum(_int(g.get("n_sites")) for g in rows)
         coloc = sum(_int(g.get("colocated_voters")) >= 2 for g in rows)
-        shares = [f"{_n(c.get(b, 0))} ({_pct(c.get(b, 0) / n)})" if n else "" for b in buckets]
+        shares = [f"{_n(c)} ({_pct(c / n)})" if n else "" for c in counts]
         return [label, n, *shares, sites, coloc]
 
-    table = [line("all", repo)]
-    for lg in sorted({(g.get("language") or "?").lower() for g in repo}, key=_lang_key):
-        table.append(line(lg, [g for g in repo if (g.get("language") or "?").lower() == lg]))
+    table = [line(label, rows) for label, rows in support_by_language(groups)]
     lines = ["#### Per language", ""]
     lines += _text(f"The exact matcher at the scoring level ({level}), one row per language, `all` first.")
     lines += md_table(["language", "items", *[f"k={b}" if b != "4+" else "k≥4" for b in buckets], "sites",
@@ -1471,6 +1535,7 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
                 f"{_pct(r['rate'])}{ci}",
                 _pct(r["rate_pooled"]),
                 _pct(r["exclusivity"]),
+                _pct(r["exclusivity_pooled"]),
                 _pct(r["coverage"]) if r.get("coverage") not in (None, "") else "",
             ]
             if dim == "algorithm":
@@ -1483,16 +1548,15 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
                     f"Resampling the repositories puts that average between {_pct(r['ci_low'])} and "
                     f"{_pct(r['ci_high'])}.",
                     f"Over all its {_n(r['items'])} items at once the share is {_pct(r['rate_pooled'])}, and no other "
-                    f"tool reports {_pct(r['exclusivity'])} of them at all.",
+                    f"tool reports {_pct(r['exclusivity_pooled'])} of them at all.",
                 )
         header = ["rank", "tool", COUNTS_AS, "repos", "items", "rate [95 % CI]", "pooled", "exclusivity",
-                  "coverage"]  # fmt: skip
+                  "exclusivity pooled", "coverage"]  # fmt: skip
         if dim == "algorithm":
             header += ["DS support", "DS sens. / spec."]
-        lines += [f"#### {dim}", ""] + md_table(header, table, "rllrrrrrr" + "rr" * (dim == "algorithm")) + [""]
+        lines += [f"#### {dim}", ""] + md_table(header, table, "rllrrrrrrr" + "rr" * (dim == "algorithm")) + [""]
     lines += _check(CAVEAT, "The order is no ranking claim: a tool that reports little and only the obvious has a "
-                            "high rate, so `coverage` stands next to it.",
-                            f"The ranking by F1 is {DETECTION.id}'s.")  # fmt: skip
+                            "high rate, so `coverage` stands next to it.")  # fmt: skip
     if tailored:
         lines += _check(CAVEAT, "Pairs a tool was tuned on are left out, and tools that count as one never confirm "
                                 "each other.")  # fmt: skip
@@ -1511,13 +1575,14 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
              "same value, for `location` the same call site.",
              "It is computed per repository and then averaged over the repositories, so one large repository does "
              "not decide it.",
-             "The brackets are a 95 % bootstrap confidence interval: the repositories resampled 200 times, the range "
-             "that holds the middle 95 % of the averages.", "A wide range means few repositories or very different "
-             "ones."),
+             f"The brackets are a 95 % bootstrap confidence interval: the repositories resampled {BOOTSTRAP_SAMPLES} "
+             "times, the range that holds the middle 95 % of the averages.",
+             "A wide range means few repositories or very different ones."),
             ("pooled", "the same share over all the tool's items at once, so large repositories weigh more."),
-            ("exclusivity", "the share of its items no other tool reports at all (pooled).",
-             f"Agreement cannot tell whether these are findings the others miss or false positives, {DETECTION.id} "
-             "can."),
+            ("exclusivity", "the share of its items no other tool reports at all.",
+             "Like `rate` it is computed per repository and then averaged over the repositories.",
+             "Agreement cannot tell whether these are findings the others miss or false positives."),
+            ("exclusivity pooled", "the same share over all the tool's items at once."),
             ("coverage", "of the repository's majority items (those at least half of the tools that ran there "
              "report), the share the tool reports, averaged over the repositories.",
              "A recall proxy next to `rate`'s precision proxy.",
@@ -1552,20 +1617,28 @@ def _leave_one_out(loo: list[dict], dims: list[str]) -> list[str]:
         ]
         if taus:
             lo = min(taus)
-            table.append([dim, f"{fixed(lo[0], 2)} (without {lo[1]})", fixed(statistics.mean(t for t, _ in taus), 2)])
+            moved = [(_float(r.get("rate_change")), r.get("rate_change_tool"), r["left_out"])
+                     for r in by_dim.get(dim, []) if _float(r.get("rate_change")) is not None]  # fmt: skip
+            most = max(moved, key=lambda m: abs(m[0])) if moved else None
+            table.append([dim, f"{fixed(lo[0], 2)} (without {lo[1]})", fixed(statistics.mean(t for t, _ in taus), 2),
+                          f"{signed(most[0], 2)} ({most[1]}, without {most[2]})" if most and most[1] else
+                          fixed(0.0, 2) if most else ""])  # fmt: skip
     if not table:
         return []
     lines = ["#### Leave one tool out", ""]
     lines += _text(
-        "Does the ranking depend on one tool?",
-        "Each tool is left out in turn and the others ranked again, one row per dimension.",
+        "Do the rates depend on one tool?",
+        "Each tool is left out in turn and the others scored and ranked again, one row per dimension.",
     )
-    lines += md_table(["dimension", "lowest tau", "mean tau"], table, "lll") + [""]
+    lines += md_table(["dimension", "lowest tau", "mean tau", "largest rate change"], table, "llll") + [""]
     lines += _columns(
         [
             ("lowest tau", "Kendall's tau between that ranking and the full one, with the tool whose removal changes "
              "the order most.", "1 is the same order, 0 unrelated, -1 reversed."),
             ("mean tau", "the mean over all removals."),
+            ("largest rate change", "the largest change of a remaining tool's confirmation rate over all removals, "
+             "with that tool and the removal that causes it.",
+             "The rate is the mean of the tool's per-repository rates, as in the tables above."),
         ]
     )  # fmt: skip
     return lines
@@ -1596,6 +1669,22 @@ def _groupings(rows: list[dict], *, llm: bool = False) -> list[str]:
         "The matcher's groups stay the same, so a change is the grouping's effect alone.",
     )
     lines += md_table(["dimension", *names], table, "l" + "l" * len(names)) + [""]
+    moved = []
+    for dim in dict.fromkeys(r["dimension"] for r in rows):
+        cells = []
+        for g in names:
+            r = by.get((dim, g)) or {}
+            change = _float(r.get("rate_change"))
+            tool = r.get("rate_change_tool")
+            cells.append("" if change is None else f"{signed(change, 2)} ({tool})" if tool else fixed(0.0, 2))
+        if any(cells):
+            moved.append([dim, *cells])
+    if moved:
+        lines += _text(
+            "The largest change of a tool's confirmation rate under each grouping against the declared one, with "
+            "that tool (the mean of its per-repository rates, as in the tables above).",
+        )
+        lines += md_table(["dimension", *names], moved, "l" + "l" * len(names)) + [""]
     if algo and algo.get("ranking"):
         lines += _text(f"Algorithm ranking with every tool on its own: {algo['ranking'].replace(';', ', ')}.")
     labels = {
@@ -1625,6 +1714,7 @@ def _mutation(
         return []
     calls = [m for m in mutants if m.get("kind") != "decoy"]
     decoys = [m for m in mutants if m.get("kind") == "decoy"]
+    decoy_rows = [r for r in rows if r.get("kind") == "decoy"]
     rows = [r for r in rows if r.get("kind") != "decoy"]  # the detection table judges the injected calls
     styles = list(dict.fromkeys(m["style"] for m in calls))
     by_lang: dict[str, int] = defaultdict(int)
@@ -1633,9 +1723,9 @@ def _mutation(
     per_lang = ", ".join(
         f"{lang} {_n(n)}" for lang, n in sorted(by_lang.items(), key=lambda kv: _lang_key(kv[0] or ""))
     )
-    lines = [DETECTION.heading(), ""]
+    lines = [f"## {DETECTION}", ""]
     lines += _text(
-        DETECTION.question,
+        *DETECTION_NOTE,
         "A mutant is a copy of a repository with one known piece of code inserted, so here there is ground truth.",
         f"{_count(len(mutants), 'mutant')} in "
         f"{_count(len({m['repo'] for m in mutants}), 'repository', 'repositories')} "
@@ -1676,6 +1766,7 @@ def _mutation(
         )
     header = ["language", "tool", *styles, "all", "call line ±2, all", "repository, all", "masked", "judged"]
     lines += md_table(header, table, "ll" + "r" * (len(header) - 2)) + [""]
+    lines += _snippet_balance(calls)
     failed = Counter(r.get("status") or "missing" for r in rows if r.get("status") != "ok")
     if failed:
         why = ", ".join(
@@ -1714,7 +1805,9 @@ def _mutation(
             f"`{c}` under `{st}` for `{row[1]}` in {row[0]}: `{row[1]}` reported the inserted algorithm on the "
             f"inserted lines in {detected} of the {judged} judged {st} mutant(s)."
         )
+    lines += _snippets(calls, rows, styles)
     lines += _mutation_scores(scores or [])
+    lines += _decoys_hit(decoy_rows)
     lines += _offedit(scores or [])
     lines += _bridge(bridge or [])
     patches: list[str] = []
@@ -1723,6 +1816,175 @@ def _mutation(
         patches += ["```diff", m.get("patch") or "", "```", ""]
     shown = min(MUTANT_PATCHES, len(mutants))
     lines += _details(f"{LIST} Mutant patches (the first {shown} of {_n(len(mutants))})", patches)
+    return lines
+
+
+SNIPPET_BALANCE = 0.5  # a language's least injected snippet has at least this share of the most injected one's calls
+
+
+def _snippet_balance(calls: list[dict]) -> list[str]:
+    """The check under the detection table: whether every snippet of a language is injected about equally often
+    (`SNIPPET_BALANCE`). A snippet goes only where its library is declared, so a corpus where few repositories declare
+    one gets few of its calls, and a pooled recall then weighs the other snippets more."""
+    per_lang: dict[str, Counter] = defaultdict(Counter)
+    for m in calls:
+        per_lang[m["language"]][m["snippet"]] += 1
+    spans, uneven = [], []
+    for lang, counts in sorted(per_lang.items(), key=lambda kv: _lang_key(kv[0] or "")):
+        (least, lo), (most, hi) = (
+            min(counts.items(), key=lambda kv: (kv[1], kv[0])),
+            max(counts.items(), key=lambda kv: (kv[1], kv[0])),
+        )
+        spans.append(f"{lang} {_n(lo)}" if lo == hi else f"{lang} {_n(lo)} to {_n(hi)}")
+        if lo < SNIPPET_BALANCE * hi:
+            uneven.append(f"{lang} from {_n(lo)} (`{least}`) to {_n(hi)} (`{most}`)")
+    if not spans:
+        return []
+    if uneven:
+        return _check(
+            CAVEAT,
+            f"The snippets are not injected equally often: calls per snippet in {', in '.join(uneven)}.",
+            "A snippet goes only into a repository that declares its library.",
+            "The pooled recall below weighs the frequent snippets more.",
+        )
+    return _check(OK, f"Every snippet is injected about equally often: calls per snippet {', '.join(spans)}.")
+
+
+STYLE_GAP = 0.5  # a tool finds a snippet "in some styles only" when its recall differs this much between two styles
+
+
+def _snippet_libraries(calls: list[dict]) -> dict[tuple[str, str], str]:
+    """Per (language, snippet) the library its call comes from, as the catalog names it (`requires`): a package the
+    host has to declare, else the standard library. Read from the catalog only when it is the mutants' version."""
+    from mutation.catalog import CatalogError, load_catalog  # the catalog is data: no harness runs here
+
+    out: dict[tuple[str, str], str] = {}
+    for lang, version in sorted({(m["language"], m.get("catalog_version") or "") for m in calls}):
+        try:
+            catalog = load_catalog(lang)
+        except (CatalogError, OSError):
+            continue
+        if catalog.version != version:
+            continue
+        for s in catalog.snippets:
+            packages = sorted({k for form in s.forms for k in form.requires if k != catalog.language})
+            standard = any(not set(form.requires) - {catalog.language} for form in s.forms)
+            out[(lang, s.id)] = ", ".join((["standard library"] if standard else []) + packages)
+    return out
+
+
+def _snippets(calls: list[dict], rows: list[dict], styles: list[str]) -> list[str]:
+    """Injected calls found per snippet (mutation.csv, the judged calls): one row per language and snippet with the
+    library of its call and one column per tool, then the hosts in which a tool finds nothing, the calls no tool of
+    their language finds, and the snippets a tool finds in some styles only (`STYLE_GAP`)."""
+    judged = [r for r in rows if r.get("status") == "ok"]
+    if not judged:
+        return []
+    tools = sorted({r["tool"] for r in judged})
+    injected = Counter((m["language"], m["snippet"]) for m in calls)
+    library = _snippet_libraries(calls)
+    found: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])  # (language, snippet, tool) -> [found, judged]
+    by_style: dict[tuple, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    host: dict[tuple, int] = defaultdict(int)  # (language, tool, repo) -> calls found
+    by_call: dict[tuple, bool] = defaultdict(bool)  # (language, snippet, style, repo, variant) -> found by a tool
+    for r in judged:
+        hit = _true(r.get("found_lines"))
+        for cell in (found[(r["language"], r["snippet"], r["tool"])], by_style[(r["language"], r["tool"],
+                     r["snippet"])][r["style"]]):  # fmt: skip
+            cell[0] += hit
+            cell[1] += 1
+        host[(r["language"], r["tool"], r["repo"])] += hit
+        by_call[(r["language"], r["snippet"], r["style"], r["repo"], r["variant"])] |= hit
+
+    def cell(lang: str, snippet: str, tool: str) -> str:
+        hit, n = found.get((lang, snippet, tool), (0, 0))
+        return "–" if not n else _n(hit) if n == injected[(lang, snippet)] else f"{_n(hit)}/{_n(n)}"
+
+    order = sorted(injected, key=lambda ls: (_lang_key(ls[0] or ""), ls[1]))
+    table = [[lang, snippet, library.get((lang, snippet), ""), injected[(lang, snippet)],
+              *(cell(lang, snippet, t) for t in tools)] for lang, snippet in order]  # fmt: skip
+    lines = ["### Injected calls found per snippet", ""]
+    lines += _text("Which snippets does a tool find?", "One row per language and snippet, one column per tool.")
+    lines += md_table(["language", "snippet", "library", "calls", *tools], table, "lll" + "r" * (1 + len(tools))) + [""]
+    hosts = Counter((lang, tool) for (lang, tool, _), n in host.items())
+    blind = Counter((lang, tool) for (lang, tool, _), n in host.items() if not n)
+    if blind:
+        listed = ", ".join(f"`{tool}` in {lang} {_n(n)} of {_n(hosts[(lang, tool)])}" for (lang, tool), n in sorted(
+            blind.items(), key=lambda kv: (_lang_key(kv[0][0] or ""), kv[0][1])))  # fmt: skip
+        lines += _check(CAVEAT, f"Repositories in which a tool finds none of its injected calls: {listed}.")
+    else:
+        lines += _check(OK, "Every tool finds an injected call in every repository.")
+    missed = Counter(key[:3] for key, hit in by_call.items() if not hit)
+    per_style = Counter(key[:3] for key in by_call)
+    if missed:
+        ordered = sorted(missed.items(), key=lambda kv: (_lang_key(kv[0][0] or ""), kv[0][1], kv[0][2]))
+        listed = ", ".join(f"{lang} `{snippet}` {style} {_n(n)} of {_n(per_style[(lang, snippet, style)])}"
+                           for (lang, snippet, style), n in ordered)  # fmt: skip
+        lines += _check(CAVEAT, f"{_n(sum(missed.values()))} of the {_n(len(by_call))} injected calls are found by "
+                                f"no tool of their language: {listed}.")  # fmt: skip
+    else:
+        lines += _check(OK, "Every injected call is found by a tool of its language.")
+    lines += _columns(
+        [
+            (
+                "library",
+                "where the snippet's call comes from, as the catalog names it (`requires`).",
+                "A snippet with a package goes only into a repository that declares the package.",
+            ),
+            ("calls", "the injected calls of the snippet in the language."),
+            (
+                f"{tools[0]} … {tools[-1]}" if len(tools) > 1 else tools[0],
+                "the calls the tool finds on the inserted lines, imports excluded.",
+                "`found/judged` where the tool has fewer judged calls than were injected.",
+                "`–`: the tool does not run in the language.",
+            ),
+        ]
+    )
+    uneven = []
+    for (lang, tool, snippet), per in sorted(by_style.items(), key=lambda kv: (_lang_key(kv[0][0] or ""), kv[0][1:])):
+        rates = [hit / n for hit, n in per.values() if n]
+        if rates and max(rates) - min(rates) >= STYLE_GAP:
+            uneven.append([lang, tool, snippet, *(f"{_n(per[st][0])}/{_n(per[st][1])}" if per[st][1] else ""
+                                                  for st in styles)])  # fmt: skip
+    if uneven:
+        body = _text(f"A tool and a snippet whose recall differs by {STYLE_GAP} or more between two styles, as "
+                     "`found/judged` per style.")  # fmt: skip
+        body += md_table(["language", "tool", "snippet", *styles], uneven, "lll" + "r" * len(styles))
+        lines += _details(f"{LIST} Snippets a tool finds in some styles only ({_n(len(uneven))})", body)
+    return lines
+
+
+def _decoys_hit(rows: list[dict]) -> list[str]:
+    """The decoys a tool reports, by decoy kind (mutation.csv, the judged decoys): one row per language and tool with
+    a hit, one column per kind."""
+    judged = [r for r in rows if r.get("status") == "ok"]
+    hit: dict[tuple, Counter] = defaultdict(Counter)
+    seen: dict[tuple, Counter] = defaultdict(Counter)
+    for r in judged:
+        seen[(r["language"], r["tool"])][r["snippet"]] += 1
+        hit[(r["language"], r["tool"])][r["snippet"]] += _true(r.get("false_positive"))
+    pairs = sorted((k for k, c in hit.items() if sum(c.values())), key=lambda k: (_lang_key(k[0] or ""), k[1]))
+    if not pairs:
+        return []
+    kinds = sorted({kind for k in pairs for kind, n in hit[k].items() if n})
+    table = [[lang, tool, sum(seen[(lang, tool)].values()), sum(hit[(lang, tool)].values()),
+              *(f"{_n(hit[(lang, tool)][kind])}/{_n(seen[(lang, tool)][kind])}" if hit[(lang, tool)][kind] else ""
+                for kind in kinds)] for lang, tool in pairs]  # fmt: skip
+    lines = ["### Decoys hit, by kind", ""]
+    lines += _text("Which decoys does a tool report?", "One row per language and tool with a hit.")
+    lines += md_table(["language", "tool", "decoys", "hit", *kinds], table, "ll" + "r" * (2 + len(kinds))) + [""]
+    lines += _columns(
+        [
+            ("decoys", "the judged injected decoys of the tool in the language."),
+            ("hit", "those with a new crypto record on their inserted lines, imports excluded."),
+            (
+                f"{kinds[0]} … {kinds[-1]}" if len(kinds) > 1 else kinds[0],
+                "the hits of that decoy kind as `hit/judged`, empty without a hit.",
+                "A hit says that a record lies on the decoy's lines: `mutation.csv` and the tool's CBOM show whether "
+                "it reports the decoy or a call next to it.",
+            ),
+        ]
+    )
     return lines
 
 
@@ -1829,7 +2091,7 @@ def _offedit(scores: list[dict]) -> list[str]:
                 floor,
             ]
         )
-    header = ["language", "tool", "mutants", "with changes", "share", "extra units", "extra sites", "noise floor"]
+    header = ["language", "tool", "mutants", "with changes", "share", "extra identities", "extra sites", "noise floor"]
     lines += md_table(header, table, "ll" + "r" * 6) + [""]
     lines += _check(CAVEAT, "This is a finding about the tools, never folded into recall, precision or F1.")
     lines += _columns(
@@ -1842,10 +2104,10 @@ def _offedit(scores: list[dict]) -> list[str]:
              "under precision instead.", "The original's findings moved by the insertion are not new.",
              "Lost findings are in `mutation.csv` (`lost_units`, `lost_sites`)."),
             ("share", "their share of the judged mutants."),
-            ("extra units", "the median over the mutants with changes, so how much changes when something does.",
-             "Empty without any."),
+            ("extra identities", "the median over the mutants with changes, so how much changes when something does.",
+             "Empty without any.", "The files call an item's identity `unit` (`extra_units`, `lost_units`)."),
             ("extra sites", "the same for located findings.", "A tool without locations has no sites, so it counts "
-             "units only."),
+             "identities only."),
             ("noise floor", "the same tool on unchanged code in a stability experiment (`--baseline`): the share of "
              "repositories whose repeated runs differ at all.",
              "In brackets the mean share of its items that come and go between runs (`flux` in that experiment's "
@@ -1960,10 +2222,7 @@ def _stability(rows: list[dict], repetitions: int | None = None) -> list[str]:
              "the same count)."),
             ("unstable items", "items that appear in some runs but not in most."),
             ("flux", "the mean share of a tool's items on a repository that are not in every run (0.00 = every run "
-             "reports the same items).",
-             f"With `repos changed` it is the noise floor {DETECTION.id} reads its changes off the edit against "
-             "(`report "
-             "--baseline <this experiment>`)."),
+             "reports the same items)."),
             ("repos changed", "the share of its repositories where the runs differ at all."),
         ]
     )  # fmt: skip

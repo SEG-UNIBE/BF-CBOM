@@ -32,6 +32,7 @@ from .rqs import (
     BAR_EXAM_NOTE,
     BAR_EXAM_TABLES,
     DETECTION,
+    DETECTION_TABLES,
     RAQUN,
     RAQUN_TABLES,
     RQS,
@@ -111,7 +112,7 @@ FILES = {
     "items-run{i}.csv": "one row per (repo, tool, item) with whether its family is the CycloneDX registry's and the "
     "tools matching it at each level L0-L4, without locations",
     "registry-run{i}.csv": "the delta to the CycloneDX registry: one row per family added to it (gap kind, "
-    "primitive, items resting on it, repos, tools, reason), per unit no vocabulary names, and per table of the "
+    "primitive, items resting on it, repos, tools, reason), per identity no vocabulary names, and per table of the "
     "identifier layer with its size",
     "levels-run{i}.csv": "share of each tool's items another tool confirms, per level L0-L4",
     "units-run{i}.csv": "per tool: algorithm assets, records, items and how they relate (records per asset, assets "
@@ -147,7 +148,8 @@ FILES = {
     "pair Jaccard, each matcher's seconds",
     "score-run{i}.csv": "per tool, dimension and level: items, confirmation (CI), exclusivity, coverage, rank, "
     "Dawid-Skene",
-    "loo-run{i}.csv": "the order without each tool and its Kendall tau against the full order",
+    "loo-run{i}.csv": "the order without each tool, its Kendall tau against the full order and the largest change "
+    "of a remaining tool's confirmation rate",
     "grouping-run{i}.csv": "the order under the declared grouping of the tools and under each other one that groups "
     "this experiment's tools differently (every tool on its own, the tools of one pattern engine family as one), with "
     "its Kendall tau against the declared one",
@@ -155,7 +157,7 @@ FILES = {
     "of items not in every run), consensus set",
     "mutants.csv": "one row per mutant (mutants.json): the injected call or decoy, its file, lines, host and patch",
     "mutation.csv": "per (mutant, tool): found on the inserted lines / at the call line / file / repo, by group, "
-    "parameters, `false_positive` on a decoy, extra and lost units and sites",
+    "parameters, `false_positive` on a decoy, extra and lost identities and sites",
     "mutation-rates.csv": "per tool, language, style and dimension: detection rate (mean of per-repository rates, CI)",
     "mutation-scores.csv": "per tool, language and style: recall on the injected calls (lines, call line, group), "
     "precision over calls and decoys, F1, CIs over repositories, the changes off the edit (mutants with any, share, "
@@ -187,9 +189,13 @@ def _header(spec: dict) -> list[str]:
     return lines
 
 
-def _reading() -> list[str]:
+def _reading(mutants: bool = False) -> list[str]:
     """The terms every table uses, defined once, so that the summary reads without the code or the READMEs; then how
-    a section is laid out and what the cells mean."""
+    a section is laid out and what the cells mean. `mutants`: the experiment has some, so a variant may be one."""
+    variant = ("the repository as pinned (`original`) or a mutant of it with one injected crypto call or decoy.",
+               "A table reads the original variants unless it says otherwise.")  # fmt: skip
+    if not mutants:
+        variant = ("the repository as pinned (`original`), the one variant of every repository here.",)
     lines = ["### How to read this summary", ""]
     lines += _text("The terms the tables below use, then how every section is laid out.")
     lines += _bullets(
@@ -197,8 +203,7 @@ def _reading() -> list[str]:
             ("Run", "one tool on one repository once.",
              "With several repetitions each pair runs several times, and a table reads run 1 unless it says "
              "otherwise."),
-            ("Variant", "the repository as pinned (`original`) or a mutant of it with one injected crypto call or "
-             f"decoy ({DETECTION.id}).", "A table reads the original variants unless it says otherwise."),
+            ("Variant", *variant),
             ("Asset", "one component of a tool's CBOM, as the tool wrote it."),
             ("Record", "one place an asset lists, so an asset listed at three places gives three records.",
              "How a tool packages its findings decides these counts: one component per algorithm with all its places, "
@@ -408,7 +413,31 @@ def _source_share(repo: dict) -> float | None:
     return _int(source) / checkout if checkout and source not in (None, "") else None
 
 
-def _repositories(spec: dict) -> list[str]:
+DRAW_PASSED_OVER = {  # a corpus file's `stats`: why the draw passed a candidate over
+    "no_crypto": "without cryptography in the pre-filter",
+    "no_libraries": "that do not declare the snippets' libraries",
+    "excluded": "excluded by name",
+    "unresolved": "without a commit at the draw's moment",
+    "clone_failed": "that could not be cloned",
+}
+
+
+def _draw(spec: dict, sampled: int) -> list[str]:
+    """How the corpus file was drawn (the record's `corpus_draw`): the candidates the draw went through, which are
+    the repositories it sampled and those it passed over, by reason."""
+    stats = (spec.get("corpus_draw") or {}).get("stats")
+    if not isinstance(stats, dict):
+        return []
+    passed = {k: _int(stats.get(k)) for k in DRAW_PASSED_OVER if _int(stats.get(k))}
+    why = ", ".join(f"{_n(n)} {DRAW_PASSED_OVER[k]}" for k, n in sorted(passed.items(), key=lambda kv: -kv[1]))
+    return _text(
+        f"The draw of the corpus file went through {_n(sampled + sum(passed.values()))} candidates and sampled "
+        f"{_n(sampled)} of them.",
+        f"It passed over {_n(sum(passed.values()))}: {why}." if passed else "",
+    )
+
+
+def _repositories(spec: dict, mutants: bool = False) -> list[str]:
     """The repositories the record names, each at its pinned commit: flat with their sizes when the runner counted
     them into the record (`files`, `source_files`, `checkout_bytes`, `source_bytes`), flat with GitHub's size when
     only the corpus builder recorded one (`size_kb`), else folded into one column per language so a corpus of
@@ -427,8 +456,9 @@ def _repositories(spec: dict) -> list[str]:
     lines += _text(
         f"The {_n(len(repos))} repositories the stored runs cover, each at its pinned commit, counted by language and "
         "stratum.",
-        "Mutants are variants of these repositories and are not listed.",
+        *(("Mutants are variants of these repositories and are not listed.",) if mutants else ()),
     )
+    lines += _draw(spec, len(repos))
     lines += _size_strata(repos)
     caption = f"{LIST} Repositories ({_n(len(repos))})"
     links = (
@@ -466,8 +496,8 @@ def _repositories(spec: dict) -> list[str]:
             [_repo_cell(r), r.get("language") or "", fixed(_int(r["size_kb"]) / 1024, 1) if r.get("size_kb") else ""]
             for r in repos
         ]
-        body = _text(links, "`size MB` is GitHub's size of the repository, as the corpus builder recorded it.")
-        return lines + _details(caption, body + md_table(["repository", "language", "size MB"], table, "llr"))
+        body = _text(links, "`size MiB` is GitHub's size of the repository, as the corpus builder recorded it.")
+        return lines + _details(caption, body + md_table(["repository", "language", "size MiB"], table, "llr"))
     by_language: dict[str, list[str]] = defaultdict(list)
     for r in repos:
         by_language[r.get("language") or "unknown"].append(_repo_cell(r))
@@ -480,7 +510,7 @@ def _repositories(spec: dict) -> list[str]:
 def _size_strata(repos: list[dict]) -> list[str]:
     """Repositories counted by language (rows) and stratum (columns): the count of the language first, then the corpus
     builder's default size bins (`CorpusParams.size_bins_kb`, `make corpus --size-bins`, GitHub's repository size in
-    KB), then its default star bins (`CorpusParams.star_bins`, `--star-bins`), each with a column below the first bin's
+    KiB), then its default star bins (`CorpusParams.star_bins`, `--star-bins`), each with a column below the first bin's
     floor for the micro projects and other small repositories and an `unknown` column where a value is missing. The
     size is GitHub's `size_kb` when every repository has one (a corpus-built spec), else the checkout at the pinned
     commit (`checkout_bytes`), and the text says which; the stars are the corpus builder's `stars`, absent from a
@@ -503,9 +533,6 @@ def _size_strata(repos: list[dict]) -> list[str]:
     if not any(z is not None or s is not None for _, z, s in sized):
         return []
 
-    def mb(v: int) -> str:
-        return f"{v / 1000:g}"
-
     def strata(bins: list, label, values: list[float | None]) -> tuple[list[str], list[int]]:
         """The labels of the floor column, the bins and `unknown` (when a value is missing), and each value's
         column."""
@@ -519,8 +546,8 @@ def _size_strata(repos: list[dict]) -> list[str]:
 
     def size_label(lo, hi) -> str:
         if lo is None:
-            return f"< {mb(hi)} MB" if hi else "size unknown"
-        return f"{mb(lo)}-{mb(hi)} MB" if hi else f">= {mb(lo)} MB"
+            return f"< {hi} KiB" if hi else "size unknown"
+        return f"{lo}-{hi} KiB" if hi else f">= {lo} KiB"
 
     def star_label(lo, hi) -> str:
         if lo is None:
@@ -577,7 +604,7 @@ def _size_strata(repos: list[dict]) -> list[str]:
             ("language", "one row per language, `all` the sum."),
             ("all", "the repositories of the language."),
             (f"{size_labels[0]} … {size_labels[len(size_bins)]}",
-             f"the corpus builder's default size strata (`make corpus`, `--size-bins {size_arg}` in KB), with a "
+             f"the corpus builder's default size strata (`make corpus`, `--size-bins {size_arg}` in KiB), with a "
              "column below the sampling floor for the micro projects and other small repositories.",
              f"The size is {measure}"),
             *([("size unknown", "repositories without a recorded size.")] if "size unknown" in size_labels else []),
@@ -725,7 +752,11 @@ def _runs(rows: list[dict]) -> list[str]:
     workarounds = sorted((r for r in rows if r.get("workaround")), key=_by_tool)
     warned = sorted((r for r in rows if r.get("tool_warning")), key=_by_tool)
     if failed:
-        lines += _check(FAIL, f"{_n(len(failed))} run{'' if len(failed) == 1 else 's'} without a result.")
+        ran = {r["repo"] for r in rows if r["status"] != "unsupported"}
+        clean = ran - {r["repo"] for r in failed}
+        lines += _check(FAIL, f"{_n(len(failed))} run{'' if len(failed) == 1 else 's'} without a result.",
+                        f"{_n(len(clean))} of the {_n(len(ran))} repositories have a result from every run on "
+                        "them.")  # fmt: skip
     else:
         lines += _check(OK, "Every run that ran has a result.")
     if workarounds:
@@ -1208,7 +1239,7 @@ def _files(info: dict, run: int, *, llm: bool = False) -> list[str]:
     lines += _text("The files in this folder behind the tables above, with their row counts, by the question they "
                    "answer.")  # fmt: skip
     groups = [(BAR_EXAM, BAR_EXAM_TABLES), *((f"{rq.id} {rq.title}", rq.tables) for rq in RQS),
-              (STABILITY, ("stability.csv",)), (RAQUN, RAQUN_TABLES)]  # fmt: skip
+              (STABILITY, ("stability.csv",)), (DETECTION, DETECTION_TABLES), (RAQUN, RAQUN_TABLES)]  # fmt: skip
     listed: set[str] = set()
     for title, patterns in groups:
         names = [p.format(i=run) for p in patterns if p.format(i=run) in counts]
@@ -1257,12 +1288,13 @@ def render(analysis_dir: Path, *, run: int = 1) -> str:
     runs = rows("runs.csv")
     llm = llm_ran(runs)  # an experiment without an LLM worker reads nothing of them
     lines = ["## Preamble", "", "The terms the tables use, the questions they answer, and every stored run.", ""]
-    lines += _reading() + _questions()
+    mutants = rows("mutants.csv")  # an experiment without mutants reads nothing of them
+    lines += _reading(bool(mutants)) + _questions()
     lines += _runs(runs)
     lines += _memory_limits(runs, rows("runtime.csv"))
     lines += _tools(rows("tools.csv"))
     lines += _versions(runs, rows("tools.csv"))
-    lines += _repositories(spec or {})
+    lines += _repositories(spec or {}, bool(mutants))
     lines += _negatives(runs, run)
     lines += _micro(rows("micro-run{i}.csv"), rows("micro-items-run{i}.csv"), (spec or {}).get("tool_languages"))
     lines += _content(
@@ -1292,9 +1324,9 @@ def render(analysis_dir: Path, *, run: int = 1) -> str:
         ran={r["tool"] for r in runs if r.get("status") != "unsupported"},
         llm=llm,
     )
-    lines += _mutation(rows("mutants.csv"), rows("mutation.csv"), rows("mutation-rates.csv"),
-                       rows("mutation-scores.csv"), rows("bridge-run{i}.csv"))  # fmt: skip
     lines += _stability(rows("stability.csv"), (spec or {}).get("repetitions"))
+    lines += _mutation(mutants, rows("mutation.csv"), rows("mutation-rates.csv"), rows("mutation-scores.csv"),
+                       rows("bridge-run{i}.csv"))  # fmt: skip
     lines += _llm(runs, rows("score-run{i}.csv"))
     lines += _raqun(
         rows("matchlevels-run{i}.csv"), rows("matchlevels-raqun-run{i}.csv"), rows("matchers-raqun-run{i}.csv")

@@ -7,7 +7,7 @@ How to run BF-CBOM's batch experiments and what they produce.
   the host.
 - Every command that runs or builds an experiment runs inside the `runner` container through `make`, never through
   plain `docker compose`. An exported copy can also be analyzed on the host (`uv run bf-cbom analysis ...`, below).
-- *The VM* is the host of the paper's runs, with 64 CPUs and 121.5 GiB of RAM.
+- *The VM* is the host of the paper's runs, with 64 CPUs and 128 GiB of RAM, of which the system reports 121.5 GiB.
 
 ```
 experiments/
@@ -30,7 +30,6 @@ experiments/
   - [Reproducing the paper](#reproducing-the-paper)
 - [Spec format](#spec-format)
   - [Rerunning a spec](#rerunning-a-spec)
-  - [Mutants](#mutants-mutation)
   - [Corpus sampling](#corpus-sampling)
   - [The record](#the-record-which-repos-an-experiment-used)
   - [What an experiment folder holds](#what-an-experiment-folder-holds)
@@ -44,6 +43,7 @@ experiments/
   - [Table reference](#table-reference)
   - [Joining the tables](#joining-the-tables)
   - [Export](#export)
+- [Mutation runs](#mutation-runs)
 
 ## Commands
 
@@ -61,7 +61,6 @@ experiments/
 | `make experiment-delete NAME=bar-micro` | removes one from the volume (asks first; `ARGS=--yes` skips the question) |
 | `make experiment-export NAME=bar-micro` | writes `experiments/results/bar-micro.zip` (runs the analysis report first; when the report fails, no ZIP is written and the command fails) |
 | `make experiment-export-all` | exports every complete experiment (no run missing), one ZIP each, overwriting; fails at the end when a report failed |
-| `make experiment-verify-mutants NAME=mutation-main` | makes the mutants of `mutants.json` again from the mirror and compares them with the recorded ones |
 
 ### Corpus
 
@@ -77,9 +76,6 @@ make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as
 
 # drop the repos a tool timed out on
 make corpus-prune ARGS="--in /data/results/corpus/corpus.yaml --from stability-pilot"
-
-# mutation-main's corpus: the 30 smallest clean repos per language, pinned
-make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"
 
 # copy the corpus YAMLs (sample and frame) to experiments/results/
 make corpus-export
@@ -104,7 +100,7 @@ The name says the kind of spec, then what it runs on.
 | `bar-` | the bar exam on ground truth |
 | `stability-` | repeated runs |
 | `corpus-` | real repositories as they are |
-| `mutation-` | real repositories with their mutants |
+| `mutation-` | real repositories with their mutants ([Mutation runs](#mutation-runs)) |
 
 ### The specs
 
@@ -116,63 +112,47 @@ The name says the kind of spec, then what it runs on.
 | `corpus-pilot-medium.yaml` | the 10 eligible tools (cdxgen in Go only), once | 60 manually selected projects, 20 each in Java, Python and Go (`experiments/corpus/pilot-2026-10-22.yaml`) | second pilot, pinned to default-branch HEADs on 2026-10-22; 600 tool/repository pairs |
 | `corpus-icpc.yaml` | the 10 eligible tools (cdxgen in Go only) | 23 projects of the ICPC 2026 paper (`experiments/corpus/icpc-2026.yaml`, HEAD of 2026-10-18) | a pilot set: no tool or spec was tuned on these repos, but their review prompted a few vocabulary entries; six are marked `expect_crypto: low` (negative cases) |
 | `corpus-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | the stratified GitHub sample of 2026-10-30 (`experiments/corpus/corpus-pc6.yaml`): 54 repos each in Java, Python and Go, 6 per cell | the paper's corpus run (Content, Normalization, Agreement); 1620 tool/repository pairs, 1134 supported scans |
-| `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants and 3 decoys each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
-| `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos of corpus-main with the smallest checkout where every supported tool ran ok, at its pinned commits (`make corpus-smallest` after corpus-main) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
-| `mutation-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), once | 9 pinned pilot-medium repos, 3 per language | mutation pilot: every catalog snippet once per repo (15 calls, 5 per style) and 15 decoys; 2790 results, 1953 of them supported scans |
 
 Notes on the table:
 
 - The LLM workers (`chatgpt`, `claude`, `deepseek`) are integrated but run in no experiment of this folder.
 - Every tool votes. The micro check reports the bar exam's verdicts but does not edit `common/tools.yaml` or the
   specs.
+- The specs of the mutation runs (`mutation-*.yaml` and `corpus-pyca.yaml`) are listed under
+  [Mutation runs](#the-specs-of-the-mutation-runs).
 - Job totals include tool/repository pairs recorded as `unsupported` without scanning.
 - `stability-pilot` includes four pilot repositories outside the paper languages (TypeScript, JavaScript and C).
 
-### From the corpus run to the mutation run
-
-The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.yaml`). The mutation run,
-`mutation-main.yaml`, takes its corpus from corpus-main's record:
-
-1. After corpus-main, run
-   `make corpus-smallest ARGS="--from corpus-main --out /data/results/corpus/mutation-main.yaml"`.
-2. It writes, per language, the 30 repositories with the smallest checkout among those where every supported tool's
-   run on the original was ok. The checkout is all files at the pinned commit, which every tool scans, so it is
-   what the run costs.
-3. The file holds their commits, the excluded repositories and the projected length of the mutation run, over every
-   repository and over the selection (31 runs per repository, one container per tool).
-4. A language with fewer than 30 clean repositories keeps all of them, with a warning and its count under `short`
-   in the file.
-5. `make corpus-export` copies the file to `experiments/results/`, and it is committed as
-   `experiments/corpus/mutation-main.yaml`.
-
 ### Reproducing the paper
 
-The paper's three experiments and `stability-pilot`, which backs its statement on repeated scans, in this order, from
-the release the paper names, on a host like the VM (the tools' memory caps alone sum to 94 GiB, see
+The paper's two experiments and `stability-pilot`, which backs the paper's statement on repeated scans, in this order,
+from the release the paper names, on a host like the VM (the tools' memory caps alone sum to 94 GiB, see
 [Parallelism and memory](#parallelism-and-memory)):
 
 ```sh
 make up-prod NO_BOARD=1
 make experiment EXP=experiments/bar-micro.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"        # ~1 min
-make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7 h
-make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10 h
-make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~40 min
-make experiment-export-all BF_CBOM_JOBS=32 RUNNER_MEMORY=96g   # ~50 min, 4 GB unzipped
-make experiment-verify-mutants NAME=mutation-main
+make experiment EXP=experiments/corpus-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~7.5 h
+make experiment EXP=experiments/stability-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"  # ~35 min
+make experiment-export NAME=bar-micro
+make experiment-export NAME=corpus-main BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
+make experiment-export NAME=stability-pilot BF_CBOM_JOBS=32 RUNNER_MEMORY=96g   # 2 GB unzipped, all three
 ```
 
-- mutation-main scans the committed selection `experiments/corpus/mutation-main.yaml` (below); a rerun keeps it
-  rather than selecting again from the new corpus-main.
 - The paper's tables and key numbers are `<exp>/_ANALYSIS/latex/` in each ZIP, its other numbers come from the
   CSV tables next to `_SUMMARY.md`.
 - What the paper's runs showed, to compare with: [`docs/findings.md`](../docs/findings.md). Every scan has one hour, so
   on a slower host more of the long scans time out.
+- The exports of these three runs are published as a dataset:
+  [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934). Unzipped into `experiments/results/`, they can be
+  analyzed again ([Analyzing a copied export on the host](#analyzing-a-copied-export-on-the-host)).
 
 ### After a change to one worker
 
-- `make experiment EXP=experiments/mutation-smoke.yaml ARGS="--rerun <tool>"` redoes its runs on three small repos
-  and their mutants, one repo per paper language.
-- The same on `bar-micro.yaml` redoes its micro check (3 jobs).
+- `make experiment EXP=experiments/bar-micro.yaml ARGS="--rerun <tool>"` redoes its micro check (3 jobs).
+- The same on `mutation-smoke.yaml` redoes its runs on three small repos and their mutants, one repo per paper
+  language ([Mutation runs](#mutation-runs)).
+
 
 ### Second pilot
 
@@ -188,45 +168,6 @@ make experiment-export NAME=corpus-pilot-medium   # generates the report and exp
 - It is a manual selection, separate from the stratified corpus built by `make corpus`.
 - Rerunning the command resumes this experiment at the pinned commits.
 
-### Mutation pilot
-
-`mutation-pilot.yaml` runs on nine repositories of corpus-pilot-medium, three per language. It is a purposive
-development cohort, not a sample: it validates the harness, and Detection's numbers come from mutation-main.
-
-- **Why three per language.** Three is the floor for a bootstrap interval over repositories (`analysis/score.py`
-  `MIN_REPOS`, which `mutation-scores.csv` and the bridge use), so every per-language recall, precision and F1 of the
-  pilot comes with an interval.
-- **How they were selected**, by hand: clean scans (every supported tool ok, no OOM kill at the pinned commits),
-  several tools reporting algorithms at first-party locations, algorithm diversity, low runtime, and a context
-  different from the other two repositories of the language.
-
-| Repository | Language | Context |
-|---|---|---|
-| `mwiede/jsch` | Java | SSH library |
-| `beemdevelopment/Aegis` | Java | authenticator app |
-| `ESAPI/esapi-java-legacy` | Java | web-security API |
-| `Yubico/yubikey-manager` | Python | hardware-key management |
-| `ssh-mitm/ssh-mitm` | Python | SSH interception |
-| `cowrie/cowrie` | Python | honeypot |
-| `pion/dtls` | Go | transport cryptography |
-| `go-webauthn/webauthn` | Go | WebAuthn |
-| `gopasspw/gopass` | Go | password manager |
-
-- `per_repo: 15` injects every catalog snippet once per repository. The generator takes the least-used snippet per
-  style, so 15 calls are 5 per style.
-- `decoys: equal` injects as many decoys.
-- With three repositories per language every snippet of a language is injected three times, each time in one
-  style drawn per repository, so a (snippet, style) cell holds 0 to 3 mutants.
-- With the 10 eligible tools that is 9 x 31 variants x 10 tools = 2790 results, 1953 of them supported scans (Java
-  6, Python 7, Go 8 tools).
-- `mutation-smoke` runs first.
-
-```sh
-make experiment EXP=experiments/mutation-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0
-make experiment-status NAME=mutation-pilot
-make experiment-export NAME=mutation-pilot
-```
-
 ## Spec format
 
 Each spec is one `experiments/<name>.yaml`. An example with every field:
@@ -234,6 +175,7 @@ Each spec is one `experiments/<name>.yaml`. An example with every field:
 ```yaml
 name: corpus-example       # [A-Za-z0-9._-]
 description: what the experiment is for   # one line, shown by `make experiment-list` and in the summary
+latex_prefix: Example      # optional: the prefix of its LaTeX value macros (letters only; default: from the name)
 tools: [cbomkit, cdxgen, cryptobomforge, cryptoscan]
 repetitions: 3             # run_index 1..n per (repo, variant, tool)
 tool_languages:            # optional: narrow a tool to these languages in this experiment, by hand (e.g. after
@@ -250,7 +192,7 @@ repos:                     # and/or explicit repos
   - full_name: bfcbom/micro-java
     path: corpus/micro/java   # a plain directory (relative to this file) published to gitserver as a
     language: Java               # deterministic fixture commit; no git_url/commit (see experiments/corpus/README.md)
-mutation:                  # optional: every repo also gets mutants as variants (Detection, below)
+mutation:                  # optional: every repo also gets mutants as variants (see Mutation runs)
   per_repo: 10             # mutants per repo (fewer when not enough (snippet, style) pairs fit a host)
   styles: [direct, wrapper, indirect]
   snippets: all            # or a list of catalog ids (mutation/catalog/<language>.yaml)
@@ -282,25 +224,6 @@ Results are never kept for their own sake. The spec pins every repo's commit (th
 builder pin them; a spec without a commit gets the branch head of the day) and the mutants are deterministic, so a
 rerun scans the same snapshots and repeats the results.
 
-### Mutants (`mutation:`)
-
-For every repo of a spec with a `mutation:` block the runner makes `per_repo` mutants with an injected call before anything is
-enqueued (`mutation/mutants.py`).
-
-- **What a mutant is.** One catalog snippet (`mutation/catalog/{java,python,go}.yaml`, by the repo's `language`) in
-  one style, inserted into a first-party method or function that has a caller (or a `main`). It is committed on the
-  pinned commit as the branch `bfcbom/ins-<snippet>-<style>-<hash>` of the base mirror and scanned like any variant.
-- **Where a snippet goes.** Only where its library is already declared: pyca `cryptography` for Python's asymmetric
-  and AES snippets, Go 1.24 or `golang.org/x/crypto` for Go's PBKDF2. Dependency files are never edited.
-- **Pinned like the commits.** `mutants.json` pins the mutants like `_experiment.yaml` pins the commits. A resumed
-  run keeps them (a changed `mutation:` block is ignored with a note) and rebuilds missing branches with the same
-  SHA from the recorded inserts. `--overwrite-old` makes them again, the same ones, and
-  `make experiment-verify-mutants NAME=<exp>` checks that without touching the experiment.
-- **What is recorded per mutant.** The snippet, style, catalog version, file, host (name, line, number of callers
-  by name), the line naming the algorithm (`call_line`), the related lines, the inserted spans, the line shifts, the
-  inserts, the expected record and the patch.
-- **Repos without mutants.** A repo without a catalog language or a host gets none, with a note.
-
 ### Corpus sampling
 
 `make corpus` (`common/corpus.py`) builds the main corpus as a stratified sample of GitHub.
@@ -308,10 +231,10 @@ enqueued (`mutation/mutants.py`).
 **The design**
 
 - For each paper language the cells are star bin x size bin.
-- Defaults: `--star-bins 50-300,300-2000,2000-` and `--size-bins 300-3000,3000-30000,30000-`, in KB of GitHub's
-  packed `size`, bins `[lo, hi)`.
-- The open last size bin ends at the repo size cap: 1536 MB (`CORPUS_MAX_REPO_SIZE_MB`), a quarter of the git
-  server's 6 GB when the paper's corpus was built, so that a full clone through it always fit.
+- Defaults: `--star-bins 50-300,300-2000,2000-` and `--size-bins 300-3000,3000-30000,30000-`, in the unit of
+  GitHub's packed `size`, read as KiB, bins `[lo, hi)`.
+- The open last size bin ends at the repo size cap: 1536 MiB, so 1.5 GiB (`CORPUS_MAX_REPO_SIZE_MB`), a quarter of
+  the git server's 6 GiB when the paper's corpus was built, so that a full clone through it always fit.
 - Every cell gets the same quota, `--per-cell`. The default 2 gives 3 x 3 cells x 2 = 18 repos per language, 54 in
   all; `--per-cell 3` gives 27 and 81.
 - Equal allocation per cell is deliberate: the sample covers the design space evenly for a comparison of tools
@@ -338,7 +261,7 @@ There is no topic targeting: the crypto-use pre-filter is the one content criter
 
 | Entry | Content |
 |---|---|
-| `params` | the frame's parameters: search date, bins, quota |
+| `params` | the frame's parameters: search date, bins, quota; `only` and `snippet_libraries` when the draw used them |
 | `cells` | every cell with its `population` and how many were enumerated, tried and sampled |
 | each sampled repo | its `stratum` and two covariates that are recorded but never selected on: `crypto_apis` and `topics` |
 | `crypto_apis` | the API families the pre-filter matched: JCA, BouncyCastle, JSSE; pyca, hashlib, ssl, pycryptodome, nacl, pyOpenSSL, other; Go stdlib, x/crypto |
@@ -396,6 +319,9 @@ One file answers which repos an experiment used: its record, `_experiment.yaml`.
 - **The sizes.** `files` and `source_files` (the latter of the repository's language), `checkout_bytes` and
   `source_bytes` (the blobs without history). They are counted from the mirror, so an export carries the size the
   run-time table scales by and the summary's "Repositories" table lists.
+- **The draw.** For a corpus file that `make corpus` drew, `corpus_draw` holds the file's `generated_at`, `params` and
+  `stats`, so the summary's "Repositories" section and the key numbers state how many candidates the draw went
+  through.
 - **When it is written.** `experiment run` writes it once the snapshots resolve. A resumed run (without
   `--overwrite-old`) keeps its commits for every repo the spec still names, so it never moves to a newer upstream
   commit halfway. A repo the spec dropped leaves the record, and `mutants.json` holds the mutants of exactly the
@@ -588,8 +514,7 @@ This section lists the commands, the files they write and their columns.
 - It uses only runs with status `ok` (failed, timed-out and `unsupported` runs are skipped) and, by default, only
   algorithm assets and repetition 1.
 - Every agreement analysis (Content to Agreement: conformance, ladder, matcher, scores; stability, micro) reads the
-  `original` variants only. Mutants are normalized too and feed the Detection tables alone, so a mutated repository
-  is never counted once per mutant.
+  `original` variants only. An experiment without mutants has no other variant ([Mutation runs](#mutation-runs)).
 
 ### Analysis commands
 
@@ -632,18 +557,38 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 **The paper's tables, `_ANALYSIS/latex/tab_*.tex`**
 
 - File names: `candidate_tools`, `decoy_types` and `bar_exam_results` under the paper's own file names, then
-  `design_corpus` and the questions by their titles (`content_`, `normalization_`, `agreement_` and `detection_`),
-  so a renumbering renames no file.
+  `design_corpus` and the questions by their titles (`content_`, `normalization_` and `agreement_`), so a renumbering
+  renames no file.
 - They are written from the same files and the registry.
+- `tab_candidate_tools.tex` marks a language a tool declares with a check. The check is a filled one (the paper's
+  `\yesin`) where the tool takes part in the corpus experiment in that language, read from the record of
+  `corpus-main` next to the experiment (`_experiment.yaml`: `tools`, `tool_languages`). Without that record every
+  check is the plain one, and the file's first line names the files it was written from.
 - Each file is the content of a table only (booktabs rules, bold column titles, the paper's tool badges, sized to the
   text width of its single-column format). The `table` environment, its caption and its label are the paper's.
+- A column's content decides its alignment, the same in every table: text flush left, counts and other numbers of
+  differing length flush right, and cells of one length (a share, a rate with its interval, a mark) centered. The
+  columns stand at the default separation. A table that is wider than the text under full words says so in its
+  second line, for the paper to scale it.
+- `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,
+  each cell `\corpusrepo{owner}{name}{commit}`: the paper sets them in a `longtable` and defines the macro as the
+  name linked to the repository at its pinned commit.
+- Three charts are written next to the tables, each a TikZ picture of exactly the text width, to be input unscaled
+  inside the paper's figure environment: `fig_normalization_ladder.tex` (the agreement ladder, the numbers of
+  `tab_agreement_ladder.tex`), `fig_agreement_support.tex` (the algorithms by the number of tools that report
+  them, one segment per number of tools on a scale of colors that gets darker with the number) and
+  `fig_agreement_details.tex` (the share of the algorithms on which the tools agree per parameter, without the
+  call site). The axes of the last two start and end at the same place, so the paper can set one above the other,
+  and the bars of all three have one height.
 - `python -m analysis.latex <exp>/_ANALYSIS/` rebuilds them.
 
 **The key numbers as macros, `val_<experiment>.tex`**
 
 Written next to the tables: the paper's key numbers as LaTeX macros, named by the first part of the experiment's
-name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). The file name has underscores for the hyphens
-(`val_corpus_main.tex`), and every macro ends in `\xspace`, so the paper loads `xspace` besides `siunitx`.
+name (`\BarPassed`, `\CorpusScans`). Two experiments whose names start alike would define the
+same macros, so the spec of one names its prefix: `corpus-pyca.yaml` has `latex_prefix: HostSample`
+(`\HostSampleScans`). The file name has underscores for the hyphens (`val_corpus_main.tex`), and every macro ends in
+`\xspace`, so the paper loads `xspace` besides `siunitx`.
 
 | Macro | Prints | Use |
 |---|---|---|
@@ -653,15 +598,8 @@ name (`\BarPassed`, `\CorpusScans`, `\MutationMutants`). The file name has under
 | `\BarPassedWordCap` | the same with a capital (Eleven) | at the start of a sentence |
 
 - One macro per line, each number a block under a comment naming the table it was read from.
-- Few on purpose: the design's counts, the bar exam, the items, the documents, the two ends of the ladder, the
-  distinct items and how many tools share them, the mutants and the range of F1.
-
-**A noise floor from another experiment, `--baseline`**
-
-`report --baseline <experiment>` reads another, already reported experiment's `stability.csv` (repeated runs on
-unchanged code) and joins each tool's noise floor into `mutation-scores.csv` (`baseline_flux`, `baseline_changed`),
-so Detection's "Changes off the edit" table can be read against it. A baseline without that file is a clear error
-before anything runs.
+- Few on purpose: the candidates of a drawn corpus, the design's counts, the bar exam, the items, the documents, the
+  two ends of the ladder, the distinct items and how many tools share them.
 
 ### `normalize`
 
@@ -772,14 +710,14 @@ matcher's groups so that a group is never counted twice.
 | Measure | Meaning |
 |---|---|
 | confirmation rate | the share of the tool's items another tool reports too: the same algorithm per repository, the same parameter value, a shared call site |
-| `rate` | the point estimate: the mean of the per-repository rates, with a bootstrap CI of that mean over repositories (`--samples`, default 200) |
+| `rate` | the point estimate: the mean of the per-repository rates, with a bootstrap CI of that mean over repositories (`--samples`, default 1000) |
 | `rate_pooled` | the share over all items |
-| exclusivity | the share no other tool reports at all |
+| exclusivity | the share no other tool reports at all: `exclusivity` is the mean of the per-repository shares, `exclusivity_pooled` the share over all items |
 | rank | only for tools with items in at least 3 repositories and 10 items in total; others show their rate without a rank or CI |
 | Dawid-Skene | on the algorithm dimension, a weighted support: an EM without labels estimates every tool's sensitivity and specificity, and a tool's support is the mean posterior of its items |
 
-- **Leave one out.** `loo-run<i>.csv` recomputes the ranking without each tool, with Kendall's tau against the full
-  ranking.
+- **Leave one out.** `loo-run<i>.csv` recomputes the rates and the ranking without each tool, with Kendall's tau
+  against the full ranking and the largest change of a remaining tool's confirmation rate.
 - **Merged tools.** `grouping-run<i>.csv` ranks the tools under the declared grouping and again under each other
   one that groups the tools that ran differently: every tool on its own (`per-tool`), the LLM workers as one
   (`llm-merged`), the tools of one pattern engine family as one (`engine-merged`). A grouping that changes nothing
@@ -988,7 +926,7 @@ The commands write to the experiment's folder on the volume. `run1` is repetitio
 ├── micro-items-run1.csv         # tables: one row per (micro project, tool, expected item)
 ├── micro-run1.json              # micro (the standalone command): per (project, tool), status, verdict, recalls, precision, F1, hits, misses, false sites and decoys
 │
-├── mutants.csv                  # report, only with a mutation: block: one row per mutant
+├── mutants.csv                  # report, only with mutants (Mutation runs): one row per mutant
 ├── mutation.csv                 # report: one row per (mutant, tool)
 ├── mutation-rates.csv           # report: detection rates per tool, language, style and dimension
 ├── mutation-scores.csv          # report: recall, precision and F1 per tool, language and style
@@ -1016,7 +954,7 @@ file.
 | `units-run<i>.csv` | per tool, from the records | tool |
 | `units-repo-run<i>.csv` | per tool, from the records | (tool, repository) |
 | `sources-run<i>.csv` | per tool, from the records | (tool, dimension, kind of source) |
-| `registry-run<i>.csv` | per tool, from the records | addition of `algorithms.yaml`, unit under no family, table of the identifier layer |
+| `registry-run<i>.csv` | per tool, from the records | addition of `algorithms.yaml`, identity under no family, table of the identifier layer |
 | `conformance-run<i>.csv` | per tool, from the records | (tool, scope, issue kind) |
 | `schema-run<i>.csv` | Content, see [`schema`](#schema) | CBOM |
 | `meaningful-run<i>.csv` | Content, see [`schema`](#schema) | (tool, asset type, dimension) |
@@ -1035,11 +973,6 @@ file.
 | `stability.csv` | scores, only with repeated runs | (tool, snapshot, variant) with >= 2 runs |
 | `micro-run<i>.csv` | ground truth | micro project and tool of the spec, also unsupported and failed runs |
 | `micro-items-run<i>.csv` | ground truth | (micro project, tool, expected item) of every scored run |
-| `mutants.csv` | Detection | mutant (`mutants.json`) |
-| `mutation.csv` | Detection | (mutant, tool) |
-| `mutation-rates.csv` | Detection | (tool, language, style or `all`, dimension) |
-| `mutation-scores.csv` | Detection | (tool, language, style or `all`) |
-| `bridge-run<i>.csv` | Detection against Agreement | per language its (language, tool) cells and a `tool=all` row, then every cell again under `language=all` and the pooled row (filter `tool != 'all'` and drop duplicates for the cells) |
 
 The tables of run i (`-run<i>`) read the original variants of that repetition, unless noted.
 
@@ -1206,7 +1139,7 @@ The delta to the CycloneDX registry (Normalization). Three kinds of rows:
 
 - **`kind: addition`:** one per addition of `algorithms.yaml`: name, `gap` (missing-family, scheme-less,
   generic-marker, non-crypto), primitive, `count` (items resting on it), repos, tools, the reason.
-- **`kind: unknown`:** one per unit under no family.
+- **`kind: unknown`:** one per identity under no family.
 - **`kind: layer`:** one per table of the identifier layer, with its size.
 
 </details>
@@ -1232,6 +1165,9 @@ The delta to the CycloneDX registry (Normalization). Three kinds of rows:
 - **voter_group:** the tool it counts as. Tools that share their detection logic count as one (`voter_group` in
   `common/tools.yaml`), and every other tool is its own. Every column named after it counts tools that way.
 - **confirmed_strict:** confirmed without the attached generic reports.
+- **confirmed_2, confirmed_3, confirmed_half:** the items under a stricter threshold (algorithm dimension only):
+  reported in one group by at least two and by at least three other tools, and by at least half of the tools with a
+  CBOM for the repository, the tool itself included.
 - **multi_unit_clusters:** clusters whose members span several L4 identities.
 - Tool `all` pools every tool.
 - `dimension` is `algorithm` or a parameter: key_size, mode, padding and curve exist from L2 on, digest from L3 on.
@@ -1325,13 +1261,17 @@ records at one call site.
 - **repos:** those with items.
 - **rate:** the mean of the per-repository confirmation rates. rate_pooled.
 - **ci_low, ci_high:** bootstrap of the mean over repositories; only with enough support.
-- exclusive, exclusivity.
+- exclusive.
+- **exclusivity:** the mean of the per-repository exclusive shares. exclusivity_pooled.
 - **majority_items, majority_covered, coverage:** of the repository's majority items (those at least half of the
   tools that ran there report), the share the tool reports, mean over repositories: a recall proxy.
 - **rank:** only with items in ≥ 3 repos and ≥ 10 items.
 - **ds_support, ds_sensitivity, ds_specificity:** algorithm dimension only.
 
-`loo-run<i>.csv`: dimension, level, left_out, kendall_tau, ranking.
+`loo-run<i>.csv`: dimension, level, left_out, kendall_tau, rate_change, rate_change_tool, ranking.
+
+- **rate_change, rate_change_tool:** the largest change of a remaining tool's confirmation rate (the mean of its
+  per-repository rates) without the left-out tool, with its sign, and that tool.
 
 `grouping-run<i>.csv`: how far the ranking depends on which tools count as one (the evidence for the declared
 grouping is in `analysis/README.md`).
@@ -1341,6 +1281,8 @@ grouping is in `analysis/README.md`).
   and `engine-merged` (the tools of one pattern engine family as one) that groups the tools that ran differently
   from `declared`. A grouping that changes nothing for the experiment is not written.
 - **kendall_tau:** against `declared`.
+- **rate_change, rate_change_tool:** the largest change of a tool's confirmation rate against `declared`, with its
+  sign, and that tool.
 
 </details>
 
@@ -1351,8 +1293,7 @@ Written only when a tool ran more than once on a snapshot, so an experiment with
 
 - repo, snapshot, variant, tool, level, runs, records_mean, records_cv, items_mean, jaccard_mean, jaccard_min,
   consensus, unstable.
-- **flux:** the share of the tool's items on that snapshot not in every run: the noise floor of Detection's changes
-  off the edit.
+- **flux:** the share of the tool's items on that snapshot not in every run.
 
 </details>
 
@@ -1379,82 +1320,6 @@ Written only when a tool ran more than once on a snapshot, so an experiment with
 - project, language, tool, run, item, families.
 - **insertion_style:** `direct`, `indirect`.
 - callsite_strict, callsite_lenient, repo.
-
-</details>
-
-#### Detection
-
-<details>
-<summary><code>mutants.csv</code></summary>
-
-- repo, snapshot, commit, language, variant_commit, snippet, style, catalog_version, family, expected, also, file.
-- **variant:** the mutant id.
-- **kind:** `call` or `decoy`.
-- **unit:** the expected L4 identity, `protocol:TLS` for the TLS context.
-- call_line, related_lines.
-- **spans:** `kind:start-end`.
-- host, host_line, host_callers, host_entry, imports_added.
-- **qualified:** Java types written fully qualified.
-- patch.
-
-</details>
-
-<details>
-<summary><code>mutation.csv</code></summary>
-
-Only new records count: an original finding moved by the insertion is not new. With repetitions a value holds in
-most of the mutant's runs.
-
-- repo, snapshot, language, variant, snippet, style, tool, voter_group, runs_mutant, runs_original, unit.
-- **kind:** `call` or `decoy`.
-- **status:** `ok`, or why it is not judged: the mutant's or the original's run missing or not ok.
-- **masked:** the original already has the unit: no repository-level value.
-- found_repo, found_file.
-- **found_lines:** on one of the inserted lines, imports excluded, no window: the bar exam's rule, Detection's
-  headline.
-- **found_site:** call line ±2: stricter.
-- **found_group:** lenient: same group on the inserted lines.
-- **false_positive:** for a decoy, a new record on its inserted lines.
-- **key_size, mode, padding, curve, digest, iterations, protocol_version:** the expected value on a new record of
-  the unit on the inserted lines; empty = not judged.
-- **extra_units, lost_units, extra_sites, lost_sites:** other changes outside the edit, its import lines included
-  and widened by ±2. A new unit without a location counts; majority sets.
-- **new_records:** per run, records absent from the original at the same place, the original's lines shifted into
-  the mutant. A record is matched by its unit, or by its raw name when it has none, so a tool's identity-less import
-  markers are not new on every mutant.
-
-</details>
-
-<details>
-<summary><code>mutation-rates.csv</code> and <code>mutation-scores.csv</code></summary>
-
-`mutation-rates.csv`:
-
-- tool, voter_group, language, style, dimension, repos, detected, pooled, supported.
-- **mutants:** the judged ones.
-- **rate:** the mean of per-repository rates.
-- **ci_low, ci_high:** bootstrap over repositories, only when supported: score.py's MIN_REPOS and MIN_ITEMS.
-
-`mutation-scores.csv`:
-
-- tool, voter_group, language, style, repos, calls, found_lines, found_site, found_group, decoys, decoys_hit,
-  supported.
-- **recall, recall_low, recall_high:** on the inserted lines, the headline.
-- **recall_site:** call line ±2. recall_group.
-- **precision:** calls found on the lines / (those + decoys hit).
-- f1, f1_low, f1_high.
-- **offedit_mutants and offedit_share:** judged mutants, calls and decoys together, with a new unit or a new
-  located site outside the inserted lines; never folded into recall, precision or F1.
-- **extra_units_median and extra_sites_median:** over those mutants.
-- **baseline_flux and baseline_changed:** the tool's noise floor from `report --baseline <stability experiment>`:
-  its mean `flux` there and the share of its snapshots whose repeated runs differ; empty without one.
-
-</details>
-
-<details>
-<summary><code>bridge-run&lt;i&gt;.csv</code></summary>
-
-language, tool, confirmation, f1, n, spearman, kendall_tau.
 
 </details>
 
@@ -1489,3 +1354,247 @@ record, every CBOM and its meta file. The export runs `analysis report` first, s
 ```
 make experiment-export NAME=stability-pilot   # -> experiments/results/stability-pilot.zip on the host, open stability-pilot/_ANALYSIS/_SUMMARY.md
 ```
+
+## Mutation runs
+
+A mutation run scans real repositories together with mutants of them: copies with one known cryptographic call or one
+decoy injected (`mutation/`). Its analysis, Detection, scores how many of the injected calls a tool finds and how many
+decoys it reports. The paper reports no mutation run, and the dataset of its runs holds none. The review of
+`mutation-main` on the build of the paper's runs is [`docs/findings-mutation.md`](../docs/findings-mutation.md).
+
+### The specs of the mutation runs
+
+| Spec | Tools | Repos | Purpose |
+|---|---|---|---|
+| `corpus-pyca.yaml` | the 10 eligible tools (cdxgen in Go only), once | Python's host sample (`experiments/corpus/corpus-pc6-pyca.yaml`): 54 Python repos of the corpus's frame that declare pyca `cryptography`, 6 per cell | part of selecting mutation-main's hosts, no experiment of the paper: clean runs and checkout sizes for `make corpus-smallest`; 540 tool/repository pairs, 378 supported scans |
+| `mutation-smoke.yaml` | the 10 eligible tools (cdxgen in Go only) | pyjwt, jjwt, golang-jwt (pilot), 3 mutants and 3 decoys each | the mutation harness end to end: the RSA-2048 keygen inserted in each style; CBOMkit and CryptoScan should find the direct one at its line (`mutation.csv`) |
+| `mutation-main.yaml` | the 10 eligible tools (cdxgen in Go only), once | per language the 30 repos with the smallest checkout where every supported tool ran ok, at their pinned commits: Java's and Go's of corpus-main, Python's of corpus-pyca (`make corpus-smallest` after both) | Detection: every snippet in every style and as many decoys (15 + 15 per repo, 31 variants) |
+| `mutation-pilot.yaml` | the 10 eligible tools (cdxgen in Go only), once | 9 pinned pilot-medium repos, 3 per language | mutation pilot: every catalog snippet once per repo (15 calls, 5 per style) and 15 decoys; 2790 results, 1953 of them supported scans |
+
+`make experiment-verify-mutants NAME=mutation-main` makes the mutants of `mutants.json` again from the mirror and
+compares them with the recorded ones.
+
+### Mutants (`mutation:`)
+
+For every repo of a spec with a `mutation:` block the runner makes `per_repo` mutants with an injected call before anything is
+enqueued (`mutation/mutants.py`).
+
+- **What a mutant is.** One catalog snippet (`mutation/catalog/{java,python,go}.yaml`, by the repo's `language`) in
+  one style, inserted into a first-party method or function that has a caller (or a `main`). It is committed on the
+  pinned commit as the branch `bfcbom/ins-<snippet>-<style>-<hash>` of the base mirror and scanned like any variant.
+- **Where a snippet goes.** Only where its library is already declared: pyca `cryptography` for Python's asymmetric
+  and AES snippets, Go 1.24 or `golang.org/x/crypto` for Go's PBKDF2. Dependency files are never edited.
+- **Pinned like the commits.** `mutants.json` pins the mutants like `_experiment.yaml` pins the commits. A resumed
+  run keeps them (a changed `mutation:` block is ignored with a note) and rebuilds missing branches with the same
+  SHA from the recorded inserts. `--overwrite-old` makes them again, the same ones, and
+  `make experiment-verify-mutants NAME=<exp>` checks that without touching the experiment.
+- **What is recorded per mutant.** The snippet, style, catalog version, file, host (name, line, number of callers
+  by name), the line naming the algorithm (`call_line`), the related lines, the inserted spans, the line shifts, the
+  inserts, the expected record and the patch.
+- **Repos without mutants.** A repo without a catalog language or a host gets none, with a note.
+
+### The host sample
+
+Two options of `make corpus` draw the host sample of a language from a stored frame (`--frame`, with `--as-of` at the
+commits of the corpus's moment, [Corpus sampling](#corpus-sampling)):
+
+- `--only Python` draws one language. The cells of the other languages are shuffled and passed over, so every cell
+  is gone through in the order of a draw of all languages: the corpus's repositories come first.
+- `--snippet-libraries` adds a fourth check on the same clone: the repository declares the libraries its language's
+  snippets need, so that every snippet can be injected into it ([Mutants](#mutants-mutation)). For Python that is
+  pyca `cryptography`, for Go version 1.24 or `golang.org/x/crypto`; Java's snippets need none. A first-party source
+  file must lie in a project that declares them, read as the mutation harness reads it for a host. A candidate that
+  fails is listed under `excluded` as `does not declare the snippets' libraries`.
+
+```sh
+# Python's host sample from the corpus's frame: one language, in the corpus's order, only repositories that declare
+# the libraries their snippets need
+make corpus ARGS="--frame /app/experiments/corpus/corpus-pc6-frame.yaml.zip --as-of 2026-10-30T15:05:23Z --per-cell 6 --only Python --snippet-libraries --out /data/results/corpus/corpus-pc6-pyca.yaml"
+```
+
+### From the corpus run to the mutation run
+
+The corpus run is `corpus-main.yaml` (the corpus `experiments/corpus/corpus-pc6.yaml`). The mutation run,
+`mutation-main.yaml`, takes its hosts from the records of two runs: Java's and Go's from corpus-main, Python's from
+`corpus-pyca.yaml`.
+
+Python's hosts have a sample of their own because a snippet goes only into a project that declares its library
+([Mutants](#mutants-mutation)). 8 of Python's 15 snippets call pyca `cryptography`, and 8 of corpus-main's 54 Python
+repositories declare it, 4 of them among its 30 smallest clean ones. So Python's hosts come from a separate sample
+of the corpus's frame, drawn in the same way (the same seed, order and checks) with one more criterion, that the
+repository declares the snippets' libraries (`experiments/corpus/corpus-pc6-pyca.yaml`,
+[Corpus sampling](#corpus-sampling)). `corpus-pyca.yaml` scans it with every tool, and the same selection rule
+applies. That is part of selecting the hosts: its scans enter no result of the paper. Java's snippets need no
+library, and Go's hosts of corpus-main take every snippet in 29 of 30 repositories.
+
+1. After corpus-main and corpus-pyca, run
+   `make corpus-smallest ARGS="--from corpus-main --from corpus-pyca --out /data/results/corpus/mutation-main.yaml"`.
+2. It writes, per language, the 30 repositories with the smallest checkout among those where every supported tool's
+   run on the original was ok. The checkout is all files at the pinned commit, which every tool scans, so it is
+   what the run costs.
+3. The file holds their commits, the excluded repositories and the projected length of the mutation run, over every
+   repository and over the selection (31 runs per repository, one container per tool).
+4. A language with fewer than 30 clean repositories keeps all of them, with a warning and its count under `short`
+   in the file.
+5. A later `--from` takes over the languages its experiment holds (corpus-pyca holds Python only), and the file's
+   `selected_from` names the experiment per language.
+6. `make corpus-export` copies the file to `experiments/results/`, and it is committed as
+   `experiments/corpus/mutation-main.yaml`.
+
+### Running mutation-main
+
+After the corpus run (`corpus-main`, [Reproducing the paper](#reproducing-the-paper)), on a host like the VM:
+
+```sh
+make experiment EXP=experiments/corpus-pyca.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"      # ~45 min
+make experiment EXP=experiments/mutation-main.yaml EXPERIMENT_MEMORY_BUDGET_GB=0 ARGS="--overwrite-old"    # ~10.5 h
+make experiment-export NAME=mutation-main BF_CBOM_JOBS=32 RUNNER_MEMORY=96g
+make experiment-verify-mutants NAME=mutation-main
+```
+
+- corpus-pyca is the corpus run of Python's hosts. It backs their selection and none of the paper's corpus numbers.
+- mutation-main scans the committed selection `experiments/corpus/mutation-main.yaml` (above). A rerun keeps it rather
+  than selecting again from the new corpus runs.
+
+### Mutation pilot
+
+`mutation-pilot.yaml` runs on nine repositories of corpus-pilot-medium, three per language. It is a purposive
+development cohort, not a sample: it validates the harness, and Detection's numbers come from mutation-main.
+
+- **Why three per language.** Three is the floor for a bootstrap interval over repositories (`analysis/score.py`
+  `MIN_REPOS`, which `mutation-scores.csv` and the bridge use), so every per-language recall, precision and F1 of the
+  pilot comes with an interval.
+- **How they were selected**, by hand: clean scans (every supported tool ok, no OOM kill at the pinned commits),
+  several tools reporting algorithms at first-party locations, algorithm diversity, low runtime, and a context
+  different from the other two repositories of the language.
+
+| Repository | Language | Context |
+|---|---|---|
+| `mwiede/jsch` | Java | SSH library |
+| `beemdevelopment/Aegis` | Java | authenticator app |
+| `ESAPI/esapi-java-legacy` | Java | web-security API |
+| `Yubico/yubikey-manager` | Python | hardware-key management |
+| `ssh-mitm/ssh-mitm` | Python | SSH interception |
+| `cowrie/cowrie` | Python | honeypot |
+| `pion/dtls` | Go | transport cryptography |
+| `go-webauthn/webauthn` | Go | WebAuthn |
+| `gopasspw/gopass` | Go | password manager |
+
+- `per_repo: 15` injects every catalog snippet once per repository. The generator takes the least-used snippet per
+  style, so 15 calls are 5 per style.
+- `decoys: equal` injects as many decoys.
+- With three repositories per language every snippet of a language is injected three times, each time in one
+  style drawn per repository, so a (snippet, style) cell holds 0 to 3 mutants.
+- With the 10 eligible tools that is 9 x 31 variants x 10 tools = 2790 results, 1953 of them supported scans (Java
+  6, Python 7, Go 8 tools).
+- `mutation-smoke` runs first.
+
+```sh
+make experiment EXP=experiments/mutation-pilot.yaml EXPERIMENT_MEMORY_BUDGET_GB=0
+make experiment-status NAME=mutation-pilot
+make experiment-export NAME=mutation-pilot
+```
+
+### Detection in the report
+
+`analysis report` on an experiment with mutants writes Detection's tables, a "Detection" section in `_SUMMARY.md` after
+the questions, and its LaTeX files. An experiment without mutants gets none of them.
+
+- The mutants are normalized like every CBOM and feed Detection's tables alone. Every other analysis reads the
+  `original` variants, so a mutated repository is never counted once per mutant.
+- The LaTeX tables are `tab_detection_scores.tex`, `tab_detection_styles.tex` and `tab_detection_offedit.tex`, and
+  `val_<experiment>.tex` gains the mutants and the range of F1 (`\MutationMutants`, `\MutationFscoreMin`).
+- `\MutationVariantsPerRepo` is the design (the original, the injected calls and the injected decoys per repository,
+  from the spec's `mutation` block). A repository with too few hosts has fewer, and `\MutationMutants` counts the
+  mutants made.
+
+**A noise floor from another experiment, `--baseline`**
+
+`report --baseline <experiment>` reads another, already reported experiment's `stability.csv` (repeated runs on
+unchanged code) and joins each tool's noise floor into `mutation-scores.csv` (`baseline_flux`, `baseline_changed`),
+so Detection's "Changes off the edit" table can be read against it. A baseline without that file is a clear error
+before anything runs.
+
+### Detection's tables
+
+| File | Layer | One row per |
+|---|---|---|
+| `mutants.csv` | Detection | mutant (`mutants.json`) |
+| `mutation.csv` | Detection | (mutant, tool) |
+| `mutation-rates.csv` | Detection | (tool, language, style or `all`, dimension) |
+| `mutation-scores.csv` | Detection | (tool, language, style or `all`) |
+| `bridge-run<i>.csv` | Detection against Agreement | per language its (language, tool) cells and a `tool=all` row, then every cell again under `language=all` and the pooled row (filter `tool != 'all'` and drop duplicates for the cells) |
+
+<details>
+<summary><code>mutants.csv</code></summary>
+
+- repo, snapshot, commit, language, variant_commit, snippet, style, catalog_version, family, expected, also, file.
+- **variant:** the mutant id.
+- **kind:** `call` or `decoy`.
+- **unit:** the expected L4 identity, `protocol:TLS` for the TLS context.
+- call_line, related_lines.
+- **spans:** `kind:start-end`.
+- host, host_line, host_callers, host_entry, imports_added.
+- **qualified:** Java types written fully qualified.
+- patch.
+
+</details>
+
+<details>
+<summary><code>mutation.csv</code></summary>
+
+Only new records count: an original finding moved by the insertion is not new. With repetitions a value holds in
+most of the mutant's runs.
+
+- repo, snapshot, language, variant, snippet, style, tool, voter_group, runs_mutant, runs_original, unit.
+- **kind:** `call` or `decoy`.
+- **status:** `ok`, or why it is not judged: the mutant's or the original's run missing or not ok.
+- **masked:** the original already has the identity: no repository-level value.
+- found_repo, found_file.
+- **found_lines:** on one of the inserted lines, imports excluded, no window: the bar exam's rule, Detection's
+  headline.
+- **found_site:** call line ±2: stricter.
+- **found_group:** lenient: same group on the inserted lines.
+- **false_positive:** for a decoy, a new record on its inserted lines.
+- **key_size, mode, padding, curve, digest, iterations, protocol_version:** the expected value on a new record of
+  the expected identity on the inserted lines; empty = not judged.
+- **extra_units, lost_units, extra_sites, lost_sites:** other changes outside the edit, its import lines included
+  and widened by ±2. A new identity without a location counts; majority sets.
+- **new_records:** per run, records absent from the original at the same place, the original's lines shifted into
+  the mutant. A record is matched by its identity, or by its raw name when it has none, so a tool's identity-less
+  import markers are not new on every mutant.
+
+</details>
+
+<details>
+<summary><code>mutation-rates.csv</code> and <code>mutation-scores.csv</code></summary>
+
+`mutation-rates.csv`:
+
+- tool, voter_group, language, style, dimension, repos, detected, pooled, supported.
+- **mutants:** the judged ones.
+- **rate:** the mean of per-repository rates.
+- **ci_low, ci_high:** bootstrap over repositories, only when supported: score.py's MIN_REPOS and MIN_ITEMS.
+
+`mutation-scores.csv`:
+
+- tool, voter_group, language, style, repos, calls, found_lines, found_site, found_group, decoys, decoys_hit,
+  supported.
+- **recall, recall_low, recall_high:** on the inserted lines, the headline.
+- **recall_site:** call line ±2. recall_group.
+- **precision:** calls found on the lines / (those + decoys hit).
+- f1, f1_low, f1_high.
+- **offedit_mutants and offedit_share:** judged mutants, calls and decoys together, with a new identity or a new
+  located site outside the inserted lines; never folded into recall, precision or F1.
+- **extra_units_median and extra_sites_median:** over those mutants.
+- **baseline_flux and baseline_changed:** the tool's noise floor from `report --baseline <stability experiment>`:
+  its mean `flux` there and the share of its snapshots whose repeated runs differ; empty without one.
+
+</details>
+
+<details>
+<summary><code>bridge-run&lt;i&gt;.csv</code></summary>
+
+language, tool, confirmation, f1, n, spearman, kendall_tau.
+
+</details>
