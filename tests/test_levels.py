@@ -258,6 +258,7 @@ def test_a_parameter_counts_from_the_level_that_admits_its_source():
         ("parse", "properties[detail]"): ["L4"],  # parsed, but not from the name
         ("derived", standard): ["L4"],  # read off a standard path's neighbor by us, not the field's own value
         ("derived", "derived:family"): ["L4"],
+        ("derived", "derived:curve"): [],  # the curve restated as a key size: no report of the tool at any level
         ("api", "name"): ["L4"],  # the name is an API, not an algorithm spelling
     }
     for (via, src), admitted in cases.items():

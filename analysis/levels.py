@@ -42,9 +42,11 @@ varies only *when two reports count as the same algorithm*; the unit stays fixed
   `resolution`) are not items and never match.
 
 Parameters (key size, mode, padding, curve, digest) get the same ladder from L2 on, with the unit (item, value) over
-values from any source: a pair counts as confirmed at L when the tool's value is *admitted* at L (L2: from a
-standard field, L3: also parsed from the name, L4: any source) and a
-record of another voter group in the tool's cluster carries the same admitted value. `closure=True` adds the
+values the tool gave in any place: a pair counts as confirmed at L when the tool's value is *admitted* at L (L2:
+from a standard field, L3: also parsed from the name, L4: any source) and a
+record of another voter group in the tool's cluster carries the same admitted value. A value the normalizer derived
+from another parameter of the record (the key size of a curve) counts at no level: it restates that parameter, so
+two tools naming the same curve agree on the curve and on no key size besides. `closure=True` adds the
 algorithms a record implies (Vocabulary.implied) as items of the tool: an implication is parsed
 knowledge, so such a record joins the implied item's clusters from L3 on (it never merges clusters: HMAC-SHA256
 counts as a SHA-256 report, it does not make HMAC and SHA-256 one thing). A tool expanding HMAC-SHA256 into HMAC
@@ -136,10 +138,13 @@ def keys(rec: NormRecord, vocab: Vocabulary | None = None) -> dict[str, str]:
 
 def parameter_at(rec: NormRecord, level: str, dim: str):
     """The record's value of a dimension as admitted at `level`, else None: L2 standard fields, L3 also the parsed
-    name, L4 any source (including our derivations). Nothing below L2:
-    a raw name carries no normalized value."""
+    name, L4 any source. Nothing below L2: a raw name carries no normalized value. A value we derived from another
+    parameter of the record (`derived:curve`: the key size of its curve) is admitted at no level: it is that
+    parameter restated, not a report of the tool, and counting it would count the agreement on the curve twice."""
     value, via, src = rec.values.get(dim), rec.via.get(dim), rec.src.get(dim) or ""
     if value is None or level not in PARAMETER_LEVELS:
+        return None
+    if via == "derived" and src.removeprefix("derived:") in PARAMETER_DIMS:
         return None
     if level == "L2":
         return value if via == "field" and src.startswith(_STANDARD_SRC) else None
@@ -421,7 +426,7 @@ def algorithms_at(
 
 
 def _parameter_pairs(item: Item, tool: str, dim: str) -> set:
-    """The tool's (item, value) pairs of a dimension, values from any source."""
+    """The tool's (item, value) pairs of a dimension, values from any source the top level admits."""
     return {(item.key, v) for r in item.own[tool] if (v := parameter_at(r, "L4", dim)) is not None}
 
 

@@ -1320,6 +1320,8 @@ def _ladder(all_rows: list[dict], tailored: bool = False) -> list[str]:
                  "the same value for that item.",
                  "A value counts at L2 when it sits in a standard field, from L3 also when parsed from the name, at L4 "
                  "from any source (per-tool rows in `levels-run<i>.csv`).",
+                 "A key size that only follows from the curve does not count: it is the curve again, not a key size "
+                 "the tool reports.",
                  "`n/a`: the standard has no field for that value (CycloneDX carries no digest of a composite such as "
                  "HMAC-SHA256), so the row starts where a name can be parsed."),
                 (f"pairs {plevels[-1]}", "the pairs counted."),
