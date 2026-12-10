@@ -316,6 +316,7 @@ def test_report_command_writes_every_table_and_the_summary(tmp_path, monkeypatch
 
     assert style_issues(summary) == []  # one sentence per line, no semicolons, every collapsible captioned
     assert "RaQuN" not in summary and summary.count("raqun") == 1  # nor a line of it, but the setting `raqun=False`
+    assert "RQ4" not in summary and "mutant" not in summary.lower()  # nor of Detection: no mutants here
     tex = {p.name for p in (out / "latex").iterdir()}  # the paper's tables, from the same CSVs, named by question
     assert {"tab_bar_exam_results.tex", "tab_content_overview.tex", "tab_agreement_ladder.tex",
             "tab_agreement_tools.tex", "fig_normalization_ladder.tex"} <= tex  # fmt: skip

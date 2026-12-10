@@ -10,7 +10,17 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from .rqs import AGREEMENT, CONTENT, DETECTION, NORMALIZATION, RAQUN, RAQUN_NOTE, STABILITY, STABILITY_NOTE
+from .rqs import (
+    AGREEMENT,
+    CONTENT,
+    DETECTION,
+    DETECTION_NOTE,
+    NORMALIZATION,
+    RAQUN,
+    RAQUN_NOTE,
+    STABILITY,
+    STABILITY_NOTE,
+)  # fmt: skip
 from .score import BOOTSTRAP_SAMPLES
 from .summary_blocks import (
     CAVEAT,
@@ -1546,8 +1556,7 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
             header += ["DS support", "DS sens. / spec."]
         lines += [f"#### {dim}", ""] + md_table(header, table, "rllrrrrrrr" + "rr" * (dim == "algorithm")) + [""]
     lines += _check(CAVEAT, "The order is no ranking claim: a tool that reports little and only the obvious has a "
-                            "high rate, so `coverage` stands next to it.",
-                            f"The ranking by F1 is {DETECTION.id}'s.")  # fmt: skip
+                            "high rate, so `coverage` stands next to it.")  # fmt: skip
     if tailored:
         lines += _check(CAVEAT, "Pairs a tool was tuned on are left out, and tools that count as one never confirm "
                                 "each other.")  # fmt: skip
@@ -1572,8 +1581,7 @@ def _scores(rows: list[dict], loo: list[dict], grouping: list[dict] | None = Non
             ("pooled", "the same share over all the tool's items at once, so large repositories weigh more."),
             ("exclusivity", "the share of its items no other tool reports at all.",
              "Like `rate` it is computed per repository and then averaged over the repositories.",
-             f"Agreement cannot tell whether these are findings the others miss or false positives, {DETECTION.id} "
-             "can."),
+             "Agreement cannot tell whether these are findings the others miss or false positives."),
             ("exclusivity pooled", "the same share over all the tool's items at once."),
             ("coverage", "of the repository's majority items (those at least half of the tools that ran there "
              "report), the share the tool reports, averaged over the repositories.",
@@ -1715,9 +1723,9 @@ def _mutation(
     per_lang = ", ".join(
         f"{lang} {_n(n)}" for lang, n in sorted(by_lang.items(), key=lambda kv: _lang_key(kv[0] or ""))
     )
-    lines = [DETECTION.heading(), ""]
+    lines = [f"## {DETECTION}", ""]
     lines += _text(
-        DETECTION.question,
+        *DETECTION_NOTE,
         "A mutant is a copy of a repository with one known piece of code inserted, so here there is ground truth.",
         f"{_count(len(mutants), 'mutant')} in "
         f"{_count(len({m['repo'] for m in mutants}), 'repository', 'repositories')} "
@@ -2214,10 +2222,7 @@ def _stability(rows: list[dict], repetitions: int | None = None) -> list[str]:
              "the same count)."),
             ("unstable items", "items that appear in some runs but not in most."),
             ("flux", "the mean share of a tool's items on a repository that are not in every run (0.00 = every run "
-             "reports the same items).",
-             f"With `repos changed` it is the noise floor {DETECTION.id} reads its changes off the edit against "
-             "(`report "
-             "--baseline <this experiment>`)."),
+             "reports the same items)."),
             ("repos changed", "the share of its repositories where the runs differ at all."),
         ]
     )  # fmt: skip

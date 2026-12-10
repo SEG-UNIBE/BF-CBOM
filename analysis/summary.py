@@ -32,6 +32,7 @@ from .rqs import (
     BAR_EXAM_NOTE,
     BAR_EXAM_TABLES,
     DETECTION,
+    DETECTION_TABLES,
     RAQUN,
     RAQUN_TABLES,
     RQS,
@@ -188,9 +189,13 @@ def _header(spec: dict) -> list[str]:
     return lines
 
 
-def _reading() -> list[str]:
+def _reading(mutants: bool = False) -> list[str]:
     """The terms every table uses, defined once, so that the summary reads without the code or the READMEs; then how
-    a section is laid out and what the cells mean."""
+    a section is laid out and what the cells mean. `mutants`: the experiment has some, so a variant may be one."""
+    variant = ("the repository as pinned (`original`) or a mutant of it with one injected crypto call or decoy.",
+               "A table reads the original variants unless it says otherwise.")  # fmt: skip
+    if not mutants:
+        variant = ("the repository as pinned (`original`), the one variant of every repository here.",)
     lines = ["### How to read this summary", ""]
     lines += _text("The terms the tables below use, then how every section is laid out.")
     lines += _bullets(
@@ -198,8 +203,7 @@ def _reading() -> list[str]:
             ("Run", "one tool on one repository once.",
              "With several repetitions each pair runs several times, and a table reads run 1 unless it says "
              "otherwise."),
-            ("Variant", "the repository as pinned (`original`) or a mutant of it with one injected crypto call or "
-             f"decoy ({DETECTION.id}).", "A table reads the original variants unless it says otherwise."),
+            ("Variant", *variant),
             ("Asset", "one component of a tool's CBOM, as the tool wrote it."),
             ("Record", "one place an asset lists, so an asset listed at three places gives three records.",
              "How a tool packages its findings decides these counts: one component per algorithm with all its places, "
@@ -433,7 +437,7 @@ def _draw(spec: dict, sampled: int) -> list[str]:
     )
 
 
-def _repositories(spec: dict) -> list[str]:
+def _repositories(spec: dict, mutants: bool = False) -> list[str]:
     """The repositories the record names, each at its pinned commit: flat with their sizes when the runner counted
     them into the record (`files`, `source_files`, `checkout_bytes`, `source_bytes`), flat with GitHub's size when
     only the corpus builder recorded one (`size_kb`), else folded into one column per language so a corpus of
@@ -452,7 +456,7 @@ def _repositories(spec: dict) -> list[str]:
     lines += _text(
         f"The {_n(len(repos))} repositories the stored runs cover, each at its pinned commit, counted by language and "
         "stratum.",
-        "Mutants are variants of these repositories and are not listed.",
+        *(("Mutants are variants of these repositories and are not listed.",) if mutants else ()),
     )
     lines += _draw(spec, len(repos))
     lines += _size_strata(repos)
@@ -1235,7 +1239,7 @@ def _files(info: dict, run: int, *, llm: bool = False) -> list[str]:
     lines += _text("The files in this folder behind the tables above, with their row counts, by the question they "
                    "answer.")  # fmt: skip
     groups = [(BAR_EXAM, BAR_EXAM_TABLES), *((f"{rq.id} {rq.title}", rq.tables) for rq in RQS),
-              (STABILITY, ("stability.csv",)), (RAQUN, RAQUN_TABLES)]  # fmt: skip
+              (STABILITY, ("stability.csv",)), (DETECTION, DETECTION_TABLES), (RAQUN, RAQUN_TABLES)]  # fmt: skip
     listed: set[str] = set()
     for title, patterns in groups:
         names = [p.format(i=run) for p in patterns if p.format(i=run) in counts]
@@ -1284,12 +1288,13 @@ def render(analysis_dir: Path, *, run: int = 1) -> str:
     runs = rows("runs.csv")
     llm = llm_ran(runs)  # an experiment without an LLM worker reads nothing of them
     lines = ["## Preamble", "", "The terms the tables use, the questions they answer, and every stored run.", ""]
-    lines += _reading() + _questions()
+    mutants = rows("mutants.csv")  # an experiment without mutants reads nothing of them
+    lines += _reading(bool(mutants)) + _questions()
     lines += _runs(runs)
     lines += _memory_limits(runs, rows("runtime.csv"))
     lines += _tools(rows("tools.csv"))
     lines += _versions(runs, rows("tools.csv"))
-    lines += _repositories(spec or {})
+    lines += _repositories(spec or {}, bool(mutants))
     lines += _negatives(runs, run)
     lines += _micro(rows("micro-run{i}.csv"), rows("micro-items-run{i}.csv"), (spec or {}).get("tool_languages"))
     lines += _content(
@@ -1319,9 +1324,9 @@ def render(analysis_dir: Path, *, run: int = 1) -> str:
         ran={r["tool"] for r in runs if r.get("status") != "unsupported"},
         llm=llm,
     )
-    lines += _mutation(rows("mutants.csv"), rows("mutation.csv"), rows("mutation-rates.csv"),
-                       rows("mutation-scores.csv"), rows("bridge-run{i}.csv"))  # fmt: skip
     lines += _stability(rows("stability.csv"), (spec or {}).get("repetitions"))
+    lines += _mutation(mutants, rows("mutation.csv"), rows("mutation-rates.csv"), rows("mutation-scores.csv"),
+                       rows("bridge-run{i}.csv"))  # fmt: skip
     lines += _llm(runs, rows("score-run{i}.csv"))
     lines += _raqun(
         rows("matchlevels-run{i}.csv"), rows("matchlevels-raqun-run{i}.csv"), rows("matchers-raqun-run{i}.csv")

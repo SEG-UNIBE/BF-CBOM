@@ -1,8 +1,9 @@
 """The research questions, defined once (the paper's order and wording): their titles, wording and the tables that
 answer each. A question's id is its place in `RQS`, so no other module spells a number: the summary's headings and its
 "Research questions" section, the names of the paper's tables (`slug`) and every cross-reference come from here.
-The bar exam (subject selection, a preparatory step before the questions), the stability run and RaQuN's cross-check
-are method sections next to the questions, named here too so every document calls them the same."""
+The bar exam (subject selection, a preparatory step before the questions), the stability run, Detection (an experiment
+with mutants) and RaQuN's cross-check are sections next to the questions, named here too so every document calls them
+the same."""
 
 from __future__ import annotations
 
@@ -53,13 +54,7 @@ AGREEMENT = RQ(
      "members-exact-run{i}.csv", "agreement-exact-run{i}.csv", "score-run{i}.csv", "loo-run{i}.csv",
      "grouping-run{i}.csv"),
 )  # fmt: skip
-DETECTION = RQ(
-    "Detection",
-    "How accurately do the generators detect cryptographic calls injected into real projects and reject injected "
-    "decoys?",
-    ("mutants.csv", "mutation.csv", "mutation-rates.csv", "mutation-scores.csv", "bridge-run{i}.csv"),
-)
-RQS = (CONTENT, NORMALIZATION, AGREEMENT, DETECTION)
+RQS = (CONTENT, NORMALIZATION, AGREEMENT)
 
 BAR_EXAM = "Bar exam"
 BAR_EXAM_TABLES = ("micro-run{i}.csv", "micro-items-run{i}.csv")
@@ -78,6 +73,14 @@ STABILITY = "Run-to-run stability"
 STABILITY_NOTE = (
     "Run-to-run stability (an experiment with repeated runs) is a method check behind every agreement claim, not a "
     "question of its own.",
+)
+DETECTION = "Detection"  # in lower case the part of its LaTeX tables' file names, like a question's `slug`
+DETECTION_TABLES = ("mutants.csv", "mutation.csv", "mutation-rates.csv", "mutation-scores.csv", "bridge-run{i}.csv")
+DETECTION_NOTE = (
+    "Detection is an analysis next to the questions, in a section and in files of its own, for an experiment with "
+    "mutants (a `mutation:` block in its spec).",
+    "It asks how accurately the generators detect cryptographic calls injected into real projects and reject "
+    "injected decoys.",
 )
 RAQUN = "RaQuN cross-check"
 RAQUN_TABLES = (

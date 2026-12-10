@@ -2,9 +2,9 @@ r"""LaTeX tables for the paper, rendered only from what `analysis report` writes
 `_SUMMARY.md`: `_ANALYSIS/latex/tab_<part>_<what>.tex`, one file per table, each written when its data is there. The
 part is where the paper uses it: the three tables of the subject selection carry the paper's own file names
 (`candidate_tools`, `decoy_types`, `bar_exam_results`), then `design_corpus` and the questions by their titles
-(analysis/rqs.py `slug`: `content_`, `normalization_`, `agreement_` and `detection_`), so a renumbering renames no
-file. A table that includes RaQuN
-ends in `_raqun` and is written only when the report ran it (`--raqun`); every other table is the exact matcher's.
+(analysis/rqs.py `slug`: `content_`, `normalization_` and `agreement_`), so a renumbering renames no file. The tables
+of an experiment with mutants start with `detection_`. A table that includes RaQuN ends in `_raqun` and is written only
+when the report ran it (`--raqun`); every other table is the exact matcher's.
 
 A file holds the table's content only, written as the paper's `assets/tab_*.tex` are, so it is copied there as it is: a
 `tabular*` (numbers) or `tabularx` (with a column of text) of exactly `\linewidth`, booktabs rules, no vertical lines,
@@ -1268,7 +1268,7 @@ def detection(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     header = ["Tool", "Language", "Calls", Tex(r"Recall [95\,\% CI]", "Recall [95 % CI]"), "Precision",
               Tex(r"F1 [95\,\% CI]", "F1 [95 % CI]")]  # fmt: skip
-    return Table(f"{DETECTION.slug}_scores", ["mutation-scores.csv"], "llrccc", header,
+    return Table(f"{DETECTION.lower()}_scores", ["mutation-scores.csv"], "llrccc", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip
 
 
@@ -1286,7 +1286,7 @@ def styles(scores: list[dict], names: dict[str, str]) -> Table | None:
             for t in _order({s["tool"] for s in rows_in}, names)]  # fmt: skip
     header = ["Tool", *[STYLES[st] for _ in langs for st in shown]]
     groups = [(2 + i * len(shown), 1 + (i + 1) * len(shown), lang) for i, lang in enumerate(langs)]
-    return Table(f"{DETECTION.slug}_styles", ["mutation-scores.csv"], "l" + "c" * (len(header) - 1), header, rows,
+    return Table(f"{DETECTION.lower()}_styles", ["mutation-scores.csv"], "l" + "c" * (len(header) - 1), header, rows,
                  groups)  # fmt: skip
 
 
@@ -1305,7 +1305,7 @@ def offedit(scores: list[dict], names: dict[str, str]) -> Table | None:
 
     header = ["Tool", "Language", "Mutants", _head("With", "changes"), "Share", _head("Extra", "identities"),
               _head("Extra", "sites")]  # fmt: skip
-    return Table(f"{DETECTION.slug}_offedit", ["mutation-scores.csv"], "llrrcrr", header,
+    return Table(f"{DETECTION.lower()}_offedit", ["mutation-scores.csv"], "llrrcrr", header,
                  _by_tool_language(rows_in, names, cells))  # fmt: skip
 
 

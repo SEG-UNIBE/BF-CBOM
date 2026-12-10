@@ -298,7 +298,9 @@ def test_report_judges_mutants_and_keeps_them_out_of_the_agreement_tables(tmp_pa
     assert (exp / snapshot / mid / "cbomkit" / "run1.norm.json").exists()  # mutants are normalized too
     summary = (out / "_SUMMARY.md").read_text()
     assert sb.style_issues(summary) == []  # the Detection sections keep the layout too
-    assert "## RQ4 Detection" in summary and "```diff" in summary and f"`{mid}`" in summary
+    assert "\n## Detection\n" in summary and "RQ4" not in summary  # a section of its own, no numbered question
+    assert summary.index("\n## RQ3 Agreement\n") < summary.index("\n## Detection\n") < summary.index("\n## Files\n")
+    assert "```diff" in summary and f"`{mid}`" in summary
     assert "### Recall, precision and F1 on the injected items" in summary and "the bridge to RQ3" in summary
     assert "### Changes off the edit" in summary
     tex = {p.name for p in (out / "latex").iterdir()}
