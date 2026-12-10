@@ -1,4 +1,4 @@
-# The paper's mutation run (Detection): per language the 30 repositories with the smallest checkout (all files at the
+# The mutation run (Detection): per language the 30 repositories with the smallest checkout (all files at the
 # pinned commit, which every tool scans) among those where every supported tool's run on the original was ok (one
 # failure of any kind excludes a repository for every tool), at their pinned commits. Java's and Go's hosts are
 # repositories of corpus-main. Python's are repositories of corpus-pyca, a separate sample of the corpus's frame: a

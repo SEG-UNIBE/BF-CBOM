@@ -2,7 +2,7 @@
 # bootstrap interval over repositories, analysis/score.py MIN_REPOS). Selected for clean scans (every
 # supported tool ok, no OOM kill at the pinned commits), algorithm diversity, first-party locations and runtime;
 # selection evidence in experiments/README.md, "Mutation pilot". A purposive pilot cohort, not a
-# sample: it validates the harness and gives first per-language numbers; the paper's Detection numbers come from mutation-main.
+# sample: it validates the harness and gives first per-language numbers; Detection's numbers come from mutation-main.
 #
 # Each repo: original + 15 call mutants (every catalog snippet once, five per style) + 15 decoys = 31 variants.
 # The 10 eligible tools (cdxgen in Go only), one repetition: 9 x 31 x 10 = 2790 planned results, 1953 supported scans
