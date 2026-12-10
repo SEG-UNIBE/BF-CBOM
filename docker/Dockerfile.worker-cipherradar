@@ -5,18 +5,12 @@
 ARG BASE_IMAGE=base
 ARG BASE_TAG=latest
 
-# ---- build stage: Go toolchain (image index digest of golang:1.26-bookworm, 2026-10-15)
-FROM golang:1.26-bookworm@sha256:d9c68c2c51161e12fd77e4c6320687c9cd86e1af1e3ad6e6cd63ff970641453c AS gobuild
-ARG CRADAR_REPO=https://github.com/nk-sentinel/cipherradar
-ARG CRADAR_COMMIT=efa5d9de322c9120b15acc2e958dc6c1c4e609e1
-RUN git clone --quiet "${CRADAR_REPO}" /src && git -C /src checkout --quiet "${CRADAR_COMMIT}"
-WORKDIR /src/cli
-# cgo is required (go-tree-sitter); the binary links against glibc, which the runtime image also has
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -trimpath \
-      -ldflags="-s -w -X github.com/nk-sentinel/cipherradar/cli/internal/cmd.Version=${CRADAR_COMMIT} -X github.com/nk-sentinel/cipherradar/cli/internal/cmd.Commit=${CRADAR_COMMIT}" \
-      -o /out/cradar ./cmd/cradar \
- && /out/cradar version
+# ---- the cradar binary: CipherRadar's source repository (github.com/nk-sentinel/cipherradar) is no longer public
+# (404 on 2026-12-10), so the binary comes from the last image built from it, this worker's image of 2.0.0-rc.3
+# (2026-12-04, both architectures), pinned by its index digest. That build cloned the repository at CRADAR_COMMIT and
+# ran, on golang:1.26-bookworm with cgo (go-tree-sitter; the binary links against glibc, which the runtime image has):
+#   go build -trimpath -ldflags="-s -w -X <module>/cli/internal/cmd.Version=<commit> -X <module>/cli/internal/cmd.Commit=<commit>" ./cmd/cradar
+FROM ghcr.io/seg-unibe/bf-cbom-worker-cipherradar:2.0.0-rc.3@sha256:f3a0f91a921079a1ffa0c85558cce111d7a25178efb7b7e326e912af2a5719a3 AS cradar
 
 # ---- runtime
 FROM ${BASE_IMAGE}:${BASE_TAG}
@@ -28,7 +22,7 @@ ARG OPENGREP_SHA256_AARCH64=d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4
 ARG TARGETARCH
 
 USER root
-COPY --from=gobuild /out/cradar /usr/local/bin/cradar
+COPY --from=cradar /usr/local/bin/cradar /usr/local/bin/cradar
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) arch=x86; sum="${OPENGREP_SHA256_X86}";; \

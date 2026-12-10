@@ -18,7 +18,7 @@ version means moving the cutoff date for every tool, and then rerunning bar-micr
 | CBOMkit | 2.3.0 (sonar-cryptography 1.7.0, bundled) | 2026-09-09 | image digest | `ghcr.io/cbomkit/cbomkit` |
 | CBOMkit-action (`cbomkit-jar`) | v2.3.0 (sonar-cryptography 1.7.0, bundled) | 2026-09-07 | image digest | `ghcr.io/cbomkit/cbomkit-action` |
 | cdxgen | 13.5.0 | 2026-10-23 | image digest | `ghcr.io/cdxgen/cdxgen` (GitHub's latest release; npm's `latest` tag still names 12.9.0) |
-| CipherRadar | default branch `efa5d9de322c9120b15acc2e958dc6c1c4e609e1` (only pre-releases exist) | 2026-09-07 | full SHA, built from source | github.com/nk-sentinel/cipherradar |
+| CipherRadar | default branch `efa5d9de322c9120b15acc2e958dc6c1c4e609e1` (only pre-releases exist) | 2026-09-07 | full SHA, built from source on 2026-12-04; that binary by image digest since | github.com/nk-sentinel/cipherradar (no longer public on 2026-12-10) |
 | CipherRadar's engine | OpenGrep 1.33.1 (CipherRadar pins none) | 2026-10-29 | sha256 per arch | github.com/opengrep/opengrep |
 | CryptobomForge | cryptobom-forge 1.1.0 | 2024-01-25 | release wheel, `requirements.txt` pinned | github.com/Santandersecurityresearch/cryptobom-forge |
 | CryptobomForge's engine | CodeQL CLI 2.27.3; packs java-queries 1.11.13, python-queries 1.8.13, cpp-queries 1.9.2 (those of tag `codeql-cli/v2.27.3`) | 2026-10-20 | zip sha256; pack versions | github.com/github/codeql-cli-binaries |
@@ -38,7 +38,7 @@ version means moving the cutoff date for every tool, and then rerunning bar-micr
 
 Notes:
 - **pqcheck.** The pinned release `v0.1.0` predates the default branch by about 20 fix commits, and both carry the version string 0.1.0. The rule takes the release.
-- **CipherRadar.** Its tags are release candidates only (`v0.4.0-rc.4`, `v0.5.0-rc.1`), so the rule takes the default branch.
+- **CipherRadar.** Its tags are release candidates only (`v0.4.0-rc.4`, `v0.5.0-rc.1`), so the rule takes the default branch. Its repository was no longer public on 2026-12-10. The worker's image of 2.0.0-rc.3 (`ghcr.io/seg-unibe/bf-cbom-worker-cipherradar`), built from the pinned commit on 2026-12-04, holds the `cradar` binary for both architectures, and `docker/Dockerfile.worker-cipherradar` takes it from that image by digest.
 - **cdxgen.** Without `-t`, 13.x has no Java fallback for its code analysis, so Java repositories get `-t java`.
 - **CycloneDX.** The analysis reads the cryptography registry and the JSON schemas of release 1.7.2 of the CycloneDX specification (2026-09-17), the latest release at the cutoff date (`analysis/data/cyclonedx/README.md`).
 - **Bar exam.** Cryptarium, qelens and qScan failed the bar exam and run on bar-micro only. cdxgen passed it in Go and runs there only ([the bar exam's review](findings.md#bar-exam-bar-micro)).
