@@ -10,7 +10,9 @@ cutoff date, 30 October 2026 ([`tool-versions.md`](tool-versions.md)).
 | `corpus-main`, the corpus experiment | 2026-12-05, on the corpus of 2026-11-18 | [Corpus experiment](#corpus-experiment-corpus-main) |
 
 Both ran on the same build of BF-CBOM, `f09021d5273e`. Every summary names it, next to the
-commit of the analysis that wrote the tables. The exports reviewed here are published as a dataset,
+commit of the analysis that wrote the tables, which is the release candidate `v2.0.0-rc.5` (`30a61e5641f5`). What a
+scan runs is the same in both: between them only the way the CipherRadar worker's image obtains its binary changed
+([`tool-versions.md`](tool-versions.md)). The exports reviewed here are published as a dataset,
 [10.5281/zenodo.25012934](https://doi.org/10.5281/zenodo.25012934).
 
 One more set of scans is on that build and is not one of the paper's two experiments: `stability-pilot` scans a small
