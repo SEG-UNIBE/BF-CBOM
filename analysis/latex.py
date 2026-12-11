@@ -500,7 +500,7 @@ def corpus(spec: dict) -> Table | None:
     header = ["Language", "Repositories", _head("Median", "stars"), "checkout", "source", "median",
               Tex(rf"$<$\,{below}\,\%", f"< {below} %")]  # fmt: skip
     return Table("design_corpus", ["_experiment.yaml"], "lrrrrcr", header, rows,
-                 [(4, 5, "Median MiB"), (6, 7, "Source share")])  # fmt: skip
+                 [(4, 5, "Median size (MiB)"), (6, 7, "Source share")])  # fmt: skip
 
 
 @dataclass
