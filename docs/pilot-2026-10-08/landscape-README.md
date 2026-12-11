@@ -8,7 +8,7 @@ Files:
 
 ## Key findings
 
-1. **The field grew a lot after Sept 2025.** There are 79 in-scope static producer records in tiers A–D, and **62 were first published in 2026**. Most are tiny: 0–5★, one author, often visibly LLM-assisted (CLAUDE.md files, single code drops), several from hackathons (Smart India Hackathon SIH26164, PSB). Only a handful are company- or project-backed beyond the paper's three:
+1. **The field grew a lot after Sept 2025.** There are 78 in-scope static producer records in tiers A–D, and **61 were first published in 2026**. Most are tiny: 0–5★, one author, often visibly LLM-assisted (CLAUDE.md files, single code drops), several from hackathons (Smart India Hackathon SIH26164, PSB). Only a handful are company- or project-backed beyond the paper's three:
    - SCANOSS crypto-finder
    - OmniTrust CBOM-Lens
    - CSNP/QRAMM CryptoScan and CryptoDeps
@@ -109,7 +109,7 @@ Files:
 | [FuzzyExtract (TCS Research)](https://doi.org/10.1145/3779208.3804889) | binary | 2026-06 | unclear | ? | Manish Shukla, Sachin Lodha. 'POSTER: FuzzyExtract - A Lightweight App… | unclear | CBOM | stack simulation + depth-bounded approximate… | Java bytecode | hard | n/a |
 | [Crypsy (Näther & Hirsch)](https://osf.io/4bc5p/overview?view_only=dc5aab1d48d9466f8260fe4e2a8e0e79) | source + filesystem config … | 2026-08 | unclear | partial | Christian Näther, Eduard Hirsch. 'Hidden Ciphers and Where to Find The… | standalone | CycloneDX 1.7 | rule-based static discovery | Go, Ruby | unknown/har… | n/a |
 
-### Tier D – Long tail: small community / startup / hackathon projects (2025-2026) (51)
+### Tier D – Long tail: small community / startup / hackathon projects (2025-2026) (50)
 
 | Tool | Input | First pub. | Maintained¹ | Open source | Paper | CBOM coupling | Standard claimed² | Engine | Languages / inputs | BF-CBOM integr. | ★ |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -138,7 +138,6 @@ Files:
 | [cbom-scan (CoupDeVent)](https://github.com/CoupDeVent/cbom-scan) | source | 2026-06 | unclear (commits 2026-06) | Apache-2.0 | – | standalone | CycloneDX 1.7 ⚠ | Python regex/pattern | Python, Java, JavaScript | easy | 1 |
 | [cbom-scan (thefinalmilkman)](https://github.com/thefinalmilkman/cbom-scan) | source | 2026-06 | no | MIT | – | standalone | CycloneDX 1.6 | Node.js zero-dep pattern scanner | multi-language | easy | 0 |
 | [Janus CryptoBOM (Sean-Khorasani)](https://github.com/Sean-Khorasani/Janus_CryptoBOM) | mixed: source, binaries | 2026-06 | unclear (commits 2026-06) | Apache-2.0 per README | – | standalone via flag | CycloneDX 1.6 | Rust agent: comment/string-stripped static s… | source multi-language | hard | 1 |
-| [qsentinel (0xjyotirmoy)](https://github.com/0xjyotirmoy/qsentinel) | mixed: live TLS endpoints | 2026-06 | unclear (commits 2026-08) | MIT | – | standalone | CycloneDX 1.6 | active TLS/PQ-group probe | TLS endpoints | moderate | 4 |
 | [QuantumSafe Scan (Danny-397, PyPI quantumsafe-scan)](https://github.com/Danny-397/Quantum-Safe-Scan) | source | 2026-06 | yes (2026-07) | MIT | – | standalone via flag | CycloneDX 1.6 | Python regex/pattern rules | multi-language source | moderate | 3 |
 | [saqura-pqc-scan (KyotoTechLLC)](https://github.com/KyotoTechLLC/saqura-pqc-scan) | source | 2026-06 | yes (2026-06) | MIT | – | standalone via flag | CycloneDX 1.6 | Node.js pattern scanner | multi-language source | easy | 0 |
 | [cryptoscan (Ubermm)](https://github.com/Ubermm/cryptoscan) | filesystem | 2026-07 | yes (2026-07) | Apache-2.0 | – | standalone via flag | CycloneDX 1.6 | Go | multi-language source via patterns | easy | 0 |
@@ -257,7 +256,7 @@ Short records only, as agreed. "Scope = yes" means a static (code/binary) CBOM e
 - [qtonicquantum/pqc-readiness-checklist](https://github.com/qtonicquantum/pqc-readiness-checklist) — ARCHIVED, superseded by qtonicquantum/pqc-readiness-cli
 - [sujith-eag/devsecops-pqc-audit](https://github.com/sujith-eag/devsecops-pqc-audit) — Docker image
 
-#### runtime (22)
+#### runtime (23)
 - [DynamicCBOM (SEG-UNIBE, Univ. Bern)](https://github.com/SEG-UNIBE/DynamicCBOM) — Experimental, same Bern group as BF-CBOM
 - [CarnotEngine (Maverick0351a)](https://github.com/Maverick0351a/CarnotEngine) — Older than the 2026 batch
 - [QRAMM TLS Analyzer (csnp/tls-analyzer)](https://github.com/csnp/tls-analyzer) — CSNP
@@ -280,6 +279,7 @@ Short records only, as agreed. "Scope = yes" means a static (code/binary) CBOM e
 - [simelbey-code/acdi-cbom-demo](https://github.com/simelbey-code/acdi-cbom-demo) — ACDI CBOM Light: single Node server.js external TLS assessment demo
 - [TheNightCoder21/PNB_CySec_PQC.Auditor](https://github.com/TheNightCoder21/PNB_CySec_PQC.Auditor) — QuantumShield: FastAPI attack-surface recon + port/TLS/API scanners emitting CycloneDX 1.5 CBOM
 - [Zeek PQC extension (zeek-pqc)](https://packages.zeek.org/) — Benchmarked by Olewinski et al.: 3/3 handshake scenarios. Source: Olewinski et al. ARES 2026 supplement matrix
+- [qsentinel (0xjyotirmoy)](https://github.com/0xjyotirmoy/qsentinel) — CBOM covers live TLS targets only; the findings of its source scan do not enter it
 
 
 ## Competing and related studies (CBOM-specific)
