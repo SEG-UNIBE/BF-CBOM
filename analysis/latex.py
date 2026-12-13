@@ -503,6 +503,71 @@ def corpus(spec: dict) -> Table | None:
                  [(4, 5, "Median size (MiB)"), (6, 7, "Source share")])  # fmt: skip
 
 
+CORPUS_DIR = Path(__file__).resolve().parents[1] / "experiments" / "corpus"  # the corpus files the repository keeps
+
+
+def drawn_corpus(spec: dict, corpus_dir: Path = CORPUS_DIR) -> tuple[str, dict]:
+    """The corpus file an experiment's repositories were drawn with, as (file name, content): the record names no
+    file, but it carries the draw (`corpus_draw`: `generated_at`, `params`, `stats`), and the file with that very
+    draw is the one. Empty without a draw or without such a file."""
+    draw = spec.get("corpus_draw") or {}
+    if draw:
+        for path in sorted(corpus_dir.glob("*.yaml")):
+            drawn = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if isinstance(drawn, dict) and all(drawn.get(k) == v for k, v in draw.items()):
+                return path.name, drawn
+    return "", {}
+
+
+def _stars(lo: int, hi: int | None) -> Tex:
+    """A star bin `[lo, hi)` as the paper writes it: 300--1,999, and the open last one as at least 2,000."""
+    low = _count(lo)
+    if hi is None:
+        return Tex(rf"$\geq$\,{low}", f"≥ {low.plain}")
+    high = _count(hi - 1)
+    return Tex(f"{low}--{high}", f"{low.plain}–{high.plain}")
+
+
+def _size(lo: int, hi: int, cap_kib: int) -> Tex:
+    """A size bin in KiB with its unit; the last one ends at the size cap, which is given in GiB."""
+    low = _count(lo)
+    if hi == cap_kib:
+        gib = f"{cap_kib / 1024**2:g}"
+        return Tex(rf"{low}\,KiB--{gib}\,GiB", f"{low.plain} KiB–{gib} GiB")
+    high = _count(hi)
+    return Tex(rf"{low}--{high}\,KiB", f"{low.plain}–{high.plain} KiB")
+
+
+def strata(source: str, drawn: dict) -> Table | None:
+    """The strata of the corpus (the corpus file's `cells`): one row per cell, a star bin by a size bin, in the
+    file's order, and per language the repositories of the cell (`population`: the frame) and how many of them were
+    drawn until the quota had passed the checks (`tried`). The quota itself is the same in every cell, so it has no
+    column. A star bin stands in the first of its rows."""
+    cells = drawn.get("cells") or []
+    if not cells:
+        return None
+    params = drawn.get("params") or {}
+    langs = _paper_languages(c["language"] for c in cells)
+    cap_kib = _int(params.get("max_repo_size_mb")) * 1024
+    by = {(c["language"], tuple(c["stars"]), tuple(c["size_kb"])): c for c in cells}
+    order = list(dict.fromkeys((tuple(c["stars"]), tuple(c["size_kb"])) for c in cells))
+
+    def pair(group: list[dict]) -> list[Tex]:
+        return [_count(sum(_int(c.get(k)) for c in group)) for k in ("population", "tried")]
+
+    rows: list = []
+    for i, (stars, size) in enumerate(order):
+        first = i == 0 or order[i - 1][0] != stars
+        if first and i:
+            rows.append(SPACE)
+        counts = [x for lang in langs for x in pair([by[(lang, stars, size)]] if (lang, stars, size) in by else [])]
+        rows.append([_stars(*stars) if first else "", _size(*size, cap_kib), *counts])
+    rows += [MIDRULE, ["all", "", *[x for lang in langs for x in pair([c for c in cells if c["language"] == lang])]]]
+    header = ["Stars", "Size", *["frame", "drawn"] * len(langs)]
+    groups = [(3 + 2 * i, 4 + 2 * i, lang) for i, lang in enumerate(langs)]
+    return Table("design_strata", [source], "ll" + "rr" * len(langs), header, rows, groups)
+
+
 @dataclass
 class Listing:
     """The rows of a table the paper sets itself, a `longtable` over several pages (the file is `tab_<name>.tex`): no
@@ -599,7 +664,7 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
                      *_asset_counts(by_tool[tool]), *counts])  # fmt: skip
     header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items", "items/scan"]
     groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 11, "Algorithms")]
-    return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrrr", header, rows, groups,
+    return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrrc", header, rows, groups,
                  scaled=True)  # fmt: skip
 
 
@@ -1336,6 +1401,7 @@ def build(analysis_dir: Path, *, run: int = 1) -> list[Table]:
         decoys(load_catalog("java").decoys),
         bar(rows("micro-run{i}.csv"), rows("traceability-run{i}.csv"), names),
         corpus(_spec(analysis_dir)),
+        strata(*drawn_corpus(_spec(analysis_dir))),
         overview(rows("runs.csv"), rows("units-run{i}.csv"), names, run),
         cost(rows("runtime.csv"), names),
         checks(

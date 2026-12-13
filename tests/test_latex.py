@@ -128,6 +128,13 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     repos = [{"full_name": f"o/r{i}", "language": lg, "stars": 250_000, "checkout_bytes": 1536 * 1024**2,
               "source_bytes": 999 * 1024**2} for i, lg in enumerate(langs * 99)]  # fmt: skip
     _fits(latex.corpus({"repos": repos}))
+    bins = [
+        (s, z) for s in ([50, 300], [300, 2000], [2000, None]) for z in ([300, 3000], [3000, 30000], [30000, 1572864])
+    ]
+    cells = [
+        {"language": lg, "stars": s, "size_kb": z, "population": 99_999, "tried": 999} for lg in langs for s, z in bins
+    ]
+    _fits(latex.strata("corpus.yaml", {"params": {"max_repo_size_mb": 1536}, "cells": cells}))
     units = [{"tool": t, "packaging": "per algorithm", "records": 999_999, "items": 99_999, "loc_line": 1,
               "loc_none": 0, "outside_code": 1} for t in tools]  # fmt: skip
     # The overview's eleven columns at the default separation are wider than the text: the paper scales it.

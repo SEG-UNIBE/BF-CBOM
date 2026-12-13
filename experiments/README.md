@@ -557,8 +557,8 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
 **The paper's tables, `_ANALYSIS/latex/tab_*.tex`**
 
 - File names: `candidate_tools`, `decoy_types` and `bar_exam_results` under the paper's own file names, then
-  `design_corpus` and the questions by their titles (`content_`, `normalization_` and `agreement_`), so a renumbering
-  renames no file.
+  `design_corpus`, `design_strata` and the questions by their titles (`content_`, `normalization_` and `agreement_`),
+  so a renumbering renames no file.
 - They are written from the same files and the registry.
 - `tab_candidate_tools.tex` marks a language a tool declares with a check. The check is a filled one (the paper's
   `\yesin`) where the tool takes part in the corpus experiment in that language, read from the record of
@@ -570,6 +570,9 @@ Run one as `make analysis ARGS="<command> <exp>"`, for example `make analysis AR
   differing length flush right, and cells of one length (a share, a rate with its interval, a mark) centered. The
   columns stand at the default separation. A table that is wider than the text under full words says so in its
   second line, for the paper to scale it.
+- `tab_design_strata.tex` gives the cells of the draw, a star bin by a size bin: per language the repositories of the
+  cell (the frame) and how many were drawn until the quota had passed the checks. The record carries the draw but not
+  its cells, so they are read from the corpus file in `experiments/corpus/` with that very draw.
 - `tab_design_repositories.tex` lists the repositories by name, one column per language. It holds the rows only,
   each cell `\corpusrepo{owner}{name}{commit}`: the paper sets them in a `longtable` and defines the macro as the
   name linked to the repository at its pinned commit.
