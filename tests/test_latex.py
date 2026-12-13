@@ -130,7 +130,7 @@ def test_every_layout_fits_the_text_width_at_its_worst():
     _fits(latex.corpus({"repos": repos}))
     units = [{"tool": t, "packaging": "per algorithm", "records": 999_999, "items": 99_999, "loc_line": 1,
               "loc_none": 0, "outside_code": 1} for t in tools]  # fmt: skip
-    # The overview's ten columns at the default separation are a little wider than the text: the paper scales it.
+    # The overview's eleven columns at the default separation are wider than the text: the paper scales it.
     scans = [{"tool": t, "run": 1, "variant": "original", "status": "ok", "crypto_assets": 99_999,
               "algorithm_assets": 9_999, "certificate_assets": 9_999, "protocol_assets": 9_999,
               "material_assets": 9_999} for t in tools]  # fmt: skip

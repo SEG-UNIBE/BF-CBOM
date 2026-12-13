@@ -580,9 +580,10 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
     """What the tools report, in one table (runs.csv, units-run<i>.csv): each tool's scans with a CBOM and, of those,
     the ones with no cryptographic asset; what one cryptographic asset of its CBOMs stands for (the packaging: an
     algorithm, a hit, a family) and the assets by type (algorithms, certificates, protocols, key material); and its
-    algorithm findings as records and items. Asset counts follow each tool's packaging, so they compare output
-    formats, and the records and items count the findings. Ten columns: the asset types carry short heads, and the
-    table is still a little wider than the text, so the paper scales it (`scaled`)."""
+    algorithm findings as records and items, with the mean number of items per scan with a CBOM, since the tools scan
+    different numbers of repositories. Asset counts follow each tool's packaging, so they compare output formats, and
+    the records and items count the findings. Eleven columns: the asset types carry short heads, and the table is
+    still wider than the text, so the paper scales it (`scaled`)."""
     by_tool = _scans(runs, run)
     if not by_tool or not units:
         return None
@@ -590,13 +591,15 @@ def overview(runs: list[dict], units: list[dict], names: dict[str, str], run: in
     rows = []
     for tool in _order(by_tool, names):
         u = unit.get(tool) or {}
-        counts = [_count(u["records"]), _count(u["items"])] if u else [DASH, DASH]
+        ok = sum(r["status"] == "ok" for r in by_tool[tool])
+        per_scan = _number(_int(u["items"]) / ok) if u and ok else DASH
+        counts = [_count(u["records"]), _count(u["items"]), per_scan] if u else [DASH, DASH, DASH]
         packaging = (u.get("packaging") or "unknown").removeprefix("per ")
         rows.append([_badge(names.get(tool, tool)), *_outcomes(by_tool[tool]), packaging,
                      *_asset_counts(by_tool[tool]), *counts])  # fmt: skip
-    header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items"]
-    groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 10, "Algorithms")]
-    return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrr", header, rows, groups,
+    header = ["Tool", "ok", "empty", "Packaging", "alg.", "cert.", "prot.", "keym.", "records", "items", "items/scan"]
+    groups = [(2, 3, "Scans"), (5, 8, "Assets"), (9, 11, "Algorithms")]
+    return Table(f"{CONTENT.slug}_overview", ["runs.csv", "units-run<i>.csv"], "lrrlrrrrrrr", header, rows, groups,
                  scaled=True)  # fmt: skip
 
 
